@@ -59,7 +59,7 @@ export const MasterAuditView = () => {
                         <div className="p-2 bg-primary/10 rounded-lg text-primary">
                             <Activity size={24} />
                         </div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tight">Auditoria do Sistema</h2>
+                        <h2 className="text-2xl font-black text-foreground uppercase tracking-tight">Auditoria do Sistema</h2>
                         <span className="px-2 py-0.5 rounded bg-primary bg-opacity-20 text-primary text-[10px] font-bold uppercase tracking-widest border border-primary/30">Admin Master</span>
                     </div>
                     <p className="text-secondary text-sm">Monitore ações críticas, rastreie edições em policiais/viaturas e reverta comandos acidentais.</p>
@@ -67,7 +67,7 @@ export const MasterAuditView = () => {
                 <div className="flex items-center gap-2">
                     <button
                         onClick={loadLogs}
-                        className="p-2 bg-surface text-secondary hover:text-white rounded border border-border transition-colors"
+                        className="p-2 bg-surface text-secondary hover:text-foreground rounded border border-border transition-colors"
                         title="Atualizar Logs"
                     >
                         <RotateCcw size={16} />
@@ -90,7 +90,7 @@ export const MasterAuditView = () => {
                     </div>
                 ) : (
                     <table className="w-full text-sm">
-                        <thead className="bg-[#252526] text-secondary uppercase text-[10px] font-bold tracking-widest">
+                        <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
                             <tr>
                                 <th className="px-4 py-3 text-left">Data/Hora</th>
                                 <th className="px-4 py-3 text-left">Tabela & Registro</th>
@@ -102,7 +102,7 @@ export const MasterAuditView = () => {
                         <tbody className="divide-y divide-border/20">
                             {logs.map(log => (
                                 <React.Fragment key={log.id}>
-                                    <tr className="hover:bg-[#2a2d2e] transition-colors group">
+                                    <tr className="hover:bg-surface-hover transition-colors group">
                                         <td className="px-4 py-3 text-secondary">
                                             <div className="flex items-center gap-2">
                                                 <Clock size={12} className="opacity-50" />
@@ -110,7 +110,7 @@ export const MasterAuditView = () => {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3">
-                                            <div className="font-bold text-white uppercase text-xs">{log.collection_name}</div>
+                                            <div className="font-bold text-foreground uppercase text-xs">{log.collection_name}</div>
                                             <div className="text-[10px] text-secondary font-mono tracking-tighter">ID: {log.record_id}</div>
                                         </td>
                                         <td className="px-4 py-3">
@@ -130,7 +130,7 @@ export const MasterAuditView = () => {
                                             <div className="flex items-center justify-end gap-2">
                                                 <button
                                                     onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-surface hover:bg-[#37373d] text-secondary hover:text-white rounded border border-border text-xs font-bold transition-colors"
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-surface hover:bg-surface-hover text-secondary hover:text-foreground rounded border border-border text-xs font-bold transition-colors"
                                                 >
                                                     <Eye size={14} />
                                                     Ver JSON
@@ -150,7 +150,7 @@ export const MasterAuditView = () => {
                                     {expandedLog === log.id && (
                                         <tr>
                                             <td colSpan={5} className="p-0 border-b border-border">
-                                                <div className="bg-[#1e1e1e] p-4 text-xs font-mono grid grid-cols-2 gap-4">
+                                                <div className="bg-background p-4 text-xs font-mono grid grid-cols-2 gap-4">
                                                     <div>
                                                         <div className="mb-2 text-secondary font-bold font-sans uppercase text-[10px]">Dados Antigos (Old):</div>
                                                         <pre className="bg-black/50 p-4 rounded border border-border/50 text-red-300 overflow-x-auto">

@@ -149,7 +149,7 @@ export const PjesVolunteersView = ({
         <div className="space-y-6 flex flex-col h-full animate-fade-in">
             <header className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-bold text-white uppercase tracking-tight">Voluntários & Aptidão</h2>
+                    <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Voluntários & Aptidão</h2>
                     <p className="text-secondary text-sm">Controle mensal de quem pode concorrer às escalas de PJES.</p>
                 </div>
                 <div className="flex gap-3">
@@ -159,7 +159,7 @@ export const PjesVolunteersView = ({
                             placeholder="Buscar policial..."
                             value={search}
                             onChange={e => setSearch(e.target.value)}
-                            className="bg-sidebar border border-border rounded-lg pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-primary/50 w-64"
+                            className="bg-sidebar border border-border rounded-lg pl-10 pr-4 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50 w-64"
                         />
                     </div>
                     {canEdit && (
@@ -175,10 +175,10 @@ export const PjesVolunteersView = ({
                 </div>
             </header>
 
-            <div className="flex-1 border border-border bg-[#1e1e1e] rounded-xl overflow-hidden flex flex-col">
+            <div className="flex-1 border border-border bg-background rounded-xl overflow-hidden flex flex-col">
                 <div className="overflow-y-auto flex-1">
                     <table className="w-full text-sm border-collapse">
-                        <thead className="sticky top-0 z-10 bg-[#252526] shadow-sm">
+                        <thead className="sticky top-0 z-10 bg-sidebar shadow-sm">
                             <tr>
                                 <th className="px-4 py-3 border-b border-border text-center text-secondary font-bold uppercase text-[10px] w-8">M</th>
                                 <th className="px-4 py-3 border-b border-border text-left text-secondary font-bold uppercase text-[10px]">Grad.</th>
@@ -215,7 +215,7 @@ export const PjesVolunteersView = ({
                                         </td>
                                         <td className="px-4 py-3 text-secondary font-bold">{p.rank}</td>
                                         <td className="px-4 py-3 text-secondary font-mono text-xs">{p.id_number}</td>
-                                        <td className="px-4 py-3 text-white font-bold">{p.war_name}</td>
+                                        <td className="px-4 py-3 text-foreground font-bold">{p.war_name}</td>
                                         <td className="px-4 py-3">
                                             <div className={cn("flex items-center justify-center gap-1.5 font-bold text-[10px] uppercase", apt.color)}>
                                                 {apt.icon}

@@ -143,7 +143,7 @@ export const ViewRouter = ({
         case "system-alerts":
             return (
                 <div className="flex flex-col items-center justify-center min-h-[400px]">
-                    <h2 className="text-2xl font-bold mb-2 text-white">Alertas do Sistema</h2>
+                    <h2 className="text-2xl font-bold mb-2 text-foreground">Alertas do Sistema</h2>
                     <p className="text-secondary">Nenhum alerta crítico no momento.</p>
                 </div>
             );
@@ -385,7 +385,7 @@ export const ViewRouter = ({
         default:
             return (
                 <div className="flex flex-col items-center justify-center min-h-[400px]">
-                    <h2 className="text-2xl font-bold mb-2 text-white">Em Construção</h2>
+                    <h2 className="text-2xl font-bold mb-2 text-foreground">Em Construção</h2>
                     <p className="text-secondary">Esta funcionalidade estará disponível em breve.</p>
                 </div>
             );

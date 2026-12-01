@@ -98,14 +98,14 @@ export const MasterUsersView = () => {
                         <div className="p-2 bg-blue-500/10 rounded-lg text-blue-500">
                             <Users size={24} />
                         </div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tight">Gerenciar Usuários</h2>
+                        <h2 className="text-2xl font-black text-foreground uppercase tracking-tight">Gerenciar Usuários</h2>
                     </div>
                     <p className="text-secondary text-sm">Controle quem pode acessar cada módulo do Batalhão.</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <button
                         onClick={loadUsers}
-                        className="p-2 bg-surface text-secondary hover:text-white rounded border border-border transition-colors mr-2"
+                        className="p-2 bg-surface text-secondary hover:text-foreground rounded border border-border transition-colors mr-2"
                         title="Sincronizar Usuários"
                     >
                         <RotateCcw size={16} />
@@ -122,7 +122,7 @@ export const MasterUsersView = () => {
 
             <div className="bg-sidebar border border-border/50 rounded-xl overflow-hidden shadow-2xl">
                 <table className="w-full text-sm">
-                    <thead className="bg-[#252526] text-secondary uppercase text-[10px] font-bold tracking-widest">
+                    <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
                         <tr>
                             <th className="px-4 py-4 text-left">Identificação</th>
                             <th className="px-4 py-4 text-center">Master</th>
@@ -143,14 +143,14 @@ export const MasterUsersView = () => {
                             </tr>
                         )}
                         {users.map(u => (
-                            <tr key={u.id} className="hover:bg-[#2a2d2e] transition-colors group">
+                            <tr key={u.id} className="hover:bg-surface-hover transition-colors group">
                                 <td className="px-4 py-4">
                                     <div className="flex items-center gap-3">
                                         <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
                                             <Fingerprint size={16} />
                                         </div>
                                         <div>
-                                            <div className="font-bold text-white">{u.name || 'Sem Nome'}</div>
+                                            <div className="font-bold text-foreground">{u.name || 'Sem Nome'}</div>
                                             <div className="text-[10px] text-secondary">{u.email}</div>
                                         </div>
                                     </div>
@@ -217,13 +217,13 @@ export const MasterUsersView = () => {
             {/* Modal de Criação */}
             {showCreateModal && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-                    <div className="bg-[#1e1e1e] border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-                        <div className="bg-[#252526] p-6 border-b border-border flex items-center justify-between">
-                            <h3 className="text-xl font-black text-white flex items-center gap-2">
+                    <div className="bg-background border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+                        <div className="bg-sidebar p-6 border-b border-border flex items-center justify-between">
+                            <h3 className="text-xl font-black text-foreground flex items-center gap-2">
                                 <UserPlus className="text-primary" />
                                 NOVO USUÁRIO
                             </h3>
-                            <button onClick={() => setShowCreateModal(false)} className="text-secondary hover:text-white transition-colors">
+                            <button onClick={() => setShowCreateModal(false)} className="text-secondary hover:text-foreground transition-colors">
                                 <X size={20} />
                             </button>
                         </div>
@@ -233,7 +233,7 @@ export const MasterUsersView = () => {
                                 <input
                                     required
                                     type="text"
-                                    className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-white text-sm focus:border-primary transition-colors outline-none"
+                                    className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
                                     placeholder="Ex: Sgt Beltrano"
                                     value={newUser.name}
                                     onChange={e => setNewUser({ ...newUser, name: e.target.value })}
@@ -246,7 +246,7 @@ export const MasterUsersView = () => {
                                     <input
                                         required
                                         type="email"
-                                        className="w-full bg-surface border border-border rounded-lg pl-10 pr-3 py-2 text-white text-sm focus:border-primary transition-colors outline-none"
+                                        className="w-full bg-surface border border-border rounded-lg pl-10 pr-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
                                         placeholder="usuario@pmpe.gov.br"
                                         value={newUser.email}
                                         onChange={e => setNewUser({ ...newUser, email: e.target.value })}
@@ -259,7 +259,7 @@ export const MasterUsersView = () => {
                                     <input
                                         required
                                         type="password"
-                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-white text-sm focus:border-primary transition-colors outline-none"
+                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
                                         value={newUser.password}
                                         onChange={e => setNewUser({ ...newUser, password: e.target.value })}
                                     />
@@ -269,7 +269,7 @@ export const MasterUsersView = () => {
                                     <input
                                         required
                                         type="password"
-                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-white text-sm focus:border-primary transition-colors outline-none"
+                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
                                         value={newUser.passwordConfirm}
                                         onChange={e => setNewUser({ ...newUser, passwordConfirm: e.target.value })}
                                     />
@@ -330,7 +330,7 @@ export const MasterUsersView = () => {
                                 <button
                                     type="button"
                                     onClick={() => setShowCreateModal(false)}
-                                    className="flex-1 px-4 py-2 bg-surface text-secondary hover:text-white border border-border rounded-lg text-sm font-bold transition-all"
+                                    className="flex-1 px-4 py-2 bg-surface text-secondary hover:text-foreground border border-border rounded-lg text-sm font-bold transition-all"
                                 >
                                     Cancelar
                                 </button>

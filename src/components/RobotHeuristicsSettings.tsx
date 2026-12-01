@@ -138,7 +138,7 @@ export const RobotHeuristicsSettings = () => {
                 <div className="flex gap-2">
                     <button
                         onClick={handleReset}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-surface border border-border text-secondary rounded hover:text-white transition-all text-xs font-bold"
+                        className="flex items-center gap-2 px-3 py-1.5 bg-surface border border-border text-secondary rounded hover:text-foreground transition-all text-xs font-bold"
                     >
                         <RotateCcw size={14} />
                         PADRÃO

@@ -14,7 +14,7 @@ export const DiariaTypeModal = ({ show, editingDiaria, setShow, onSave }: Diaria
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
             <div className="bg-sidebar border border-border w-full max-w-lg p-6 shadow-2xl rounded-xl">
-                <h3 className="text-xl font-bold text-white mb-4">
+                <h3 className="text-xl font-bold text-foreground mb-4">
                     {editingDiaria ? "Editar Modalidade de Diária" : "Nova Modalidade de Diária"}
                 </h3>
 
@@ -80,7 +80,7 @@ export const DiariaTypeModal = ({ show, editingDiaria, setShow, onSave }: Diaria
                         <button
                             type="button"
                             onClick={() => setShow(false)}
-                            className="px-4 py-2 text-sm text-secondary hover:text-white transition-colors"
+                            className="px-4 py-2 text-sm text-secondary hover:text-foreground transition-colors"
                         >
                             Cancelar
                         </button>

@@ -51,7 +51,7 @@ export const VacationPlanView = ({
         <div className="space-y-6 h-full flex flex-col">
             <header className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                    <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
                         <Calendar className="text-primary" />
                         Plano Anual de Férias
                     </h2>
@@ -59,11 +59,11 @@ export const VacationPlanView = ({
                 </div>
 
                 <div className="flex items-center gap-4 bg-sidebar border border-border rounded px-4 py-2">
-                    <button onClick={() => setSelectedYear(prev => prev - 1)} className="text-secondary hover:text-white transition-colors">
+                    <button onClick={() => setSelectedYear(prev => prev - 1)} className="text-secondary hover:text-foreground transition-colors">
                         <ChevronLeft size={20} />
                     </button>
-                    <span className="text-xl font-bold text-white min-w-[80px] text-center">{selectedYear}</span>
-                    <button onClick={() => setSelectedYear(prev => prev + 1)} className="text-secondary hover:text-white transition-colors">
+                    <span className="text-xl font-bold text-foreground min-w-[80px] text-center">{selectedYear}</span>
+                    <button onClick={() => setSelectedYear(prev => prev + 1)} className="text-secondary hover:text-foreground transition-colors">
                         <ChevronRight size={20} />
                     </button>
                 </div>
@@ -125,8 +125,8 @@ export const VacationPlanView = ({
                                                 className={cn(
                                                     "group flex items-center justify-between px-2 py-1.5 border rounded text-[11px] transition-all",
                                                     isMatch
-                                                        ? "bg-primary/20 border-primary text-white shadow-[0_0_10px_rgba(78,201,176,0.3)]"
-                                                        : "bg-[#252526] border-border/30 text-secondary hover:text-white hover:border-primary/50"
+                                                        ? "bg-primary/20 border-primary text-foreground shadow-[0_0_10px_rgba(78,201,176,0.3)]"
+                                                        : "bg-sidebar border-border/30 text-secondary hover:text-foreground hover:border-primary/50"
                                                 )}
                                             >
                                                 <span className="truncate flex-1">{personName}</span>
@@ -146,7 +146,7 @@ export const VacationPlanView = ({
 
                             <div className="p-2 border-t border-border bg-surface/10 text-[10px] text-secondary flex justify-between">
                                 <span>Total no mês:</span>
-                                <span className="font-bold text-white">{monthVacations.length}</span>
+                                <span className="font-bold text-foreground">{monthVacations.length}</span>
                             </div>
                         </div>
                     );
@@ -170,7 +170,7 @@ export const VacationPlanView = ({
                     ) : (
                         pendingPersonnel.map(p => (
                             <div key={p.id} className="px-3 py-2 bg-surface/20 border border-border/30 rounded text-[10px] text-secondary flex flex-col">
-                                <span className="text-white font-bold truncate">{p.rank} {p.war_name}</span>
+                                <span className="text-foreground font-bold truncate">{p.rank} {p.war_name}</span>
                                 <span className="opacity-50 font-mono">{p.id_number}</span>
                             </div>
                         ))
@@ -183,11 +183,11 @@ export const VacationPlanView = ({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
                     <div className="bg-sidebar border border-border rounded-xl shadow-2xl w-full max-w-md flex flex-col max-h-[80vh]">
                         <div className="p-4 border-b border-border flex items-center justify-between">
-                            <h3 className="font-bold text-white flex items-center gap-2">
+                            <h3 className="font-bold text-foreground flex items-center gap-2">
                                 <Plus size={18} className="text-primary" />
                                 Lançar Férias - {MONTHS[showAddModal.month]}
                             </h3>
-                            <button onClick={() => setShowAddModal(null)} className="text-secondary hover:text-white">
+                            <button onClick={() => setShowAddModal(null)} className="text-secondary hover:text-foreground">
                                 <X size={20} />
                             </button>
                         </div>
@@ -224,7 +224,7 @@ export const VacationPlanView = ({
                                                 "w-full text-left px-4 py-2 rounded text-xs transition-colors border flex flex-col gap-1",
                                                 isOnThisMonthVacation
                                                     ? "bg-surface/20 border-border/20 text-secondary cursor-not-allowed italic"
-                                                    : "bg-surface/50 border-border/30 text-white hover:bg-primary/20 hover:border-primary/50"
+                                                    : "bg-surface/50 border-border/30 text-foreground hover:bg-primary/20 hover:border-primary/50"
                                             )}
                                         >
                                             <div className="flex justify-between items-center w-full">

@@ -148,7 +148,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                         <DollarSign className="text-primary" size={24} />
                     </div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Relatório Financeiro</h2>
+                        <h2 className="text-lg font-bold text-foreground">Relatório Financeiro</h2>
                         <p className="text-xs text-secondary">
                             Valores estimados baseados nas escalas de {currentMonth}
                         </p>
@@ -160,7 +160,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                         onClick={() => setShowSettings(!showSettings)}
                         className={cn(
                             "flex items-center gap-2 px-3 py-2 rounded-md transition-colors text-xs font-medium",
-                            showSettings ? "bg-primary text-white" : "bg-background text-secondary hover:text-white"
+                            showSettings ? "bg-primary text-white" : "bg-background text-secondary hover:text-foreground"
                         )}
                     >
                         <Edit2 size={14} />
@@ -187,7 +187,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                                 type="number"
                                 value={pjesValue}
                                 onChange={(e) => setPjesValue(e.target.value)}
-                                className="w-full bg-background border border-border rounded px-3 py-2 text-white focus:border-primary outline-none"
+                                className="w-full bg-background border border-border rounded px-3 py-2 text-foreground focus:border-primary outline-none"
                             />
                         </div>
 
@@ -197,12 +197,12 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                             <div className="grid grid-cols-2 gap-2 max-h-40 overflow-auto pr-2">
                                 {diariaTypes.map(dt => (
                                     <div key={dt.id} className="flex items-center justify-between bg-background p-2 rounded border border-border">
-                                        <span className="text-xs text-white truncate" title={dt.name}>{dt.name}</span>
+                                        <span className="text-xs text-foreground truncate" title={dt.name}>{dt.name}</span>
                                         <input
                                             type="number"
                                             value={editingValues[dt.id] || ''}
                                             onChange={(e) => setEditingValues({ ...editingValues, [dt.id]: e.target.value })}
-                                            className="w-20 bg-surface border border-border rounded px-2 py-1 text-right text-xs text-white focus:border-primary outline-none"
+                                            className="w-20 bg-surface border border-border rounded px-2 py-1 text-right text-xs text-foreground focus:border-primary outline-none"
                                         />
                                     </div>
                                 ))}
@@ -225,7 +225,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
             <div className="grid grid-cols-3 gap-4">
                 <div className="bg-surface p-4 rounded-lg border border-border flex flex-col">
                     <span className="text-xs text-secondary uppercase font-bold">Total Geral</span>
-                    <span className="text-2xl font-bold text-white mt-1">
+                    <span className="text-2xl font-bold text-foreground mt-1">
                         {totalGeneral.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </span>
                 </div>
@@ -257,7 +257,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                                 <th className="px-4 py-3 text-right text-primary">Valor PJES</th>
                                 <th className="px-4 py-3 text-center text-amber-500 border-l border-border/30">Qtd. Diárias</th>
                                 <th className="px-4 py-3 text-right text-amber-500">Valor Diárias</th>
-                                <th className="px-4 py-3 text-right text-white border-l border-border/30 bg-primary/10">Total a Receber</th>
+                                <th className="px-4 py-3 text-right text-foreground border-l border-border/30 bg-primary/10">Total a Receber</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border/30">
@@ -265,17 +265,17 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                                 <tr key={item.id} className="hover:bg-white/5 transition-colors group">
                                     <td className="px-4 py-2">
                                         <div className="flex flex-col">
-                                            <span className="text-white font-medium">{item.rank} {item.war_name}</span>
+                                            <span className="text-foreground font-medium">{item.rank} {item.war_name}</span>
                                             <span className="text-[10px] text-secondary">{item.id_number}</span>
                                         </div>
                                     </td>
-                                    <td className="px-4 py-2 text-center text-white/80">{item.pjesCount}</td>
+                                    <td className="px-4 py-2 text-center text-foreground/80">{item.pjesCount}</td>
                                     <td className="px-4 py-2 text-right text-primary font-mono">
                                         {item.pjesTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                     </td>
 
                                     {/* Detalhe de Diárias (Tooltip simplificado no title por enquanto) */}
-                                    <td className="px-4 py-2 text-center text-white/80 border-l border-border/30"
+                                    <td className="px-4 py-2 text-center text-foreground/80 border-l border-border/30"
                                         title={Object.entries(item.diarias).map(([tid, val]: any) => {
                                             const tname = diariaTypes.find(t => t.id === tid)?.abbreviation;
                                             return `${tname}: ${val.count}`;
@@ -288,7 +288,7 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                                         {item.diariaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                     </td>
 
-                                    <td className="px-4 py-2 text-right text-white font-bold border-l border-border/30 bg-primary/5 group-hover:bg-primary/20">
+                                    <td className="px-4 py-2 text-right text-foreground font-bold border-l border-border/30 bg-primary/5 group-hover:bg-primary/20">
                                         {item.totalReceivable.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                     </td>
                                 </tr>

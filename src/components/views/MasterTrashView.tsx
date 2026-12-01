@@ -105,7 +105,7 @@ export const MasterTrashView = () => {
                         <div className="p-2 bg-red-500/10 rounded-lg text-red-500">
                             <Trash2 size={24} />
                         </div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tight">Lixeira do Sistema</h2>
+                        <h2 className="text-2xl font-black text-foreground uppercase tracking-tight">Lixeira do Sistema</h2>
                         <span className="px-2 py-0.5 rounded bg-red-500 bg-opacity-20 text-red-400 text-[10px] font-bold uppercase tracking-widest border border-red-500/30">Master</span>
                     </div>
                     <p className="text-secondary text-sm">Restaure registros que foram marcados como excluídos (Soft Delete).</p>
@@ -123,7 +123,7 @@ export const MasterTrashView = () => {
                     )}
                     <button
                         onClick={loadData}
-                        className="p-2 bg-surface text-secondary hover:text-white rounded border border-border transition-colors uppercase text-[10px] font-bold flex items-center gap-2 px-3"
+                        className="p-2 bg-surface text-secondary hover:text-foreground rounded border border-border transition-colors uppercase text-[10px] font-bold flex items-center gap-2 px-3"
                         title="Atualizar Lixeira"
                     >
                         <RotateCcw size={14} />
@@ -135,19 +135,19 @@ export const MasterTrashView = () => {
             <div className="flex gap-4 border-b border-border">
                 <button
                     onClick={() => setActiveTab('personnel')}
-                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'personnel' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-white hover:bg-surface/50'}`}
+                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'personnel' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-foreground hover:bg-surface/50'}`}
                 >
                     <Users size={16} />
                     Policiais Excluídos
-                    <span className="bg-[#2a2d2e] text-white px-2 py-0.5 rounded-full text-[10px]">{deletedPersonnel.length}</span>
+                    <span className="bg-elevated text-foreground px-2 py-0.5 rounded-full text-[10px]">{deletedPersonnel.length}</span>
                 </button>
                 <button
                     onClick={() => setActiveTab('vehicles')}
-                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'vehicles' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-white hover:bg-surface/50'}`}
+                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'vehicles' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-foreground hover:bg-surface/50'}`}
                 >
                     <Truck size={16} />
                     Viaturas Excluídas
-                    <span className="bg-[#2a2d2e] text-white px-2 py-0.5 rounded-full text-[10px]">{deletedVehicles.length}</span>
+                    <span className="bg-elevated text-foreground px-2 py-0.5 rounded-full text-[10px]">{deletedVehicles.length}</span>
                 </button>
             </div>
 
@@ -161,7 +161,7 @@ export const MasterTrashView = () => {
                             </div>
                         ) : (
                             <table className="w-full text-sm">
-                                <thead className="bg-[#252526] text-secondary uppercase text-[10px] font-bold tracking-widest">
+                                <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
                                     <tr>
                                         <th className="px-4 py-3 text-left w-10">
                                             <input 
@@ -179,7 +179,7 @@ export const MasterTrashView = () => {
                                 </thead>
                                 <tbody className="divide-y divide-border/20">
                                     {deletedPersonnel.map(person => (
-                                        <tr key={person.id} className={cn("hover:bg-[#2a2d2e] transition-colors", selectedIds.includes(person.id) && "bg-primary/5")}>
+                                        <tr key={person.id} className={cn("hover:bg-surface-hover transition-colors", selectedIds.includes(person.id) && "bg-primary/5")}>
                                             <td className="px-4 py-3">
                                                 <input 
                                                     type="checkbox" 
@@ -189,7 +189,7 @@ export const MasterTrashView = () => {
                                                 />
                                             </td>
                                             <td className="px-4 py-3">
-                                                <div className="font-bold text-white opacity-60 line-through decoration-red-500/50">{person.rank} {person.war_name}</div>
+                                                <div className="font-bold text-foreground opacity-60 line-through decoration-red-500/50">{person.rank} {person.war_name}</div>
                                                 <div className="text-[10px] text-secondary">{person.full_name}</div>
                                             </td>
                                             <td className="px-4 py-3 text-secondary">{person.id_number}</td>
@@ -220,7 +220,7 @@ export const MasterTrashView = () => {
                             </div>
                         ) : (
                             <table className="w-full text-sm">
-                                <thead className="bg-[#252526] text-secondary uppercase text-[10px] font-bold tracking-widest">
+                                <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
                                     <tr>
                                         <th className="px-4 py-3 text-left w-10">
                                             <input 
@@ -238,7 +238,7 @@ export const MasterTrashView = () => {
                                 </thead>
                                 <tbody className="divide-y divide-border/20">
                                     {deletedVehicles.map(vehicle => (
-                                        <tr key={vehicle.id} className={cn("hover:bg-[#2a2d2e] transition-colors", selectedIds.includes(vehicle.id) && "bg-primary/5")}>
+                                        <tr key={vehicle.id} className={cn("hover:bg-surface-hover transition-colors", selectedIds.includes(vehicle.id) && "bg-primary/5")}>
                                             <td className="px-4 py-3">
                                                 <input 
                                                     type="checkbox" 
@@ -248,7 +248,7 @@ export const MasterTrashView = () => {
                                                 />
                                             </td>
                                             <td className="px-4 py-3">
-                                                <div className="font-bold text-white opacity-60 line-through decoration-red-500/50">{vehicle.prefix}</div>
+                                                <div className="font-bold text-foreground opacity-60 line-through decoration-red-500/50">{vehicle.prefix}</div>
                                                 <div className="text-[10px] text-secondary">{vehicle.plate}</div>
                                             </td>
                                             <td className="px-4 py-3 text-secondary">{vehicle.model} ({vehicle.brand})</td>

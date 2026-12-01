@@ -134,10 +134,10 @@ export const GradeCell = ({
     if (isOrdinaryDuty) {
         return (
             <td className={cn(
-                "p-0 border-r border-border/20 relative w-8 h-8 select-none cursor-not-allowed italic bg-white/5",
+                "p-0 border-r border-border/30 relative w-8 h-8 select-none cursor-not-allowed italic bg-surface-hover/50",
                 isWeekend && "bg-warning/10"
             )}>
-                <div className="w-full h-full flex items-center justify-center text-secondary/40 font-bold text-xs">
+                <div className="w-full h-full flex items-center justify-center text-secondary/50 font-bold text-xs">
                     X
                 </div>
             </td>
@@ -148,14 +148,14 @@ export const GradeCell = ({
 
     return (
         <td className={cn(
-            "p-0 border-r border-border/20 relative group/cell h-8",
+            "p-0 border-r border-border/30 relative group/cell h-8",
             isWeekend && "bg-warning/5",
             officeService && "bg-primary/5",
-            isHighlighted && "bg-primary/30 ring-1 ring-inset ring-primary z-10"
+            isHighlighted && "bg-primary/25 ring-1 ring-inset ring-primary z-10"
         )}>
             {officeService && (
                 <div
-                    className="absolute top-0.5 right-0.5 text-[8px] font-bold text-primary/40 select-none pointer-events-none"
+                    className="absolute top-0.5 right-0.5 text-[8px] font-bold text-primary/50 select-none pointer-events-none"
                     title={`Expediente (${Math.floor(officeService.start / 60)}:${String(officeService.start % 60).padStart(2, '0')} - ${Math.floor(officeService.end / 60)}:${String(officeService.end % 60).padStart(2, '0')})`}
                 >
                     EXP
@@ -170,7 +170,7 @@ export const GradeCell = ({
                         "absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber-500 border-l-transparent z-20",
                         canEdit ? "cursor-pointer hover:border-t-danger" : "cursor-default",
                         "transition-colors",
-                        viewMode !== 'PJES' && "opacity-0" // Hide marker if we are editing text in Diaria mode
+                        viewMode !== 'PJES' && "opacity-0"
                     )}
                     title={`Diária: ${currentDiaria?.name}${canEdit ? ' (Clique para remover)' : ''}`}
                 />
@@ -198,11 +198,11 @@ export const GradeCell = ({
                     onChange={(e) => setLocalValue(e.target.value.toUpperCase())}
                     disabled={!canEdit}
                     className={cn(
-                        "w-full h-8 bg-transparent text-center focus:bg-primary/20 focus:outline-none border-none placeholder:opacity-20 uppercase text-[10px] transition-all relative z-20 disabled:cursor-not-allowed",
-                        viewMode === 'DIARIAS' ? "text-amber-500 font-bold" : "text-white font-medium",
+                        "w-full h-8 bg-transparent text-center focus:bg-primary/15 focus:outline-none border-none placeholder:text-secondary/30 uppercase text-[10px] transition-all relative z-20 disabled:cursor-not-allowed",
+                        viewMode === 'DIARIAS' ? "text-amber-500 font-bold" : "text-foreground font-semibold",
                         diariaTypeId && viewMode === 'PJES' && "border-b-2 border-amber-500/50"
                     )}
-                    onBlur={(e) => handleBlur(localValue)}
+                    onBlur={() => handleBlur(localValue)}
                     onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                 />
             </div>

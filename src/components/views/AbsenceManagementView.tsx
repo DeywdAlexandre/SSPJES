@@ -125,7 +125,7 @@ export const AbsenceManagementView = ({
         <div className="space-y-6 h-full flex flex-col">
             <header className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                    <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
                         <UserMinus className="text-danger" />
                         Controle de Afastados
                     </h2>
@@ -240,7 +240,7 @@ export const AbsenceManagementView = ({
 
                 <div className="overflow-y-auto flex-1">
                     <table className="w-full text-left text-sm border-collapse">
-                        <thead className="bg-[#2a2d2e] text-[#bbbbbb] uppercase text-[10px] font-bold sticky top-0">
+                        <thead className="bg-elevated text-secondary uppercase text-[10px] font-bold sticky top-0">
                             <tr>
                                 <th className="px-6 py-3 border-b border-border">Policial</th>
                                 <th className="px-6 py-3 border-b border-border w-32">Tipo</th>
@@ -276,8 +276,8 @@ export const AbsenceManagementView = ({
                                     }
 
                                     return (
-                                        <tr key={a.id} className="hover:bg-[#2a2d2e] transition-colors group">
-                                            <td className="px-6 py-3 font-bold text-white">{getPersonName(a.personnel_id)}</td>
+                                        <tr key={a.id} className="hover:bg-surface-hover transition-colors group">
+                                            <td className="px-6 py-3 font-bold text-foreground">{getPersonName(a.personnel_id)}</td>
                                             <td className="px-6 py-3">
                                                 <span className="px-2 py-0.5 bg-danger/10 text-danger border border-danger/20 rounded-full text-[10px] font-bold">
                                                     {a.type}

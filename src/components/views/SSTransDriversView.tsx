@@ -92,13 +92,13 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                         <Truck className="text-primary" size={20} />
                     </div>
                     <div>
-                        <h2 className="font-bold text-white">Gestão de Motoristas</h2>
+                        <h2 className="font-bold text-foreground">Gestão de Motoristas</h2>
                         <p className="text-xs text-secondary">Habilitação e controle de condutores</p>
                     </div>
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-secondary hover:text-white transition-colors">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-secondary hover:text-foreground transition-colors">
                         <input
                             type="checkbox"
                             checked={filterDriversOnly}
@@ -115,7 +115,7 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                             placeholder="Buscar por nome ou matrícula..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="pl-9 pr-4 py-1.5 bg-background border border-border rounded-md text-sm text-white focus:outline-none focus:border-primary w-64"
+                            className="pl-9 pr-4 py-1.5 bg-background border border-border rounded-md text-sm text-foreground focus:outline-none focus:border-primary w-64"
                         />
                     </div>
                 </div>
@@ -144,7 +144,7 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                                 <tr key={person.id} className="hover:bg-white/5 transition-colors group">
                                     <td className="px-4 py-3">
                                         <div className="flex flex-col">
-                                            <span className={`font-bold text-xs ${isDriver ? 'text-white' : 'text-secondary'}`}>
+                                            <span className={`font-bold text-xs ${isDriver ? 'text-foreground' : 'text-secondary'}`}>
                                                 {person.rank} {person.war_name}
                                             </span>
                                             <span className="text-[10px] text-secondary opacity-70">Mat: {person.id_number}</span>

@@ -793,7 +793,7 @@ export const BoletimManagementView = ({ personnel, activeRoster, currentMonth }:
         <div className="p-6 space-y-6 animate-in fade-in duration-500">
             <header className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-2xl font-black tracking-tight text-white uppercase">Boletim Interno</h1>
+                    <h1 className="text-2xl font-black tracking-tight text-foreground uppercase">Boletim Interno</h1>
                     <p className="text-secondary text-sm">Gerenciamento e publicação de BIs da Unidade</p>
                 </div>
                 <button
@@ -825,7 +825,7 @@ export const BoletimManagementView = ({ personnel, activeRoster, currentMonth }:
                                     {bi.status}
                                 </span>
                             </div>
-                            <h3 className="text-lg font-black text-white">BI nº {bi.number}/{bi.year}</h3>
+                            <h3 className="text-lg font-black text-foreground">BI nº {bi.number}/{bi.year}</h3>
                             <p className="text-sm text-secondary mb-6 flex items-center gap-2"><Clock size={14} /> {format(parseISO(bi.date_iso), 'dd/MM/yyyy')}</p>
 
                             <div className="flex gap-2">

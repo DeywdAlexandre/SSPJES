@@ -59,9 +59,9 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
     return (
         <div className="flex h-full gap-6">
             {/* Left List */}
-            <div className="w-1/3 bg-[#1e1e1e] border border-border rounded-xl flex flex-col overflow-hidden">
-                <header className="p-4 bg-[#252526] border-b border-border">
-                    <h3 className="font-bold text-white uppercase tracking-wider text-sm flex items-center gap-2">
+            <div className="w-1/3 bg-background border border-border rounded-xl flex flex-col overflow-hidden">
+                <header className="p-4 bg-sidebar border-b border-border">
+                    <h3 className="font-bold text-foreground uppercase tracking-wider text-sm flex items-center gap-2">
                         <Settings size={16} className="text-primary" />
                         Modalidades (Regras)
                     </h3>
@@ -80,11 +80,11 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                     "w-full text-left p-3 rounded-lg border transition-all flex items-center justify-between group",
                                     selectedKey === `shift-${st.id}`
                                         ? "bg-primary/10 border-primary/50"
-                                        : "bg-[#252526] border-transparent hover:bg-[#2a2d2e] hover:border-border"
+                                        : "bg-sidebar border-transparent hover:bg-surface-hover hover:border-border"
                                 )}
                             >
                                 <div>
-                                    <div className="font-bold text-white text-sm">{st.name}</div>
+                                    <div className="font-bold text-foreground text-sm">{st.name}</div>
                                     <div className="text-[10px] text-secondary font-mono">{st.abbreviation} • {st.start_time}-{st.end_time}</div>
                                 </div>
                                 <ChevronRight size={16} className={cn("text-secondary", selectedKey === `shift-${st.id}` && "text-primary")} />
@@ -108,11 +108,11 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                     "w-full text-left p-3 rounded-lg border transition-all flex items-center justify-between group",
                                     selectedKey === `diaria-${dt.id}`
                                         ? "bg-amber-500/10 border-amber-500/50"
-                                        : "bg-[#252526] border-transparent hover:bg-[#2a2d2e] hover:border-border"
+                                        : "bg-sidebar border-transparent hover:bg-surface-hover hover:border-border"
                                 )}
                             >
                                 <div>
-                                    <div className="font-bold text-white text-sm">{dt.name}</div>
+                                    <div className="font-bold text-foreground text-sm">{dt.name}</div>
                                     <div className="text-[10px] text-secondary font-mono">{dt.abbreviation} • {dt.start_time || '00:00'}-{dt.end_time || '23:59'}</div>
                                 </div>
                                 <ChevronRight size={16} className={cn("text-secondary", selectedKey === `diaria-${dt.id}` && "text-amber-500")} />
@@ -123,7 +123,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
             </div>
 
             {/* Right Config Area */}
-            <div className="flex-1 bg-[#1e1e1e] border border-border rounded-xl flex flex-col overflow-hidden relative">
+            <div className="flex-1 bg-background border border-border rounded-xl flex flex-col overflow-hidden relative">
                 {!selectedType ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-secondary opacity-50 p-12 text-center">
                         <Settings size={48} className="mb-4" />
@@ -132,11 +132,11 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                 ) : (
                     <div className="flex flex-col h-full">
                         <header className={cn(
-                            "p-6 border-b border-border bg-[#252526]",
+                            "p-6 border-b border-border bg-sidebar",
                             isDiaria && "border-b-amber-500/20"
                         )}>
                             <div className="flex items-center gap-3 mb-1">
-                                <h2 className="text-xl font-bold text-white">{selectedType.name}</h2>
+                                <h2 className="text-xl font-bold text-foreground">{selectedType.name}</h2>
                                 <span className={cn(
                                     "text-xs bg-black/30 px-2 py-1 rounded font-mono font-bold",
                                     isDiaria ? "text-amber-500 underline decoration-amber-500/50" : "text-primary"
@@ -161,7 +161,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                         type="text"
                                         placeholder="00:00"
                                         disabled={!canEdit}
-                                        className="w-full bg-[#252526] border border-border rounded-lg p-3 text-white focus:border-primary outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="w-full bg-sidebar border border-border rounded-lg p-3 text-foreground focus:border-primary outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                         value={selectedType.start_time || ''}
                                         onChange={(e) => handleUpdate({ start_time: e.target.value })}
                                         onBlur={(e) => {
@@ -179,7 +179,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                         type="text"
                                         placeholder="23:59"
                                         disabled={!canEdit}
-                                        className="w-full bg-[#252526] border border-border rounded-lg p-3 text-white focus:border-primary outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="w-full bg-sidebar border border-border rounded-lg p-3 text-foreground focus:border-primary outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                         value={selectedType.end_time || ''}
                                         onChange={(e) => handleUpdate({ end_time: e.target.value })}
                                         onBlur={(e) => {
@@ -196,7 +196,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                             {/* 1. Dias de Aplicação */}
                             <section className="space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                                    <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                         <Calendar size={16} className={cn(isDiaria ? "text-amber-500" : "text-primary")} />
                                         Máscara de Dias
                                     </div>
@@ -206,7 +206,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                             disabled={!canEdit}
                                             className={cn(
                                                 "px-3 py-1 text-[10px] uppercase font-bold rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed",
-                                                !selectedType.specific_days ? (isDiaria ? "bg-amber-500 text-white shadow" : "bg-primary text-white shadow") : "text-secondary hover:text-white"
+                                                !selectedType.specific_days ? (isDiaria ? "bg-amber-500 text-white shadow" : "bg-primary text-white shadow") : "text-secondary hover:text-foreground"
                                             )}
                                         >
                                             Semanal
@@ -216,7 +216,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                             disabled={!canEdit}
                                             className={cn(
                                                 "px-3 py-1 text-[10px] uppercase font-bold rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed",
-                                                selectedType.specific_days ? (isDiaria ? "bg-amber-500 text-white shadow" : "bg-primary text-white shadow") : "text-secondary hover:text-white"
+                                                selectedType.specific_days ? (isDiaria ? "bg-amber-500 text-white shadow" : "bg-primary text-white shadow") : "text-secondary hover:text-foreground"
                                             )}
                                         >
                                             Mensal (Específico)
@@ -224,7 +224,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                     </div>
                                 </div>
 
-                                <div className="p-4 bg-[#252526] rounded-lg border border-border/50">
+                                <div className="p-4 bg-sidebar rounded-lg border border-border/50">
                                     {!selectedType.specific_days ? (
                                         <>
                                             <p className="text-xs text-secondary mb-4">Selecione os dias da semana em que esta escala ocorre.</p>
@@ -255,21 +255,21 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                                 <button
                                                     onClick={() => handleUpdate({ days_mask: "1,2,3,4,5" })}
                                                     disabled={!canEdit}
-                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-white text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-foreground text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     Apenas Dias Úteis
                                                 </button>
                                                 <button
                                                     onClick={() => handleUpdate({ days_mask: "0,6" })}
                                                     disabled={!canEdit}
-                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-white text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-foreground text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     Apenas FDS
                                                 </button>
                                                 <button
                                                     onClick={() => handleUpdate({ days_mask: "0,1,2,3,4,5,6" })}
                                                     disabled={!canEdit}
-                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-white text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="text-[10px] bg-black/20 px-3 py-1 rounded hover:text-foreground text-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     Todos os Dias
                                                 </button>
@@ -315,11 +315,11 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                             <div className="grid grid-cols-2 gap-6">
                                 {/* 2. Efetivo por Turno */}
                                 <section className="space-y-3">
-                                    <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                                    <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                         <Shield size={16} className={cn(isDiaria ? "text-amber-500" : "text-primary")} />
                                         Efetivo (Meta PMs)
                                     </div>
-                                    <div className="p-4 bg-[#252526] rounded-lg border border-border/50 h-32 flex flex-col justify-center">
+                                    <div className="p-4 bg-sidebar rounded-lg border border-border/50 h-32 flex flex-col justify-center">
                                         <div className="flex items-center justify-between">
                                             <span className="text-sm text-secondary">Quantidade:</span>
                                             <div className="flex items-center gap-3">
@@ -329,18 +329,18 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                                         const current = selectedType.personnel_count || 1;
                                                         if (current > 1) handleUpdate({ personnel_count: current - 1 });
                                                     }}
-                                                    className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-white text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-foreground text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     -
                                                 </button>
-                                                <span className="text-2xl font-bold text-white w-8 text-center">{selectedType.personnel_count || 1}</span>
+                                                <span className="text-2xl font-bold text-foreground w-8 text-center">{selectedType.personnel_count || 1}</span>
                                                 <button
                                                     disabled={!canEdit}
                                                     onClick={() => {
                                                         const current = selectedType.personnel_count || 1;
                                                         handleUpdate({ personnel_count: current + 1 });
                                                     }}
-                                                    className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-white text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-foreground text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     +
                                                 </button>
@@ -351,11 +351,11 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
 
                                 {/* 3. Motorista / Especialidade */}
                                 <section className="space-y-3">
-                                    <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                                    <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                         <Truck size={16} className={cn(isDiaria ? "text-amber-500" : "text-primary")} />
                                         Motorista Obrigatório?
                                     </div>
-                                    <div className="p-4 bg-[#252526] rounded-lg border border-border/50 h-32 flex items-center cursor-pointer hover:bg-[#2a2d2e] transition-colors"
+                                    <div className="p-4 bg-sidebar rounded-lg border border-border/50 h-32 flex items-center cursor-pointer hover:bg-surface-hover transition-colors"
                                         onClick={() => handleUpdate({ requires_driver: selectedType.requires_driver === 1 ? 0 : 1 })}
                                     >
                                         <div className={cn(
@@ -367,7 +367,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                             {selectedType.requires_driver === 1 && <Check size={14} />}
                                         </div>
                                         <div className="flex-1">
-                                            <span className={cn("block text-sm font-bold", selectedType.requires_driver ? "text-white" : "text-secondary")}>
+                                            <span className={cn("block text-sm font-bold", selectedType.requires_driver ? "text-foreground" : "text-secondary")}>
                                                 {selectedType.requires_driver ? "Sim, Obrigatório" : "Não Necessário"}
                                             </span>
                                             <span className="text-[10px] text-secondary opacity-70">
@@ -383,13 +383,13 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                             {/* 4. Teto Mensal de Diárias / Cotas */}
                             <section className="space-y-3 opacity-80 hover:opacity-100 transition-opacity">
                                 <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                                    <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                         <Settings size={16} className={cn(isDiaria ? "text-amber-500" : "text-primary")} />
                                         Teto de Verba / Cotas
                                     </div>
                                     <span className="text-[10px] text-secondary border border-border px-2 py-0.5 rounded">Mensal</span>
                                 </div>
-                                <div className="p-4 bg-[#252526] rounded-lg border border-border/50">
+                                <div className="p-4 bg-sidebar rounded-lg border border-border/50">
                                     <div className="flex items-center justify-between">
                                         <div className="text-xs text-secondary max-w-[70%]">
                                             Limite máximo de {isDiaria ? "diárias" : "cotas"} que o robô pode gerar para esta modalidade no mês.
@@ -398,7 +398,7 @@ export const PjesModalitiesView = ({ shiftTypes, onUpdateRules, diariaData }: Pj
                                             <input
                                                 type="number"
                                                 disabled={!canEdit}
-                                                className="w-20 bg-surface border border-border rounded px-2 py-1 text-center text-white focus:border-primary focus:outline-none font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="w-20 bg-surface border border-border rounded px-2 py-1 text-center text-foreground focus:border-primary focus:outline-none font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                                                 value={selectedType.custom_quota_limit || 0}
                                                 onChange={(e) => handleUpdate({ custom_quota_limit: parseInt(e.target.value) || 0 })}
                                             />

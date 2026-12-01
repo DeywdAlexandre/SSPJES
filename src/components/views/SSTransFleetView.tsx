@@ -7,7 +7,7 @@ export function SSTransFleetView() {
             <div className="p-6 bg-white/5 rounded-full mb-4">
                 <Car size={48} className="text-secondary" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">Gestão de Frota</h2>
+            <h2 className="text-xl font-bold text-foreground mb-2">Gestão de Frota</h2>
             <p className="text-secondary text-center max-w-sm">
                 Em breve você poderá gerenciar viaturas, manutenções e quilometragem por aqui.
             </p>

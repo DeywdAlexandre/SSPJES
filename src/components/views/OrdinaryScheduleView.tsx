@@ -446,16 +446,16 @@ export const OrdinaryScheduleView = ({
         <div ref={editorRef} className="space-y-6 h-full flex flex-col animate-fade-in">
             <header className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-bold text-white uppercase tracking-tight">Escalas Ordinárias</h2>
+                    <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Escalas Ordinárias</h2>
                     <p className="text-secondary text-sm">Organize as equipes e plantões fixos do mês <span className="text-primary font-bold">{currentMonth}</span>.</p>
                 </div>
                 <div className="flex gap-2">
-                    <div className="flex bg-[#2a2d2e] p-1 rounded-lg mr-4 border border-border">
+                    <div className="flex bg-elevated p-1 rounded-lg mr-4 border border-border">
                         <button
                             onClick={() => setActiveType('OPERACIONAL')}
                             className={cn(
                                 "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider",
-                                activeType === 'OPERACIONAL' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-white"
+                                activeType === 'OPERACIONAL' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-foreground"
                             )}
                         >
                             Operacional
@@ -464,7 +464,7 @@ export const OrdinaryScheduleView = ({
                             onClick={() => setActiveType('EXPEDIENTE')}
                             className={cn(
                                 "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider",
-                                activeType === 'EXPEDIENTE' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-white"
+                                activeType === 'EXPEDIENTE' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-foreground"
                             )}
                         >
                             Expediente
@@ -473,7 +473,7 @@ export const OrdinaryScheduleView = ({
                             onClick={() => setActiveType('OFICIAIS')}
                             className={cn(
                                 "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider",
-                                activeType === 'OFICIAIS' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-white"
+                                activeType === 'OFICIAIS' ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-foreground"
                             )}
                         >
                             Oficiais
@@ -501,7 +501,7 @@ export const OrdinaryScheduleView = ({
                 {!activeRoster ? (
                     <div className="bg-sidebar border border-dashed border-border rounded-xl flex flex-col items-center justify-center p-12 text-center">
                         <List className="text-primary/20 mb-4" size={48} />
-                        <h3 className="text-xl font-bold text-white mb-2">Mês sem Escala Planejada</h3>
+                        <h3 className="text-xl font-bold text-foreground mb-2">Mês sem Escala Planejada</h3>
                         <p className="text-secondary max-w-md mx-auto mb-6">
                             Você pode iniciar uma nova escala do zero ou tentar copiar a base do mês anterior para manter a continuidade.
                         </p>
@@ -511,7 +511,7 @@ export const OrdinaryScheduleView = ({
                                     <Plus size={16} />
                                     Iniciar Nova Escala
                                 </button>
-                                <button onClick={handleCopyFromPrevious} className="bg-surface hover:bg-surface/80 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-all">
+                                <button onClick={handleCopyFromPrevious} className="bg-surface hover:bg-surface/80 text-foreground px-4 py-2 rounded-lg flex items-center gap-2 transition-all">
                                     <Copy size={16} />
                                     Gerar a partir do Mês Anterior
                                 </button>
@@ -523,7 +523,7 @@ export const OrdinaryScheduleView = ({
                         {filteredServices.length === 0 ? (
                             <div className="bg-sidebar border border-dashed border-border rounded-xl flex flex-col items-center justify-center p-12 text-center">
                                 <Plus className="text-primary/20 mb-4" size={48} />
-                                <h3 className="text-xl font-bold text-white mb-2">Nenhum Serviço em {activeType}</h3>
+                                <h3 className="text-xl font-bold text-foreground mb-2">Nenhum Serviço em {activeType}</h3>
                                 <p className="text-secondary max-w-md mx-auto mb-6">
                                     Adicione blocos de serviço para começar a montar sua escala de {activeType.toLowerCase()}.
                                 </p>
@@ -538,13 +538,13 @@ export const OrdinaryScheduleView = ({
                         ) : (
                             filteredServices.map(block => (
                                 <div key={block.id} className="bg-sidebar border border-border rounded-xl shadow-lg overflow-hidden transition-all hover:border-primary/30">
-                                    <div className="bg-[#2a2d2e] p-4 border-b border-border flex flex-col md:flex-row items-center justify-between gap-4">
+                                    <div className="bg-elevated p-4 border-b border-border flex flex-col md:flex-row items-center justify-between gap-4">
                                         <div className="flex-1 w-full">
                                             <input
                                                 value={block.title}
                                                 onChange={e => updateServiceBlock(block.id, b => ({ ...b, title: e.target.value.toUpperCase() }))}
                                                 disabled={!canEdit}
-                                                className="bg-transparent border-none text-white font-bold text-lg focus:outline-none focus:ring-1 focus:ring-primary/30 rounded px-2 w-full uppercase disabled:opacity-70"
+                                                className="bg-transparent border-none text-foreground font-bold text-lg focus:outline-none focus:ring-1 focus:ring-primary/30 rounded px-2 w-full uppercase disabled:opacity-70"
                                             />
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -593,7 +593,7 @@ export const OrdinaryScheduleView = ({
                                                             roster_lines: b.roster_lines.map(l => l.id === line.id ? { ...l, days: e.target.value } : l)
                                                         }))}
                                                         disabled={!canEdit}
-                                                        className="flex-1 bg-transparent border-none text-sm font-mono text-white focus:outline-none focus:ring-0 disabled:opacity-70"
+                                                        className="flex-1 bg-transparent border-none text-sm font-mono text-foreground focus:outline-none focus:ring-0 disabled:opacity-70"
                                                         placeholder="Ex: 1, 5, 9, 13..."
                                                     />
                                                 </div>
@@ -605,7 +605,7 @@ export const OrdinaryScheduleView = ({
                                                                 "grid grid-cols-12 gap-2 group transition-all",
                                                                 status && "bg-danger/5 border border-danger/20 rounded-lg p-1 -mx-1"
                                                             )}>
-                                                                <div className="col-span-2 bg-[#1e1e1e] border border-border/30 rounded px-2 py-1.5 text-[11px] text-secondary">
+                                                                <div className="col-span-2 bg-background border border-border/30 rounded px-2 py-1.5 text-[11px] text-secondary">
                                                                     {assign.rank || <span className="opacity-30">GRAD</span>}
                                                                 </div>
                                                                 <div className="col-span-3 relative">
@@ -615,7 +615,7 @@ export const OrdinaryScheduleView = ({
                                                                         onFocus={() => { if (canEdit) setSearchState({ blockId: block.id, lineId: line.id, assignmentId: assign.id, field: 'matricula', query: assign.matricula || '' })}}
                                                                         onChange={e => setSearchState(s => s ? { ...s, query: e.target.value } : null)}
                                                                         readOnly={!canEdit}
-                                                                        className="w-full bg-[#1e1e1e] border border-border/30 rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-70 read-only:cursor-default"
+                                                                        className="w-full bg-background border border-border/30 rounded px-2 py-1.5 text-[11px] text-foreground focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-70 read-only:cursor-default"
                                                                     />
                                                                 </div>
                                                                 <div className="col-span-4 relative">
@@ -625,7 +625,7 @@ export const OrdinaryScheduleView = ({
                                                                         onFocus={() => { if (canEdit) setSearchState({ blockId: block.id, lineId: line.id, assignmentId: assign.id, field: 'warName', query: assign.war_name || '' })}}
                                                                         onChange={e => setSearchState(s => s ? { ...s, query: e.target.value } : null)}
                                                                         readOnly={!canEdit}
-                                                                        className="w-full bg-[#1e1e1e] border border-border/30 rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-70 read-only:cursor-default"
+                                                                        className="w-full bg-background border border-border/30 rounded px-2 py-1.5 text-[11px] text-foreground focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-70 read-only:cursor-default"
                                                                     />
                                                                     {status && (
                                                                         <div className={cn(
@@ -644,7 +644,7 @@ export const OrdinaryScheduleView = ({
                                                                                     onClick={() => handleSelectPersonnel(block.id, line.id, assign.id, p)}
                                                                                     className="px-3 py-2 hover:bg-primary/10 cursor-pointer flex flex-col gap-0.5"
                                                                                 >
-                                                                                    <span className="text-[11px] font-bold text-white">{p.rank} {p.war_name}</span>
+                                                                                    <span className="text-[11px] font-bold text-foreground">{p.rank} {p.war_name}</span>
                                                                                     <span className="text-[10px] text-secondary font-mono">{p.id_number}</span>
                                                                                 </div>
                                                                             ))}
@@ -662,7 +662,7 @@ export const OrdinaryScheduleView = ({
                                                                             } : l)
                                                                         }))}
                                                                         disabled={!canEdit}
-                                                                        className="w-full bg-[#1e1e1e] border border-border/30 rounded px-1 py-1.5 text-[10px] text-secondary font-bold uppercase focus:outline-none focus:border-primary/50 disabled:opacity-70 appearance-none text-center"
+                                                                        className="w-full bg-background border border-border/30 rounded px-1 py-1.5 text-[10px] text-secondary font-bold uppercase focus:outline-none focus:border-primary/50 disabled:opacity-70 appearance-none text-center"
                                                                     >
                                                                         <option value="">FUNÇÃO</option>
                                                                         <option value="CMD">CMD</option>
@@ -700,7 +700,7 @@ export const OrdinaryScheduleView = ({
                                                     {canEdit && (
                                                         <button
                                                             onClick={() => handleAddAssignment(block.id, line.id)}
-                                                            className="w-full text-center text-[10px] text-secondary hover:text-white py-1.5 border border-dashed border-border/50 rounded hover:bg-surface/50 transition-all font-bold uppercase"
+                                                            className="w-full text-center text-[10px] text-secondary hover:text-foreground py-1.5 border border-dashed border-border/50 rounded hover:bg-surface/50 transition-all font-bold uppercase"
                                                         >
                                                             + Adicionar Policial
                                                         </button>
@@ -727,7 +727,7 @@ export const OrdinaryScheduleView = ({
                             <div className="flex justify-center pb-12">
                                 <button
                                     onClick={handleAddServiceBlock}
-                                    className="bg-sidebar border border-border text-white px-8 py-3 rounded-xl flex items-center gap-2 hover:bg-surface transition-all shadow-lg font-bold"
+                                    className="bg-sidebar border border-border text-foreground px-8 py-3 rounded-xl flex items-center gap-2 hover:bg-surface transition-all shadow-lg font-bold"
                                 >
                                     <Plus size={18} />
                                     Adicionar {activeType === 'OPERACIONAL' ? 'Novo Pelotão / Serviço' :

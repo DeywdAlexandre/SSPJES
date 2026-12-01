@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import { SidebarLayout } from "./components/SidebarLayout";
-import { PeriodBar } from "./components/PeriodBar";
 import { ViewRouter } from "./components/ViewRouter";
 import { ShiftTypeModal } from "./components/ShiftTypeModal";
 import TabBar from "./components/TabBar";
@@ -154,53 +153,43 @@ function AppInner() {
         diariaData={diariaData}
         diariaSchedules={diariaSchedules}
       >
-        <div className="flex flex-col h-full bg-background min-h-screen">
-          <PeriodBar
-            currentMonth={nav.currentMonth}
-            setCurrentMonth={nav.setCurrentMonth}
-          />
-
-
-          <div className="flex-1 overflow-auto p-6">
-            <ViewRouter
-              {...nav}
-              personnel={personnel}
-              filteredPersonnel={filteredPersonnel}
-              searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              vacations={vacations}
-              absences={absences}
-              shiftTypes={shiftTypes}
-              schedules={schedules}
-              loadSchedules={loadSchedules}
-              loading={loading}
-              activeRoster={activeRoster}
-              personnelAssignments={personnelAssignments}
-              ordinaryOperationalDays={ordinaryOperationalDays}
-              ordinaryOfficeServices={ordinaryOfficeServices}
-              handleUpdatePerson={handleUpdatePerson}
-              handleAddPerson={handleAddPerson}
-              handleDeletePerson={handleDeletePerson}
-              handleAddVacation={handleAddVacation}
-              handleRemoveVacation={handleRemoveVacation}
-              handleAddAbsence={handleAddAbsence}
-              handleUpdateAbsence={handleUpdateAbsence}
-              handleRemoveAbsence={handleRemoveAbsence}
-              loadAbsences={loadAbsences}
-              handleUpdateSchedule={handleUpdateSchedule}
-              handleDeleteShiftType={handleDeleteShiftType}
-              handleUpdateShiftRules={handleUpdateShiftRules}
-              setEditingShift={setEditingShift}
-              setShowShiftModal={setShowShiftModal}
-              loadPersonnel={loadPersonnel}
-              handleImportPersonnelCSV={handleImportPersonnelCSV}
-              rosterMethods={rosterMethods}
-              diariaData={diariaData}
-              diariaSchedules={diariaSchedules}
-              handleClearMonth={handleClearMonth}
-            />
-          </div>
-        </div>
+        <ViewRouter
+          {...nav}
+          personnel={personnel}
+          filteredPersonnel={filteredPersonnel}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          vacations={vacations}
+          absences={absences}
+          shiftTypes={shiftTypes}
+          schedules={schedules}
+          loadSchedules={loadSchedules}
+          loading={loading}
+          activeRoster={activeRoster}
+          personnelAssignments={personnelAssignments}
+          ordinaryOperationalDays={ordinaryOperationalDays}
+          ordinaryOfficeServices={ordinaryOfficeServices}
+          handleUpdatePerson={handleUpdatePerson}
+          handleAddPerson={handleAddPerson}
+          handleDeletePerson={handleDeletePerson}
+          handleAddVacation={handleAddVacation}
+          handleRemoveVacation={handleRemoveVacation}
+          handleAddAbsence={handleAddAbsence}
+          handleUpdateAbsence={handleUpdateAbsence}
+          handleRemoveAbsence={handleRemoveAbsence}
+          loadAbsences={loadAbsences}
+          handleUpdateSchedule={handleUpdateSchedule}
+          handleDeleteShiftType={handleDeleteShiftType}
+          handleUpdateShiftRules={handleUpdateShiftRules}
+          setEditingShift={setEditingShift}
+          setShowShiftModal={setShowShiftModal}
+          loadPersonnel={loadPersonnel}
+          handleImportPersonnelCSV={handleImportPersonnelCSV}
+          rosterMethods={rosterMethods}
+          diariaData={diariaData}
+          diariaSchedules={diariaSchedules}
+          handleClearMonth={handleClearMonth}
+        />
       </SidebarLayout>
 
       <ShiftTypeModal
@@ -223,7 +212,7 @@ const AppWrapper = () => {
   // Modo SQLite Local: Sincronizacao remota desativada
 
   if (isLoading) {
-    return <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">Iniciando ADM PMPE...</div>;
+    return <div className="min-h-screen bg-background flex items-center justify-center text-foreground font-medium">Iniciando ADM PMPE...</div>;
   }
 
   if (!user) {

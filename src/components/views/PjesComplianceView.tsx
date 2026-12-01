@@ -96,13 +96,13 @@ export const PjesComplianceView = ({
         <div className="space-y-4">
             <div className="flex items-center gap-2 px-2">
                 <Icon size={18} className={colorClass} />
-                <h3 className="font-bold text-white uppercase tracking-wider text-sm">{title}</h3>
+                <h3 className="font-bold text-foreground uppercase tracking-wider text-sm">{title}</h3>
                 <div className="h-px bg-border flex-1 ml-2 opacity-30" />
             </div>
 
-            <div className="bg-[#1e1e1e] border border-border rounded-xl overflow-hidden shadow-2xl">
+            <div className="bg-background border border-border rounded-xl overflow-hidden shadow-2xl">
                 <table className="w-full text-sm border-collapse">
-                    <thead className="bg-[#252526] text-secondary uppercase text-[10px] font-bold tracking-widest">
+                    <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
                         <tr>
                             <th className="px-4 py-3 text-left border-b border-border">Modalidade</th>
                             <th className="px-4 py-3 text-center border-b border-border">Peso ({typeLabel}/Dia)</th>
@@ -114,14 +114,14 @@ export const PjesComplianceView = ({
                     </thead>
                     <tbody className="divide-y divide-border/20">
                         {data.map((item: any) => (
-                            <tr key={item.id} className="hover:bg-[#2a2d2e] transition-colors group">
+                            <tr key={item.id} className="hover:bg-surface-hover transition-colors group">
                                 <td className="px-4 py-4">
                                     <div className="flex items-center gap-3">
                                         <div className={cn("w-8 h-8 rounded flex items-center justify-center font-bold text-xs bg-opacity-10", colorClass.replace('text-', 'bg-').replace('text-', 'text-'))}>
                                             <span className={colorClass}>{item.abbreviation}</span>
                                         </div>
                                         <div>
-                                            <p className="font-bold text-white group-hover:text-primary transition-colors">{item.name}</p>
+                                            <p className="font-bold text-foreground group-hover:text-primary transition-colors">{item.name}</p>
                                             <p className="text-[10px] text-secondary uppercase tracking-tighter opacity-70">ID: {item.id}</p>
                                         </div>
                                     </div>
@@ -137,7 +137,7 @@ export const PjesComplianceView = ({
                                 <td className="px-4 py-4 text-center font-bold text-secondary">
                                     {item.target > 0 ? item.target : <span className="opacity-20 italic">Não definida</span>}
                                 </td>
-                                <td className="px-4 py-4 text-center font-bold text-white">
+                                <td className="px-4 py-4 text-center font-bold text-foreground">
                                     {item.effectiveCotas}
                                 </td>
                                 <td className={cn(
@@ -185,7 +185,7 @@ export const PjesComplianceView = ({
     return (
         <div className="space-y-8 animate-fade-in p-2 pb-10">
             <div>
-                <h2 className="text-2xl font-bold text-white uppercase tracking-tight">Conferência de Cotas</h2>
+                <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Conferência de Cotas</h2>
                 <p className="text-secondary text-sm">Validando o efetivo planejado vs. escalado para <span className="text-primary font-bold uppercase">{monthLabel}</span></p>
             </div>
 
@@ -197,7 +197,7 @@ export const PjesComplianceView = ({
                     </div>
                     <div>
                         <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Geral Planejado</p>
-                        <p className="text-2xl font-black text-white">{globalStats.totalTarget}</p>
+                        <p className="text-2xl font-black text-foreground">{globalStats.totalTarget}</p>
                     </div>
                 </div>
                 <div className="bg-sidebar border border-border/50 p-4 rounded-xl shadow-lg flex items-center gap-4 hover:border-success/50 transition-colors">
@@ -206,7 +206,7 @@ export const PjesComplianceView = ({
                     </div>
                     <div>
                         <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Geral Efetivado</p>
-                        <p className="text-2xl font-black text-white">{globalStats.totalEffective}</p>
+                        <p className="text-2xl font-black text-foreground">{globalStats.totalEffective}</p>
                     </div>
                 </div>
                 <div className="bg-sidebar border border-border/50 p-4 rounded-xl shadow-lg flex items-center gap-4 hover:border-purple-500/50 transition-colors">
@@ -215,7 +215,7 @@ export const PjesComplianceView = ({
                     </div>
                     <div>
                         <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Aproveitamento Global</p>
-                        <p className="text-2xl font-black text-white">{globalStats.percent.toFixed(1)}%</p>
+                        <p className="text-2xl font-black text-foreground">{globalStats.percent.toFixed(1)}%</p>
                     </div>
                 </div>
             </div>

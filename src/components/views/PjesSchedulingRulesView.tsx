@@ -50,9 +50,9 @@ export const PjesSchedulingRulesView = () => {
 
     return (
         <div className="flex h-full gap-6">
-            <div className="flex-1 bg-[#1e1e1e] border border-border rounded-xl flex flex-col overflow-hidden">
-                <header className="p-6 border-b border-border bg-[#252526]">
-                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <div className="flex-1 bg-background border border-border rounded-xl flex flex-col overflow-hidden">
+                <header className="p-6 border-b border-border bg-sidebar">
+                    <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                         <Sliders className="text-primary" />
                         Regras de Escalamento (Heurísticas)
                     </h2>
@@ -72,7 +72,7 @@ export const PjesSchedulingRulesView = () => {
 
                         {/* 1. Prioridade de Folga */}
                         <section className="space-y-3">
-                            <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                            <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                 <Calendar size={16} className="text-primary" />
                                 Prioridade no Dia de Folga
                             </div>
@@ -81,33 +81,33 @@ export const PjesSchedulingRulesView = () => {
                                     onClick={() => handleUpdate({ day_off_priority: 'first' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.day_off_priority === 'first' ? "bg-primary/10 border-primary" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.day_off_priority === 'first' ? "bg-primary/10 border-primary" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">1º Dia de Folga</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">1º Dia de Folga</div>
                                     <p className="text-[11px] text-secondary">Prioriza escalar no primeiro dia após o serviço ordinário.</p>
                                 </button>
                                 <button
                                     onClick={() => handleUpdate({ day_off_priority: 'second' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.day_off_priority === 'second' ? "bg-primary/10 border-primary" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.day_off_priority === 'second' ? "bg-primary/10 border-primary" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">2º Dia de Folga</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">2º Dia de Folga</div>
                                     <p className="text-[11px] text-secondary">Prioriza escalar no segundo dia, deixando o primeiro livre (descanso).</p>
                                 </button>
                                 <button
                                     onClick={() => handleUpdate({ day_off_priority: 'none' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.day_off_priority === 'none' ? "bg-primary/10 border-primary" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.day_off_priority === 'none' ? "bg-primary/10 border-primary" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">Indiferente</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">Indiferente</div>
                                     <p className="text-[11px] text-secondary">Não há preferência, o robô escolhe o dia com menor efetivo.</p>
                                 </button>
                             </div>
@@ -115,11 +115,11 @@ export const PjesSchedulingRulesView = () => {
 
                         {/* 2. Distribuição e Agrupamento */}
                         <section className="space-y-3">
-                            <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                            <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                 <GitBranch size={16} className="text-primary" />
                                 Sequência e Agrupamento
                             </div>
-                            <div className="p-6 bg-[#252526] rounded-lg border border-border/50 space-y-6">
+                            <div className="p-6 bg-sidebar rounded-lg border border-border/50 space-y-6">
 
                                 {/* Modo */}
                                 <div>
@@ -161,15 +161,15 @@ export const PjesSchedulingRulesView = () => {
                                             <button
                                                 onClick={() => handleUpdate({ consecutive_max: Math.max(1, rules.consecutive_max - 1) })}
                                                 disabled={!canEdit}
-                                                className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-white text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-foreground text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                                             >
                                                 -
                                             </button>
-                                            <span className="text-xl font-bold text-white">{rules.consecutive_max}</span>
+                                            <span className="text-xl font-bold text-foreground">{rules.consecutive_max}</span>
                                             <button
                                                 onClick={() => handleUpdate({ consecutive_max: rules.consecutive_max + 1 })}
                                                 disabled={!canEdit}
-                                                className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-white text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="w-8 h-8 rounded bg-surface border border-border flex items-center justify-center hover:text-foreground text-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                                             >
                                                 +
                                             </button>
@@ -190,7 +190,7 @@ export const PjesSchedulingRulesView = () => {
                         </div>
 
                         <section className="space-y-3">
-                            <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
+                            <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                 <GitBranch size={16} className="text-amber-500" />
                                 Proximidade com PJES
                             </div>
@@ -202,33 +202,33 @@ export const PjesSchedulingRulesView = () => {
                                     onClick={() => handleUpdate({ diaria_pjes_proximity: 'stick' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.diaria_pjes_proximity === 'stick' ? "bg-amber-500/10 border-amber-500" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.diaria_pjes_proximity === 'stick' ? "bg-amber-500/10 border-amber-500" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">Concentrar</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">Concentrar</div>
                                     <p className="text-[11px] text-secondary">Prioriza lançar diária no mesmo dia que já houver PJES.</p>
                                 </button>
                                 <button
                                     onClick={() => handleUpdate({ diaria_pjes_proximity: 'avoid' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.diaria_pjes_proximity === 'avoid' ? "bg-amber-500/10 border-amber-500" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.diaria_pjes_proximity === 'avoid' ? "bg-amber-500/10 border-amber-500" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">Evitar Mesmos Dias</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">Evitar Mesmos Dias</div>
                                     <p className="text-[11px] text-secondary">Prefere dias livres para as diárias, distribuindo melhor a carga de trabalho.</p>
                                 </button>
                                 <button
                                     onClick={() => handleUpdate({ diaria_pjes_proximity: 'none' })}
                                     disabled={!canEdit}
                                     className={cn(
-                                        "p-4 rounded-lg border text-left transition-all hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed",
-                                        rules.diaria_pjes_proximity === 'none' ? "bg-amber-500/10 border-amber-500" : "bg-[#252526] border-transparent"
+                                        "p-4 rounded-lg border text-left transition-all hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed",
+                                        rules.diaria_pjes_proximity === 'none' ? "bg-amber-500/10 border-amber-500" : "bg-sidebar border-transparent"
                                     )}
                                 >
-                                    <div className="font-bold text-white text-sm mb-1">Indiferente</div>
+                                    <div className="font-bold text-foreground text-sm mb-1">Indiferente</div>
                                     <p className="text-[11px] text-secondary">O dia do PJES não influencia na decisão do robô para as diárias.</p>
                                 </button>
                             </div>

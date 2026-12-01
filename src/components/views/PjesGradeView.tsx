@@ -1,4 +1,4 @@
-import { Pencil, Trash2, RotateCcw, Bot, LayoutGrid, CalendarRange, Eye } from 'lucide-react';
+import { Pencil, Trash2, RotateCcw, Bot, CalendarRange } from 'lucide-react';
 import { PjesGeneratorModal } from './PjesGeneratorModal';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { settingsService, volunteerService } from '../../services';
@@ -10,6 +10,7 @@ import { DiariaSummary } from './DiariaSummary';
 import { GradeCell } from './GradeCell';
 import { DiariaTypeModal } from '../DiariaTypeModal';
 import { useAuth } from '../../context/AuthContext';
+import { PageHeader } from '../ui/PageHeader';
 
 interface PjesGradeViewProps {
     personnel: Person[];
@@ -310,28 +311,31 @@ export const PjesGradeView = ({
     };
 
     return (
-        <div className="space-y-6 h-full flex flex-col animate-fade-in relative">
+        <div className="space-y-5 h-full flex flex-col relative">
             {loading && (
-                <div className="absolute inset-0 bg-black/50 backdrop-blur-sm z-50 flex flex-col items-center justify-center text-white rounded-xl">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mb-4"></div>
-                    <span className="font-bold text-lg animate-pulse">Processando...</span>
-                    <span className="text-xs text-white/70 mt-2">Aguardando confirmação do banco de dados</span>
+                <div className="absolute inset-0 bg-background/75 backdrop-blur-xs z-50 flex flex-col items-center justify-center text-foreground rounded-xl">
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary mb-3"></div>
+                    <span className="font-bold text-sm">Processando grade...</span>
+                    <span className="text-xs text-secondary mt-1">Atualizando escalas do mês</span>
                 </div>
             )}
-            <header className="flex items-center justify-between sticky top-0 bg-background z-20 pb-4">
-                <div>
-                    <h2 className="text-2xl font-bold text-white uppercase tracking-tight">Grade PJES</h2>
-                    <p className="text-secondary text-sm">Escala mensal de Operações Extras - <span className="text-primary font-bold uppercase">{monthLabel}</span></p>
-                </div>
-                <div className="flex gap-3 items-end">
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] uppercase font-bold text-secondary px-1">Visualização</label>
-                        <div className="flex bg-sidebar border border-border rounded-lg p-0.5 shadow-inner">
+
+            <PageHeader
+                icon={<CalendarRange size={22} />}
+                title="Grade PJES & Diárias"
+                badge={monthLabel}
+                subtitle="Escala mensal de operações extras e diárias com validação automática de conflitos."
+                actions={
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        {/* Segmented Control */}
+                        <div className="flex bg-elevated border border-border rounded-xl p-0.5">
                             <button
                                 onClick={() => setViewMode('PJES')}
                                 className={cn(
-                                    "px-3 py-1 text-[10px] font-bold rounded-md transition-all",
-                                    viewMode === 'PJES' ? "bg-primary text-white shadow-sm" : "text-secondary hover:text-white"
+                                    'px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer',
+                                    viewMode === 'PJES'
+                                        ? 'bg-primary text-white shadow-2xs'
+                                        : 'text-secondary hover:text-foreground'
                                 )}
                             >
                                 PJES
@@ -339,107 +343,112 @@ export const PjesGradeView = ({
                             <button
                                 onClick={() => setViewMode('DIARIAS')}
                                 className={cn(
-                                    "px-3 py-1 text-[10px] font-bold rounded-md transition-all",
-                                    viewMode === 'DIARIAS' ? "bg-amber-500 text-white shadow-sm" : "text-secondary hover:text-white"
+                                    'px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer',
+                                    viewMode === 'DIARIAS'
+                                        ? 'bg-amber-500 text-white shadow-2xs'
+                                        : 'text-secondary hover:text-foreground'
                                 )}
                             >
-                                DIÁRIAS
+                                Diárias
                             </button>
                             <button
                                 onClick={() => setViewMode('AMBOS')}
                                 className={cn(
-                                    "px-3 py-1 text-[10px] font-bold rounded-md transition-all",
-                                    viewMode === 'AMBOS' ? "bg-white/10 text-white shadow-sm" : "text-secondary hover:text-white"
+                                    'px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer',
+                                    viewMode === 'AMBOS'
+                                        ? 'bg-surface-hover text-foreground shadow-2xs'
+                                        : 'text-secondary hover:text-foreground'
                                 )}
                             >
-                                AMBOS
+                                Ambos
                             </button>
                         </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] uppercase font-bold text-secondary px-1">Destaque por Sigla</label>
+
+                        {/* Destaque por sigla */}
                         <select
                             value={highlightAbbrev}
                             onChange={(e) => setHighlightAbbrev(e.target.value)}
-                            className="bg-sidebar border border-border px-3 py-1.5 rounded-lg text-xs font-bold text-primary focus:outline-none focus:ring-1 focus:ring-primary/50 hover:border-primary/50 transition-all min-w-[140px] shadow-inner"
+                            className="input-field py-1.5 text-xs font-semibold min-w-[160px]"
+                            title="Destacar modalidade na grade"
                         >
-                            <option value="">(NENHUM)</option>
-                            {shiftTypes.map(st => (
-                                <option key={st.id} value={st.abbreviation}>{st.abbreviation} - {st.name}</option>
+                            <option value="">Destaque: Nenhum</option>
+                            {shiftTypes.map((st) => (
+                                <option key={st.id} value={st.abbreviation}>
+                                    {st.abbreviation} — {st.name}
+                                </option>
                             ))}
                         </select>
-                    </div>
-                    {canEdit && (
-                        <>
-                            <button
-                                onClick={handleClearSchedule}
-                                className="flex items-center gap-2 px-3 py-2 bg-danger/10 hover:bg-danger text-danger hover:text-white rounded-lg text-xs font-bold transition-all border border-danger/20 hover:border-danger shadow-lg uppercase tracking-wider"
-                                title="Zerar Grade do Mês"
-                            >
-                                <Trash2 size={16} />
-                            </button>
-                            <button
-                                onClick={() => setShowGenerator(true)}
-                                className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white rounded-lg text-xs font-bold transition-all shadow-lg hover:shadow-purple-500/20 uppercase tracking-wider"
-                            >
-                                <Bot size={16} />
-                                Gerador Automático
-                            </button>
-                        </>
-                    )}
-                    <button className="bg-sidebar border border-border px-4 py-2 rounded-lg text-xs font-bold text-secondary hover:text-white transition-all uppercase tracking-wider shadow-sm">
-                        {monthLabel}
-                    </button>
-                </div>
-            </header>
 
-            <div className="flex-1 flex flex-col min-h-0 border border-border bg-[#1e1e1e] overflow-hidden rounded-xl shadow-2xl">
+                        {canEdit && (
+                            <>
+                                <button
+                                    onClick={handleClearSchedule}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-danger/10 hover:bg-danger text-danger hover:text-white rounded-lg text-xs font-semibold transition-all border border-danger/25 cursor-pointer"
+                                    title="Zerar Grade do Mês"
+                                >
+                                    <Trash2 size={15} />
+                                    <span className="hidden sm:inline">Limpar</span>
+                                </button>
+                                <button
+                                    onClick={() => setShowGenerator(true)}
+                                    className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-primary to-indigo-600 hover:brightness-110 text-white rounded-lg text-xs font-semibold transition-all shadow-md shadow-primary/20 cursor-pointer"
+                                >
+                                    <Bot size={16} />
+                                    Gerador Automático
+                                </button>
+                            </>
+                        )}
+                    </div>
+                }
+            />
+
+            <div className="flex-1 flex flex-col min-h-0 card-panel overflow-hidden">
                 {/* Seção Superior: Policiais */}
                 <div className="flex-[3] overflow-auto relative min-h-[300px]">
                     <table className="w-full text-[11px] border-collapse relative table-fixed">
-                        <thead className="sticky top-0 z-30 bg-[#252526] shadow-sm">
+                        <thead className="sticky top-0 z-30 bg-elevated border-b border-border">
                             <tr>
-                                <th className="px-2 py-3 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-8 sticky left-0 bg-[#252526] z-40 text-center">M</th>
-                                <th className="px-2 py-3 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-16 sticky left-8 bg-[#252526] z-40 text-left">Grad.</th>
-                                <th className="px-2 py-3 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-24 sticky left-24 bg-[#252526] z-40 text-left">Matrícula</th>
-                                <th className="px-2 py-3 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-40 sticky left-48 bg-[#252526] z-40 text-left">Nome</th>
+                                <th className="px-2 py-2.5 border-b border-r border-border text-secondary font-bold uppercase w-8 sticky left-0 bg-elevated z-40 text-center">M</th>
+                                <th className="px-2 py-2.5 border-b border-r border-border text-secondary font-bold uppercase w-16 sticky left-8 bg-elevated z-40 text-left">Grad.</th>
+                                <th className="px-2 py-2.5 border-b border-r border-border text-secondary font-bold uppercase w-24 sticky left-24 bg-elevated z-40 text-left">Matrícula</th>
+                                <th className="px-2 py-2.5 border-b border-r border-border text-secondary font-bold uppercase w-40 sticky left-48 bg-elevated z-40 text-left">Nome</th>
                                 <th className={cn(
-                                    "px-1 py-3 border-b border-r border-border font-bold uppercase w-12 sticky left-[352px] bg-[#252526] z-40 text-center",
-                                    viewMode === 'DIARIAS' ? "text-amber-500" : "text-[#bbbbbb]"
+                                    'px-1 py-2.5 border-b border-r border-border font-bold uppercase w-12 sticky left-[352px] bg-elevated z-40 text-center',
+                                    viewMode === 'DIARIAS' ? 'text-amber-500' : 'text-secondary'
                                 )}>Cotas</th>
                                 <th className={cn(
-                                    "px-1 py-3 border-b border-r border-border font-bold uppercase w-12 sticky left-[400px] bg-[#252526] z-40 text-center",
-                                    viewMode === 'DIARIAS' ? "text-amber-500" : "text-[#bbbbbb]"
+                                    'px-1 py-2.5 border-b border-r border-border font-bold uppercase w-12 sticky left-[400px] bg-elevated z-40 text-center',
+                                    viewMode === 'DIARIAS' ? 'text-amber-500' : 'text-secondary'
                                 )}>Esc.</th>
                                 <th className={cn(
-                                    "px-1 py-3 border-b border-r border-border font-bold uppercase w-12 sticky left-[448px] bg-[#252526] z-40 text-center",
-                                    viewMode === 'DIARIAS' ? "text-amber-500" : "text-[#bbbbbb]"
+                                    'px-1 py-2.5 border-b border-r border-border font-bold uppercase w-12 sticky left-[448px] bg-elevated z-40 text-center',
+                                    viewMode === 'DIARIAS' ? 'text-amber-500' : 'text-secondary'
                                 )}>Saldo</th>
 
                                 {Array.from({ length: daysInMonth }, (_, i) => (
                                     <th key={i + 1} className={cn(
-                                        "px-0 py-3 border-b border-r border-border text-center text-[#bbbbbb] w-8 font-bold",
-                                        isWeekend(i + 1) && "bg-warning/10"
+                                        'px-0 py-2.5 border-b border-r border-border text-center text-secondary w-8 font-bold',
+                                        isWeekend(i + 1) && 'bg-warning/10 text-amber-500'
                                     )}>
                                         {i + 1}
                                     </th>
                                 ))}
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/30">
+                        <tbody className="divide-y divide-border/40">
                             {loading || parentLoading ? (
-                                <tr><td colSpan={daysInMonth + 6} className="p-12 text-center text-secondary italic">Carregando voluntários do mês...</td></tr>
+                                <tr><td colSpan={daysInMonth + 7} className="p-12 text-center text-secondary italic">Carregando voluntários do mês...</td></tr>
                             ) : volunteerPersonnel.length === 0 ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 6} className="p-20 text-center text-secondary">
-                                        <RotateCcw className="mx-auto mb-4 opacity-20" size={48} />
-                                        <p className="text-lg font-bold">Nenhum voluntário escalado para este mês.</p>
-                                        <p className="text-sm">Vá em <span className="text-primary font-bold">PJES &gt; Voluntários</span> para habilitar o efetivo.</p>
+                                    <td colSpan={daysInMonth + 7} className="p-16 text-center text-secondary">
+                                        <RotateCcw className="mx-auto mb-3 opacity-30" size={40} />
+                                        <p className="text-base font-bold text-foreground">Nenhum voluntário escalado para este mês.</p>
+                                        <p className="text-xs mt-1">Vá em <span className="text-primary font-semibold">PJES &amp; Diárias &gt; Voluntários &amp; Cotas</span> para habilitar o efetivo.</p>
                                     </td>
                                 </tr>
                             ) : (
                                 volunteerPersonnel.map((p) => {
-                                    const getShiftWeight = (abbrev: string) => {
+                                    const getShiftWeightLocal = (abbrev: string) => {
                                         const st = shiftTypes.find(s => s.abbreviation === abbrev);
                                         if (!st) return 0;
                                         const timeToMin = (str: string) => {
@@ -459,41 +468,41 @@ export const PjesGradeView = ({
                                         ? Object.keys(diariaSchedules.diarias)
                                             .filter(key => key.startsWith(`${p.id}-`)).length
                                         : Object.keys(schedules)
-                                            .filter(key => key.startsWith(`${p.id}-`) && schedules[key].trim() !== "")
-                                            .reduce((acc, key) => acc + getShiftWeight(schedules[key]), 0);
+                                            .filter(key => key.startsWith(`${p.id}-`) && schedules[key].trim() !== '')
+                                            .reduce((acc, key) => acc + getShiftWeightLocal(schedules[key]), 0);
 
                                     const quotaLimit = isDiariaMode ? vol?.diaria_quota_limit : vol?.quota_limit;
                                     const remaining = (quotaLimit || 0) - scheduledCount;
 
                                     return (
-                                        <tr key={p.id} className="hover:bg-[#2a2d2e] group border-b border-border/10 transition-colors">
-                                            <td className="px-2 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-0 z-30 text-center font-bold text-blue-400 group-hover:bg-[#2a2d2e] text-[10px]">
+                                        <tr key={p.id} className="hover:bg-surface-hover group transition-colors">
+                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-30 text-center font-bold text-blue-500 group-hover:bg-surface-hover text-[10px]">
                                                 {p.is_driver === 1 ? (p.cnh_category?.toUpperCase() || 'CNH') : ''}
                                             </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-8 z-30 font-bold text-primary truncate group-hover:bg-[#2a2d2e]">
+                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 z-30 font-semibold text-primary truncate group-hover:bg-surface-hover">
                                                 {p.rank}
                                             </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-24 z-30 text-secondary font-mono text-[10px] group-hover:bg-[#2a2d2e]">
+                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-24 z-30 text-secondary font-mono text-[10px] group-hover:bg-surface-hover">
                                                 {p.id_number}
                                             </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-48 z-30 font-bold text-white truncate group-hover:bg-[#2a2d2e]">
+                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-48 z-30 font-semibold text-foreground truncate group-hover:bg-surface-hover">
                                                 {p.war_name}
                                             </td>
                                             <td className={cn(
-                                                "px-1 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-[352px] z-30 text-center group-hover:bg-[#2a2d2e] font-bold",
-                                                isDiariaMode ? "text-amber-500/80" : "text-secondary"
+                                                'px-1 py-1.5 border-r border-border bg-sidebar sticky left-[352px] z-30 text-center group-hover:bg-surface-hover font-bold font-mono',
+                                                isDiariaMode ? 'text-amber-500' : 'text-secondary'
                                             )}>
                                                 {quotaLimit}
                                             </td>
                                             <td className={cn(
-                                                "px-1 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-[400px] z-30 text-center font-bold group-hover:bg-[#2a2d2e]",
-                                                scheduledCount > quotaLimit ? "text-danger" : isDiariaMode ? "text-amber-500" : "text-success"
+                                                'px-1 py-1.5 border-r border-border bg-sidebar sticky left-[400px] z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
+                                                scheduledCount > (quotaLimit || 0) ? 'text-danger' : isDiariaMode ? 'text-amber-500' : 'text-success'
                                             )}>
                                                 {scheduledCount}
                                             </td>
                                             <td className={cn(
-                                                "px-1 py-1.5 border-r border-border bg-[#1e1e1e] sticky left-[448px] z-30 text-center font-bold group-hover:bg-[#2a2d2e]",
-                                                remaining < 0 ? "text-danger" : isDiariaMode ? "text-amber-300" : "text-secondary"
+                                                'px-1 py-1.5 border-r border-border bg-sidebar sticky left-[448px] z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
+                                                remaining < 0 ? 'text-danger' : isDiariaMode ? 'text-amber-500' : 'text-secondary'
                                             )}>
                                                 {remaining}
                                             </td>
@@ -541,45 +550,47 @@ export const PjesGradeView = ({
                 </div>
 
                 {/* Seção Inferior: Extras / Resumo */}
-                <div className="flex-1 bg-[#252526] border-t border-border flex flex-col min-h-[400px]">
+                <div className="flex-1 bg-sidebar border-t border-border flex flex-col min-h-[380px]">
                     {/* Bloco PJES */}
-                    <div className={cn("flex flex-col flex-1", viewMode === 'DIARIAS' && "hidden")}>
-                        <div className="px-4 py-1.5 bg-[#2d2d2d] flex items-center justify-between border-b border-border/50">
-                            <span className="text-[10px] font-bold text-secondary uppercase tracking-widest">Resumo de Atividades / Plantões Extras</span>
+                    <div className={cn('flex flex-col flex-1', viewMode === 'DIARIAS' && 'hidden')}>
+                        <div className="px-4 py-2 bg-elevated flex items-center justify-between border-b border-border">
+                            <span className="text-[11px] font-bold text-secondary uppercase tracking-wider">
+                                Resumo de Atividades / Plantões Extras
+                            </span>
                             {canEdit && (
                                 <button
                                     onClick={() => {
                                         setEditingShift(null);
                                         setShowShiftModal(true);
                                     }}
-                                    className="text-[10px] text-primary hover:underline font-bold"
+                                    className="text-[11px] text-primary hover:underline font-semibold cursor-pointer"
                                 >
-                                    + ADICIONAR MODALIDADE
+                                    + Adicionar Modalidade
                                 </button>
                             )}
                         </div>
 
                         <div className="flex-1 overflow-auto relative">
                             <table className="w-full text-[11px] border-collapse table-fixed">
-                                <thead className="sticky top-0 z-30 bg-[#252526] shadow-inner">
+                                <thead className="sticky top-0 z-30 bg-elevated">
                                     <tr>
-                                        <th className="px-2 py-2 border-b border-r border-border w-16 sticky left-0 bg-[#252526] z-40"></th>
-                                        <th className="px-2 py-2 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-24 sticky left-16 bg-[#252526] z-40 text-center">Horário</th>
-                                        <th className="px-2 py-2 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-40 sticky left-40 bg-[#252526] z-40 text-left">Modalidade</th>
-                                        <th className="px-1 py-2 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-12 sticky left-[320px] bg-[#252526] z-40 text-center">Abrev.</th>
-                                        <th className="px-1 py-1 border-b border-r border-border text-[#bbbbbb] font-bold uppercase w-24 sticky left-[368px] bg-[#2d2d2d] z-40 text-[9px] text-center leading-tight">Meta / Real / Saldo</th>
+                                        <th className="px-2 py-2 border-b border-r border-border w-16 sticky left-0 bg-elevated z-40"></th>
+                                        <th className="px-2 py-2 border-b border-r border-border text-secondary font-bold uppercase w-24 sticky left-16 bg-elevated z-40 text-center">Horário</th>
+                                        <th className="px-2 py-2 border-b border-r border-border text-secondary font-bold uppercase w-40 sticky left-40 bg-elevated z-40 text-left">Modalidade</th>
+                                        <th className="px-1 py-2 border-b border-r border-border text-secondary font-bold uppercase w-12 sticky left-[320px] bg-elevated z-40 text-center">Abrev.</th>
+                                        <th className="px-1 py-1 border-b border-r border-border text-secondary font-bold uppercase w-24 sticky left-[368px] bg-surface z-40 text-[9px] text-center leading-tight">Meta / Real / Saldo</th>
 
                                         {Array.from({ length: daysInMonth }, (_, i) => (
                                             <th key={i + 1} className={cn(
-                                                "px-0 py-2 border-b border-r border-border text-center text-[#999999] w-8 font-medium",
-                                                isWeekend(i + 1) && "bg-warning/10"
+                                                'px-0 py-2 border-b border-r border-border text-center text-secondary w-8 font-semibold',
+                                                isWeekend(i + 1) && 'bg-warning/10'
                                             )}>
                                                 {i + 1}
                                             </th>
                                         ))}
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-border/20">
+                                <tbody className="divide-y divide-border/40">
                                     {shiftTypes.map((st) => {
                                         const weight = getShiftWeight(st);
                                         const monthTotal = Object.values(filteredSchedules)
@@ -592,10 +603,10 @@ export const PjesGradeView = ({
 
                                         return (
                                             <tr key={st.id} className={cn(
-                                                "hover:bg-[#2a2d2e] group transition-colors",
-                                                isHighlighted && "bg-primary/10 border-l-4 border-l-primary"
+                                                'hover:bg-surface-hover group transition-colors',
+                                                isHighlighted && 'bg-primary/10 border-l-4 border-l-primary'
                                             )}>
-                                                <td className="px-2 py-1.5 border-r border-border bg-[#252526] sticky left-0 z-10 group-hover:bg-[#2a2d2e] flex items-center justify-center gap-1">
+                                                <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-10 group-hover:bg-surface-hover flex items-center justify-center gap-1">
                                                     {canEdit && (
                                                         <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
                                                             <button
@@ -603,7 +614,7 @@ export const PjesGradeView = ({
                                                                     setEditingShift(st);
                                                                     setShowShiftModal(true);
                                                                 }}
-                                                                className="p-1 hover:text-white text-secondary"
+                                                                className="p-1 hover:text-foreground text-secondary cursor-pointer"
                                                                 title="Editar"
                                                             >
                                                                 <Pencil size={12} />
@@ -614,7 +625,7 @@ export const PjesGradeView = ({
                                                                         handleDeleteShiftType(st.id);
                                                                     }
                                                                 }}
-                                                                className="p-1 hover:text-danger text-secondary"
+                                                                className="p-1 hover:text-danger text-secondary cursor-pointer"
                                                                 title="Excluir"
                                                             >
                                                                 <Trash2 size={12} />
@@ -622,24 +633,24 @@ export const PjesGradeView = ({
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="px-2 py-1.5 border-r border-border bg-[#252526] sticky left-16 z-10 text-center text-secondary text-[9px] group-hover:bg-[#2a2d2e] font-mono">
+                                                <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-16 z-10 text-center text-secondary text-[9px] group-hover:bg-surface-hover font-mono">
                                                     {st.start_time} - {st.end_time}
                                                 </td>
-                                                <td className="px-2 py-1.5 border-r border-border bg-[#252526] sticky left-40 z-10 font-bold text-secondary truncate group-hover:bg-[#2a2d2e]">
+                                                <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-40 z-10 font-semibold text-foreground truncate group-hover:bg-surface-hover">
                                                     {st.name}
                                                 </td>
-                                                <td className="px-2 py-1.5 border-r border-border bg-[#252526] sticky left-[320px] z-10 text-center text-primary font-bold group-hover:bg-[#2a2d2e]">
+                                                <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-[320px] z-10 text-center text-primary font-bold group-hover:bg-surface-hover">
                                                     {st.abbreviation}
                                                 </td>
-                                                <td className="px-1 py-1.5 border-r border-border bg-[#2d2d2d] sticky left-[368px] z-10 text-center text-white font-bold group-hover:bg-[#333333] whitespace-nowrap">
-                                                    <div className="flex items-center justify-center gap-1 text-[10px]">
-                                                        <span className="text-secondary opacity-50" title={`Esperado (Meta): ${expected}`}>{expected}</span>
-                                                        <span className="text-secondary opacity-30">/</span>
-                                                        <span className="text-white" title={`No Mês: ${monthTotal}`}>{monthTotal}</span>
-                                                        <span className="text-secondary opacity-30">/</span>
+                                                <td className="px-1 py-1.5 border-r border-border bg-elevated sticky left-[368px] z-10 text-center text-foreground font-bold group-hover:bg-surface-hover whitespace-nowrap">
+                                                    <div className="flex items-center justify-center gap-1 text-[10px] font-mono">
+                                                        <span className="text-secondary" title={`Esperado (Meta): ${expected}`}>{expected}</span>
+                                                        <span className="text-secondary/40">/</span>
+                                                        <span className="text-foreground" title={`No Mês: ${monthTotal}`}>{monthTotal}</span>
+                                                        <span className="text-secondary/40">/</span>
                                                         <span className={cn(
-                                                            "font-black",
-                                                            diff === 0 ? "text-success" : diff > 0 ? "text-primary" : "text-danger"
+                                                            'font-bold',
+                                                            diff === 0 ? 'text-success' : diff > 0 ? 'text-primary' : 'text-danger'
                                                         )} title={`Diferença: ${diff > 0 ? '+' : ''}${diff}`}>
                                                             {diff > 0 ? `+${diff}` : diff}
                                                         </span>
@@ -662,7 +673,7 @@ export const PjesGradeView = ({
 
                                                     const required = isTargetDay ? (st.personnel_count || 1) : 0;
                                                     const count = Object.keys(filteredSchedules).filter(key => {
-                                                        const [_, d] = key.split('-');
+                                                        const [, d] = key.split('-');
                                                         return parseInt(d) === day && filteredSchedules[key] === st.abbreviation;
                                                     }).length;
 
@@ -671,12 +682,12 @@ export const PjesGradeView = ({
 
                                                     return (
                                                         <td key={day} className={cn(
-                                                            "p-0 border-r border-border/10 text-center h-8 transition-colors",
-                                                            isComplete ? "bg-success/10 text-success font-bold" :
-                                                                isDeficit ? "bg-danger/10 text-danger font-black animate-pulse" :
-                                                                    "text-secondary/30",
-                                                            isWeekend(day) && "bg-warning/5"
-                                                        )} title={isDeficit ? `Vagas não preenchidas: ${count}/${required}` : ""}>
+                                                            'p-0 border-r border-border/20 text-center h-8 transition-colors font-mono',
+                                                            isComplete ? 'bg-emerald-500/12 text-emerald-500 font-bold' :
+                                                                isDeficit ? 'bg-rose-500/15 text-rose-500 font-bold animate-pulse' :
+                                                                    'text-secondary/35',
+                                                            isWeekend(day) && 'bg-warning/5'
+                                                        )} title={isDeficit ? `Vagas não preenchidas: ${count}/${required}` : ''}>
                                                             {count || 0}
                                                         </td>
                                                     );
@@ -684,19 +695,19 @@ export const PjesGradeView = ({
                                             </tr>
                                         );
                                     })}
-                                    <tr className="bg-[#1e1e1e] border-t-2 border-border shadow-lg">
-                                        <td colSpan={5} className="px-4 py-3 sticky left-0 z-30 bg-[#1e1e1e] font-bold text-[#bbbbbb] uppercase text-[10px] border-r border-border">
+                                    <tr className="bg-elevated border-t-2 border-border">
+                                        <td colSpan={5} className="px-4 py-2.5 sticky left-0 z-30 bg-elevated font-bold text-foreground uppercase text-[10px] border-r border-border">
                                             Total de Policiais em Atividade PJES (Diário)
                                         </td>
                                         {Array.from({ length: daysInMonth }, (_, i) => {
                                             const dailyTotal = Object.keys(filteredSchedules).filter(key => {
-                                                const [_, day] = key.split('-');
-                                                return parseInt(day) === (i + 1) && filteredSchedules[key] !== "";
+                                                const [, day] = key.split('-');
+                                                return parseInt(day) === (i + 1) && filteredSchedules[key] !== '';
                                             }).length;
                                             return (
                                                 <td key={i + 1} className={cn(
-                                                    "text-center font-bold text-white bg-[#252526] border-r border-border/20",
-                                                    isWeekend(i + 1) && "bg-warning/20"
+                                                    'text-center font-bold font-mono text-foreground bg-elevated border-r border-border/20',
+                                                    isWeekend(i + 1) && 'bg-warning/15'
                                                 )}>
                                                     {dailyTotal}
                                                 </td>
@@ -708,11 +719,11 @@ export const PjesGradeView = ({
                         </div>
                     </div>
 
-                    {/* Separador de Ênfase */}
-                    <div className={cn("h-4 bg-gradient-to-b from-black/50 to-transparent border-t border-white/5", (viewMode === 'PJES' || viewMode === 'DIARIAS') && "hidden")} />
+                    {/* Separador */}
+                    <div className={cn('h-2 bg-background border-y border-border', (viewMode === 'PJES' || viewMode === 'DIARIAS') && 'hidden')} />
 
                     {/* Bloco Diárias */}
-                    <div className={cn("flex flex-col flex-1", viewMode === 'PJES' && "hidden")}>
+                    <div className={cn('flex flex-col flex-1', viewMode === 'PJES' && 'hidden')}>
                         <DiariaSummary
                             diariaTypes={diariaData.diariaTypes}
                             diarias={diariaSchedules.diarias}

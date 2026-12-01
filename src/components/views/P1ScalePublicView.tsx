@@ -93,14 +93,14 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
     return (
         <div className="space-y-6 animate-fade-in relative pb-20">
             <header className="flex items-center justify-between bg-sidebar border border-border p-4 rounded-xl no-print sticky top-0 z-10 backdrop-blur-sm">
-                <div className="flex bg-[#2a2d2e] p-1 rounded-lg border border-border">
+                <div className="flex bg-elevated p-1 rounded-lg border border-border">
                     {(['OPERACIONAL', 'EXPEDIENTE', 'OFICIAIS'] as const).map((type) => (
                         <button
                             key={type}
                             onClick={() => setActiveType(type)}
                             className={cn(
                                 "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider",
-                                activeType === type ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-white"
+                                activeType === type ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-foreground"
                             )}
                         >
                             {type}
@@ -265,7 +265,7 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
             display: none !important;
           }
           /* Esconder elementos específicos do layout que podem estar criando espaço vazio */
-          aside, nav, header, .w-12, .bg-sidebar, .bg-activityBar {
+          aside, nav, header, .bg-sidebar {
             display: none !important;
           }
           .printable-content {

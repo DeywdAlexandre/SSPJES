@@ -35,7 +35,7 @@ export const GeneralReportsView = ({ personnel, schedules, shiftTypes, currentMo
                     <FileText className="text-primary" size={24} />
                 </div>
                 <div>
-                    <h2 className="text-lg font-bold text-white">Relatórios Gerais</h2>
+                    <h2 className="text-lg font-bold text-foreground">Relatórios Gerais</h2>
                     <p className="text-xs text-secondary">
                         Exportação de escalas consolidadas e outros documentos operacionais.
                     </p>
@@ -51,7 +51,7 @@ export const GeneralReportsView = ({ personnel, schedules, shiftTypes, currentMo
                         <FileSpreadsheet size={32} className="text-[#217346]" />
                     </div>
                     <div>
-                        <h3 className="text-white font-bold mb-1">Escalas Consolidadas</h3>
+                        <h3 className="text-foreground font-bold mb-1">Escalas Consolidadas</h3>
                         <p className="text-secondary text-xs">
                             Gera um arquivo Excel único contendo todas as escalas ativas do mês ({currentMonth}), separadas por abas.
                         </p>

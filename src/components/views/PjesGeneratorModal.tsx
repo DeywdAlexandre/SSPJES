@@ -61,21 +61,21 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
 
     return (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-[#1e1e1e] border border-border w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="bg-background border border-border w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
                 {/* Header */}
-                <div className="p-6 bg-[#252526] border-b border-border flex items-center justify-between">
+                <div className="p-6 bg-sidebar border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary">
                             <Bot size={24} />
                         </div>
                         <div>
-                            <h2 className="text-xl font-bold text-white">Gerador de Escalas (Robô)</h2>
+                            <h2 className="text-xl font-bold text-foreground">Gerador de Escalas (Robô)</h2>
                             <p className="text-xs text-secondary">Mês de Referência: <span className="text-primary font-mono font-bold">{currentMonth}</span></p>
                         </div>
                     </div>
                     {!isGenerating && (
-                        <button onClick={onClose} className="text-secondary hover:text-white transition-colors">
+                        <button onClick={onClose} className="text-secondary hover:text-foreground transition-colors">
                             <X size={24} />
                         </button>
                     )}
@@ -101,11 +101,11 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                                 "p-4 rounded border cursor-pointer transition-all flex items-center justify-between group",
                                                 selectedIds.includes(dt.id)
                                                     ? "bg-amber-500/10 border-amber-500"
-                                                    : "bg-[#252526] border-border hover:border-amber-500/50"
+                                                    : "bg-sidebar border-border hover:border-amber-500/50"
                                             )}
                                         >
                                             <div>
-                                                <span className="font-bold text-white block">{dt.name}</span>
+                                                <span className="font-bold text-foreground block">{dt.name}</span>
                                                 <span className="text-xs text-secondary">{dt.abbreviation} • Diária</span>
                                             </div>
                                             <div className={cn(
@@ -125,11 +125,11 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                                 "p-4 rounded border cursor-pointer transition-all flex items-center justify-between group",
                                                 selectedIds.includes(st.id)
                                                     ? "bg-primary/10 border-primary"
-                                                    : "bg-[#252526] border-border hover:border-primary/50"
+                                                    : "bg-sidebar border-border hover:border-primary/50"
                                             )}
                                         >
                                             <div>
-                                                <span className="font-bold text-white block">{st.name}</span>
+                                                <span className="font-bold text-foreground block">{st.name}</span>
                                                 <span className="text-xs text-secondary">{st.abbreviation} • {st.start_time}-{st.end_time}</span>
                                             </div>
                                             <div className={cn(
@@ -166,7 +166,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                             <Loader2 size={64} className="text-primary animate-spin relative z-10" />
                                         </div>
                                         <div className="bg-black/60 backdrop-blur-md px-6 py-2 rounded-full border border-primary/30 flex items-center gap-3">
-                                            <span className="text-white font-bold tracking-widest text-sm animate-pulse">INTELIGÊNCIA PROCESSANDO...</span>
+                                            <span className="text-foreground font-bold tracking-widest text-sm animate-pulse">INTELIGÊNCIA PROCESSANDO...</span>
                                         </div>
                                     </div>
                                 )}
@@ -211,10 +211,10 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 bg-[#252526] border-t border-border flex justify-end gap-3">
+                <div className="p-6 bg-sidebar border-t border-border flex justify-end gap-3">
                     {step === 'select' && (
                         <>
-                            <button onClick={onClose} className="px-6 py-2 rounded text-sm font-bold text-secondary hover:text-white transition-colors">
+                            <button onClick={onClose} className="px-6 py-2 rounded text-sm font-bold text-secondary hover:text-foreground transition-colors">
                                 Cancelar
                             </button>
                             <button
