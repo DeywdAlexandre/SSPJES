@@ -6,6 +6,14 @@ Versão Web (React + TypeScript + Vite + Tailwind CSS v4) preparada para hospeda
 
 ---
 
+## Documentação do Projeto
+
+- **[Mapa Completo do Sistema](docs/MAPA_DO_SISTEMA.md)** — Visão geral, mapa de navegação, catálogo tela a tela, arquitetura e regras de negócio.
+- **[Banco de Dados (Firebase Firestore)](docs/DATABASE_FIREBASE.md)** — Diagrama ER, mapeamento De → Para, índices compostos e matriz de permissões RBAC.
+- **[Lógica do Robô PJES](ROBOT_LOGIC.md)** — Funcionamento detalhado das heurísticas e sistema de pontuação do algoritmo de escalonamento.
+
+---
+
 ## Como rodar localmente
 
 ```bash
