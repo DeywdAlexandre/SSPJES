@@ -38,6 +38,8 @@ npm run build
 
 ## Onde conectar o Firebase (para o próximo desenvolvedor)
 
+> **Guia completo do Banco de Dados:** consulte [`docs/DATABASE_FIREBASE.md`](docs/DATABASE_FIREBASE.md) para ver o diagrama ER, o mapeamento completo De → Para (SQLite/PocketBase → Cloud Firestore), índices compostos necessários e matriz de permissões RBAC.
+
 1. Copie `.env.example` para `.env.local` e preencha as credenciais do projeto Firebase (`VITE_FIREBASE_*`). Na Vercel, cadastre as mesmas variáveis em **Project Settings > Environment Variables**.
 2. Instale o SDK oficial:
    ```bash
