@@ -1,0 +1,102 @@
+import { useState, useEffect } from 'react';
+import { p1Service } from '../services';
+import { P1Vacation, P1Absence } from '../types';
+
+export const useP1Management = () => {
+    const [vacations, setVacations] = useState<P1Vacation[]>([]);
+    const [absences, setAbsences] = useState<P1Absence[]>([]);
+
+    const loadVacations = async () => {
+        try {
+            const result = await p1Service.getVacations();
+            setVacations(result);
+        } catch (err) {
+            console.error("Erro ao carregar férias:", err);
+        }
+    };
+
+    const loadAbsences = async () => {
+        try {
+            const result = await p1Service.getAbsences();
+            setAbsences(result);
+        } catch (err) {
+            console.error("Erro ao carregar afastamentos:", err);
+        }
+    };
+
+    const handleAddVacation = async (personnelId: any, month: number, year: number) => {
+        try {
+            await p1Service.addVacation(personnelId as string, month, year);
+            await loadVacations();
+        } catch (err) {
+            console.error("Erro ao salvar férias:", err);
+        }
+    };
+
+    const handleRemoveVacation = async (personnelId: any, month: number, year: number) => {
+        try {
+            await p1Service.removeVacation(personnelId as string, month, year);
+            await loadVacations();
+        } catch (err) {
+            console.error("Erro ao remover férias:", err);
+        }
+    };
+
+    const handleAddAbsence = async (
+        personnelId: any,
+        type: string,
+        startDate: string,
+        endDate: string | null,
+        obs: string | null
+    ) => {
+        try {
+            await p1Service.addAbsence(personnelId as string, type, startDate, endDate, obs);
+            await loadAbsences();
+        } catch (err) {
+            console.error("Erro ao salvar afastamento:", err);
+        }
+    };
+
+    const handleUpdateAbsence = async (
+        id: any,
+        personnelId: any,
+        type: string,
+        startDate: string,
+        endDate: string | null,
+        obs: string | null
+    ) => {
+        try {
+            await p1Service.updateAbsence(id as string, personnelId as string, type, startDate, endDate, obs);
+            await loadAbsences();
+        } catch (err) {
+            console.error("Erro ao atualizar afastamento:", err);
+        }
+    };
+
+    const handleRemoveAbsence = async (id: any) => {
+        if (!await confirm("Deseja realmente excluir este registro de afastamento?")) return;
+        try {
+            await p1Service.deleteAbsence(id as string);
+            await loadAbsences();
+        } catch (err) {
+            console.error("Erro ao remover afastamento:", err);
+        }
+    };
+
+    useEffect(() => {
+        loadVacations();
+        loadAbsences();
+    }, []);
+
+    return {
+        vacations,
+        absences,
+        handleAddVacation,
+        handleRemoveVacation,
+        handleAddAbsence,
+        handleUpdateAbsence,
+        handleRemoveAbsence,
+        loadVacations,
+        loadAbsences
+    };
+};
