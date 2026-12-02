@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
-import { Users, Calendar, UserMinus, ShieldCheck, PieChart, Activity, Award, Briefcase, Map } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Users, Calendar, UserMinus, UserX, ShieldCheck, PieChart, Activity, Award, Briefcase, Map } from 'lucide-react';
 import { Person, P1Vacation, P1Absence, MonthlyRoster, getRankWeight } from '../../types';
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
+import { UnassignedPersonnelModal, UnassignedPersonItem } from './p1/UnassignedPersonnelModal';
 
 interface P1DashboardViewProps {
     personnel: Person[];
@@ -20,47 +21,80 @@ export const P1DashboardView = ({
     activeRoster,
     currentMonth
 }: P1DashboardViewProps) => {
+    const [showUnassignedModal, setShowUnassignedModal] = useState(false);
 
-    // Estatísticas de Prontidão e Graduação
-    const stats = personnel.reduce((acc, p) => {
-        acc.total++;
+    // Extrai IDs escalados na escala ordinária ativa e estatísticas de emprego (Expediente vs Operacional)
+    const { assignedIds, serviceStats } = useMemo(() => {
+        const ids = new Set<string>();
+        const counts = { exped: 0, oper: 0 };
 
-        // Contagem por Graduação
-        const rank = p.rank.toUpperCase().trim();
-        acc.byRank[rank] = (acc.byRank[rank] || 0) + 1;
-
-        const status = resolvePersonReadiness(p, vacations, absences, currentMonth);
-        if (status.category === 'FERIAS') acc.vacation++;
-        else if (status.category === 'AFASTADO') acc.absent++;
-        else acc.ready++;
-
-        return acc;
-    }, { total: 0, ready: 0, vacation: 0, absent: 0, byRank: {} as Record<string, number> });
-
-    // Estatísticas de Serviço (Expediente vs Operacional)
-    const serviceStats = useMemo(() => {
-        const result = { exped: 0, oper: 0 };
         if (activeRoster) {
-            const assignedIds = new Set<string>();
             activeRoster.services.forEach(service => {
                 service.roster_lines.forEach(line => {
                     line.assignments.forEach(assign => {
-                        if (assign.personnel_id && !assignedIds.has(assign.personnel_id)) {
-                            assignedIds.add(assign.personnel_id);
-                            if (service.type === 'EXPEDIENTE') result.exped++;
-                            else result.oper++;
+                        if (assign.personnel_id && !ids.has(assign.personnel_id)) {
+                            ids.add(assign.personnel_id);
+                            if (service.type === 'EXPEDIENTE') counts.exped++;
+                            else counts.oper++;
                         }
                     });
                 });
             });
         }
-        return result;
+
+        return { assignedIds: ids, serviceStats: counts };
     }, [activeRoster]);
 
+    // Estatísticas de Prontidão, Graduação e Policiais Prontos Fora de Escala
+    const { stats, unassignedReadyPersonnel } = useMemo(() => {
+        const summary = {
+            total: 0,
+            ready: 0,
+            vacation: 0,
+            absent: 0,
+            byRank: {} as Record<string, number>,
+        };
+        const unassigned: UnassignedPersonItem[] = [];
+
+        for (const p of personnel) {
+            summary.total++;
+
+            const rank = p.rank.toUpperCase().trim();
+            summary.byRank[rank] = (summary.byRank[rank] || 0) + 1;
+
+            const status = resolvePersonReadiness(p, vacations, absences, currentMonth);
+            if (status.category === 'FERIAS') {
+                summary.vacation++;
+            } else if (status.category === 'AFASTADO') {
+                summary.absent++;
+            } else {
+                summary.ready++;
+                if (!assignedIds.has(p.id)) {
+                    unassigned.push({ person: p, obsText: status.obsText });
+                }
+            }
+        }
+
+        unassigned.sort((a, b) => {
+            const weightDiff = getRankWeight(a.person.rank) - getRankWeight(b.person.rank);
+            if (weightDiff !== 0) return weightDiff;
+            return (a.person.war_name || '').localeCompare(b.person.war_name || '', 'pt-BR');
+        });
+
+        return { stats: summary, unassignedReadyPersonnel: unassigned };
+    }, [personnel, vacations, absences, currentMonth, assignedIds]);
+
     // Ordenar graduações para exibição
-    const sortedRanks = Object.entries(stats.byRank).sort((a, b) => {
-        return getRankWeight(a[0]) - getRankWeight(b[0]);
-    });
+    const sortedRanks = useMemo(
+        () => Object.entries(stats.byRank).sort((a, b) => getRankWeight(a[0]) - getRankWeight(b[0])),
+        [stats.byRank]
+    );
+
+    const unassignedHint = !activeRoster
+        ? 'Sem escala ordinária no mês'
+        : unassignedReadyPersonnel.length > 0
+            ? 'Prontos sem escala · Clique p/ ver'
+            : 'Todos os prontos escalados';
 
     return (
         <div className="space-y-6 animate-fade-in">
@@ -70,7 +104,7 @@ export const P1DashboardView = ({
                 subtitle={`Visão geral da disponibilidade para o período de ${currentMonth}.`}
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <StatCard
                     icon={<Users size={20} />}
                     label="Efetivo Total"
@@ -84,6 +118,14 @@ export const P1DashboardView = ({
                     value={stats.ready}
                     hint={`${((stats.ready / stats.total) * 100 || 0).toFixed(1)}% do efetivo`}
                     tone="emerald"
+                />
+                <StatCard
+                    icon={<UserX size={20} />}
+                    label="Fora de Escala"
+                    value={unassignedReadyPersonnel.length}
+                    hint={unassignedHint}
+                    tone="purple"
+                    onClick={() => setShowUnassignedModal(true)}
                 />
                 <StatCard
                     icon={<Calendar size={20} />}
@@ -156,6 +198,13 @@ export const P1DashboardView = ({
                     </div>
                 </div>
             </div>
+            <UnassignedPersonnelModal
+                isOpen={showUnassignedModal}
+                onClose={() => setShowUnassignedModal(false)}
+                personnel={unassignedReadyPersonnel}
+                currentMonth={currentMonth}
+                hasActiveRoster={Boolean(activeRoster)}
+            />
         </div>
     );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Users, UserPlus, Shield, X, Mail, Fingerprint, RotateCcw, Trash2, Sliders } from 'lucide-react';
 import { usersService } from '../../services';
 import { cn } from '../../lib/utils';
@@ -280,19 +281,27 @@ export const MasterUsersView = () => {
             )}
 
             {/* Modal de Criação */}
-            {showCreateModal && (
+            {showCreateModal && createPortal(
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-                    <div className="card-panel w-full max-w-2xl overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
+                    <form
+                        onSubmit={handleCreateUser}
+                        className="card-panel w-full max-w-2xl overflow-hidden animate-fade-in flex flex-col max-h-[90vh]"
+                    >
                         <div className="bg-elevated/70 px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
                             <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                                 <UserPlus size={20} className="text-primary" />
                                 <span>Novo Usuário</span>
                             </h3>
-                            <button onClick={() => setShowCreateModal(false)} className="text-secondary hover:text-foreground transition-colors cursor-pointer">
+                            <button
+                                type="button"
+                                onClick={() => setShowCreateModal(false)}
+                                className="text-secondary hover:text-foreground transition-colors cursor-pointer"
+                            >
                                 <X size={20} />
                             </button>
                         </div>
-                        <form onSubmit={handleCreateUser} className="p-6 space-y-4 overflow-y-auto">
+
+                        <div className="p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
                             {isFirebaseConfigured && (
                                 <div className="space-y-1.5">
                                     <label className="block text-[11px] font-bold text-secondary uppercase">Método de Acesso</label>
@@ -405,29 +414,34 @@ export const MasterUsersView = () => {
                                 </div>
 
                                 {!newUser.is_master && (
-                                    <PermissionsMatrixEditor value={newPermissions} onChange={setNewPermissions} />
+                                    <PermissionsMatrixEditor
+                                        value={newPermissions}
+                                        onChange={setNewPermissions}
+                                        scrollable={false}
+                                    />
                                 )}
                             </div>
+                        </div>
 
-                            <div className="flex gap-3 pt-4 border-t border-border/60">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCreateModal(false)}
-                                    className="btn-secondary flex-1"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="btn-primary flex-1"
-                                >
-                                    {saving ? 'Salvando...' : 'Criar Usuário'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+                        <div className="px-6 py-4 bg-elevated/50 border-t border-border flex gap-3 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setShowCreateModal(false)}
+                                className="btn-secondary flex-1"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={saving}
+                                className="btn-primary flex-1"
+                            >
+                                {saving ? 'Salvando...' : 'Criar Usuário'}
+                            </button>
+                        </div>
+                    </form>
+                </div>,
+                document.body
             )}
         </div>
     );

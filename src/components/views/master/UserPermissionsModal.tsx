@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, Pencil, Shield, X, Check } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
@@ -16,12 +17,14 @@ interface PermissionsMatrixEditorProps {
     value: TabPermissionsMap;
     onChange: (next: TabPermissionsMap) => void;
     disabled?: boolean;
+    scrollable?: boolean;
 }
 
 export const PermissionsMatrixEditor: React.FC<PermissionsMatrixEditorProps> = ({
     value,
     onChange,
     disabled = false,
+    scrollable = true,
 }) => {
     const setTab = (key: TabPermissionKey, level: AccessLevel) => {
         if (disabled) return;
@@ -81,7 +84,7 @@ export const PermissionsMatrixEditor: React.FC<PermissionsMatrixEditorProps> = (
                 </div>
             </div>
 
-            <div className="space-y-3 max-h-[46vh] overflow-y-auto pr-1">
+            <div className={cn('space-y-3', scrollable && 'max-h-[46vh] overflow-y-auto pr-1')}>
                 {PERMISSION_GROUPS.map((group) => {
                     const hasAnyEditable = group.items.some((i) => i.supportsEdit);
                     return (
@@ -222,7 +225,7 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
         }
     };
 
-    return (
+    return createPortal(
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
             <form
                 onSubmit={handleSubmit}
@@ -245,7 +248,7 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
                     </button>
                 </div>
 
-                <div className="p-6 space-y-5 overflow-y-auto">
+                <div className="p-6 space-y-5 overflow-y-auto flex-1 min-h-0">
                     <div className="p-3.5 rounded-xl border border-border bg-elevated/60 flex items-center justify-between gap-4">
                         <div className="space-y-0.5">
                             <div className="text-xs font-bold text-foreground flex items-center gap-2">
@@ -279,7 +282,7 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
                             Com o perfil <strong>Master</strong> ativado, todas as abas e ações do sistema ficam automaticamente liberadas.
                         </div>
                     ) : (
-                        <PermissionsMatrixEditor value={permissions} onChange={setPermissions} />
+                        <PermissionsMatrixEditor value={permissions} onChange={setPermissions} scrollable={false} />
                     )}
                 </div>
 
@@ -292,6 +295,7 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
                     </button>
                 </div>
             </form>
-        </div>
+        </div>,
+        document.body
     );
 };

@@ -10,6 +10,7 @@ interface StatCardProps {
     hint?: string;
     tone?: Tone;
     className?: string;
+    onClick?: () => void;
 }
 
 const toneStyles: Record<Tone, { iconBg: string; valueText: string; ring: string }> = {
@@ -52,13 +53,28 @@ export const StatCard: React.FC<StatCardProps> = ({
     hint,
     tone = 'slate',
     className,
+    onClick,
 }) => {
     const style = toneStyles[tone];
+    const isInteractive = typeof onClick === 'function';
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!isInteractive) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+        }
+    };
 
     return (
         <div
+            onClick={onClick}
+            onKeyDown={handleKeyDown}
+            role={isInteractive ? 'button' : undefined}
+            tabIndex={isInteractive ? 0 : undefined}
             className={cn(
                 'card-panel p-5 transition-all duration-200 hover:-translate-y-0.5',
+                isInteractive && 'cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30',
                 style.ring,
                 className
             )}
