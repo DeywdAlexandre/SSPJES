@@ -60,14 +60,14 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-background border border-border w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in">
+            <div className="card-panel bg-sidebar border border-border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
                 {/* Header */}
-                <div className="p-6 bg-sidebar border-b border-border flex items-center justify-between">
+                <div className="p-6 bg-elevated/60 border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary">
-                            <Bot size={24} />
+                        <div className="w-10 h-10 rounded-full bg-primary/15 border border-primary/25 flex items-center justify-center text-primary">
+                            <Bot size={22} />
                         </div>
                         <div>
                             <h2 className="text-xl font-bold text-foreground">Gerador de Escalas (Robô)</h2>
@@ -75,33 +75,33 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                         </div>
                     </div>
                     {!isGenerating && (
-                        <button onClick={onClose} className="text-secondary hover:text-foreground transition-colors">
-                            <X size={24} />
+                        <button onClick={onClose} className="btn-ghost !p-2 text-secondary hover:text-foreground">
+                            <X size={20} />
                         </button>
                     )}
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-8">
+                <div className="flex-1 overflow-y-auto p-6 sm:p-8">
 
                     {step === 'select' && (
                         <div className="space-y-6">
-                            <div className="bg-blue-500/10 border border-blue-500/30 p-4 rounded-lg flex gap-3 text-blue-200 text-sm">
-                                <AlertTriangle size={20} className="shrink-0" />
+                            <div className="bg-primary/10 border border-primary/25 p-4 rounded-xl flex gap-3 text-foreground text-sm">
+                                <AlertTriangle size={20} className="shrink-0 text-primary mt-0.5" />
                                 <p>Selecione quais modalidades o robô deve processar. Escalas já geradas manual ou automaticamente para estas modalidades poderão ser sobrescritas ou complementadas.</p>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {generatorMode === 'DIARIAS' ? (
                                     diariaTypes.map(dt => (
                                         <div
                                             key={dt.id}
                                             onClick={() => toggleSelection(dt.id)}
                                             className={cn(
-                                                "p-4 rounded border cursor-pointer transition-all flex items-center justify-between group",
+                                                "p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between group",
                                                 selectedIds.includes(dt.id)
                                                     ? "bg-amber-500/10 border-amber-500"
-                                                    : "bg-sidebar border-border hover:border-amber-500/50"
+                                                    : "bg-elevated border-border hover:border-amber-500/50"
                                             )}
                                         >
                                             <div>
@@ -109,7 +109,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                                 <span className="text-xs text-secondary">{dt.abbreviation} • Diária</span>
                                             </div>
                                             <div className={cn(
-                                                "w-5 h-5 rounded border flex items-center justify-center transition-colors",
+                                                "w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0",
                                                 selectedIds.includes(dt.id) ? "bg-amber-500 border-amber-500 text-white" : "border-secondary"
                                             )}>
                                                 {selectedIds.includes(dt.id) && <CheckCircle size={14} />}
@@ -122,10 +122,10 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                             key={st.id}
                                             onClick={() => toggleSelection(st.id)}
                                             className={cn(
-                                                "p-4 rounded border cursor-pointer transition-all flex items-center justify-between group",
+                                                "p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between group",
                                                 selectedIds.includes(st.id)
                                                     ? "bg-primary/10 border-primary"
-                                                    : "bg-sidebar border-border hover:border-primary/50"
+                                                    : "bg-elevated border-border hover:border-primary/50"
                                             )}
                                         >
                                             <div>
@@ -133,7 +133,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                                 <span className="text-xs text-secondary">{st.abbreviation} • {st.start_time}-{st.end_time}</span>
                                             </div>
                                             <div className={cn(
-                                                "w-5 h-5 rounded border flex items-center justify-center transition-colors",
+                                                "w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0",
                                                 selectedIds.includes(st.id) ? "bg-primary border-primary text-white" : "border-secondary"
                                             )}>
                                                 {selectedIds.includes(st.id) && <CheckCircle size={14} />}
@@ -146,9 +146,9 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                     )}
 
                     {(step === 'generating' || step === 'done') && (
-                        <div className="space-y-6 animate-in zoom-in-95 duration-300">
+                        <div className="space-y-6 animate-fade-in">
                             {/* Ilustração do Robô Trabalhando */}
-                            <div className="relative w-full aspect-video rounded-xl overflow-hidden shadow-2xl border border-primary/20 bg-black/40">
+                            <div className="relative w-full aspect-video rounded-xl overflow-hidden shadow-lg border border-primary/25 bg-slate-950">
                                 <img
                                     src="/robot_working.png"
                                     alt="Robô Trabalhando"
@@ -157,7 +157,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                         step === 'generating' ? "brightness-110 saturate-150" : "grayscale-[0.5] opacity-80"
                                     )}
                                 />
-                                <div className="absolute inset-0 bg-gradient-to-t from-[#1e1e1e] via-transparent to-transparent" />
+                                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
 
                                 {step === 'generating' && (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
@@ -165,19 +165,19 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                             <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full animate-pulse" />
                                             <Loader2 size={64} className="text-primary animate-spin relative z-10" />
                                         </div>
-                                        <div className="bg-black/60 backdrop-blur-md px-6 py-2 rounded-full border border-primary/30 flex items-center gap-3">
-                                            <span className="text-foreground font-bold tracking-widest text-sm animate-pulse">INTELIGÊNCIA PROCESSANDO...</span>
+                                        <div className="bg-slate-950/80 backdrop-blur-md px-6 py-2 rounded-full border border-primary/40 flex items-center gap-3">
+                                            <span className="text-white font-bold tracking-widest text-sm animate-pulse">INTELIGÊNCIA PROCESSANDO...</span>
                                         </div>
                                     </div>
                                 )}
 
                                 {step === 'done' && (
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-                                        <div className="bg-emerald-500/20 backdrop-blur-md p-4 rounded-full border border-emerald-500/50 animate-in zoom-in duration-500">
-                                            <CheckCircle size={64} className="text-emerald-500" />
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 animate-fade-in">
+                                        <div className="bg-emerald-500/20 backdrop-blur-md p-4 rounded-full border border-emerald-500/50">
+                                            <CheckCircle size={64} style={{ color: '#34d399' }} />
                                         </div>
-                                        <div className="bg-black/60 backdrop-blur-md px-6 py-2 rounded-full border border-emerald-500/30">
-                                            <span className="text-emerald-400 font-bold tracking-widest text-sm">GEREÇÃO CONCLUÍDA COM SUCESSO!</span>
+                                        <div className="bg-slate-950/80 backdrop-blur-md px-6 py-2 rounded-full border border-emerald-500/40">
+                                            <span className="font-bold tracking-widest text-sm" style={{ color: '#34d399' }}>GERAÇÃO CONCLUÍDA COM SUCESSO!</span>
                                         </div>
                                     </div>
                                 )}
@@ -186,20 +186,27 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                             {/* Logs do Terminal */}
                             <div className="space-y-2">
                                 <p className="text-[10px] font-bold text-secondary uppercase tracking-widest px-1">Log de Operações</p>
-                                <div className="bg-black/80 backdrop-blur-sm p-4 rounded-xl border border-border h-48 overflow-y-auto space-y-1 font-mono text-[10px] shadow-inner custom-scrollbar">
+                                <div className="bg-slate-950 text-slate-200 border border-border p-4 rounded-xl h-48 overflow-y-auto space-y-1.5 font-mono text-[11px] shadow-inner">
                                     {logs.map((log, i) => (
-                                        <div key={i} className={cn(
-                                            "flex gap-2",
-                                            log.includes("Erro") ? "text-red-400" : log.includes("Concluído") ? "text-emerald-400" : "text-blue-400"
-                                        )}>
-                                            <span className="opacity-30">[{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]</span>
-                                            <span className="opacity-50">#</span>
+                                        <div
+                                            key={i}
+                                            className="flex gap-2"
+                                            style={{
+                                                color: log.includes("Erro")
+                                                    ? '#fb7185'
+                                                    : log.includes("Concluído")
+                                                        ? '#34d399'
+                                                        : '#93c5fd'
+                                            }}
+                                        >
+                                            <span className="opacity-50">[{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]</span>
+                                            <span className="opacity-60">#</span>
                                             <span>{log}</span>
                                         </div>
                                     ))}
                                     {step === 'generating' && (
-                                        <div className="flex items-center gap-2 text-primary/80 animate-pulse mt-2">
-                                            <div className="w-1 h-1 bg-primary rounded-full animate-ping" />
+                                        <div className="flex items-center gap-2 animate-pulse mt-2" style={{ color: '#60a5fa' }}>
+                                            <div className="w-1.5 h-1.5 rounded-full animate-ping" style={{ backgroundColor: '#60a5fa' }} />
                                             Aguardando resposta do banco de dados...
                                         </div>
                                     )}
@@ -211,16 +218,16 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 bg-sidebar border-t border-border flex justify-end gap-3">
+                <div className="p-5 bg-elevated/60 border-t border-border flex justify-end gap-3">
                     {step === 'select' && (
                         <>
-                            <button onClick={onClose} className="px-6 py-2 rounded text-sm font-bold text-secondary hover:text-foreground transition-colors">
+                            <button onClick={onClose} className="btn-secondary">
                                 Cancelar
                             </button>
                             <button
                                 onClick={handleRun}
                                 disabled={selectedIds.length === 0}
-                                className="px-8 py-2 rounded bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                className="btn-primary px-6"
                             >
                                 <Play size={16} />
                                 Iniciar Geração
@@ -230,7 +237,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                     {step === 'done' && (
                         <button
                             onClick={onClose}
-                            className="px-8 py-2 rounded bg-green-600 text-white text-sm font-bold hover:bg-green-500 transition-colors"
+                            className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
                         >
                             Fechar
                         </button>

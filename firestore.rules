@@ -1,0 +1,818 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — EscalasPjes-Web (9 CIPM)
+// ===============================================================
+//
+// Collection: user_invites/{email}
+// Document ID: lowercase verified email (e.g., "operador@gmail.com")
+// Fields:
+//   - email: string (optional, must match document ID lowercase)
+//   - name: string | null (optional, <= 120 chars)
+//   - is_master: bool (required)
+//   - module_p1: bool (required)
+//   - module_pjes: bool (required)
+//   - module_sstran: bool (required)
+//   - permissions: map | null (optional, <= 30 entries: tab -> 'none'|'view'|'edit')
+//   - created: timestamp | string (optional, <= 40 chars)
+//   - created_by: string | null (optional, <= 128 chars)
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - id: string | null (optional, <= 128 chars)
+//   - uid: string | null (optional, <= 128 chars)
+//   - name: string (required, 1..120 chars)
+//   - email: string (required, valid email, 5..120 chars)
+//   - username: string | null (optional, <= 60 chars)
+//   - photoURL: string | null (optional, <= 500 chars)
+//   - is_master: bool (required)
+//   - module_p1: bool (required)
+//   - module_pjes: bool (required)
+//   - module_sstran: bool (required)
+//   - permissions: map | null (optional, <= 30 entries: tab -> 'none'|'view'|'edit')
+//   - created: timestamp | string (optional, <= 40 chars)
+//   - created_at: timestamp | string (optional, <= 40 chars)
+//   - updated_at: timestamp | string (optional, <= 40 chars)
+//
+// Collection: personnel/{id}
+// Fields: id_number, rank, war_name, full_name, role, is_volunteer (0|1),
+//   quota_limit, is_diaria_volunteer (0|1), diaria_quota_limit, current_status,
+//   status_start_date, status_end_date, status_obs, is_driver (0|1),
+//   cnh_number, cnh_category, cnh_validity, is_active (bool)
+//
+// Collection: p1_vacations/{id}
+// Fields: personnel_id, year (2000..2100), month (1..12), published_in_bi_id
+//
+// Collection: p1_absences/{id}
+// Fields: personnel_id, type, start_date, end_date, observations, published_in_bi_id
+//
+// Collection: p1_rosters/{id}
+// Document ID: YYYY-MM
+// Fields: id, services (list <= 100), updated_at, created_at
+//
+// Collection: p1_boletins/{id} and subcollection sections/{sectionId}
+// Boletim fields: number, year, date_iso, status ('RASCUNHO' | 'PUBLICADO')
+// Section fields: boletim_id, part_number (1..4), section_title, content, sort_order
+//
+// Collection: shift_types/{id}
+// Fields: name, abbreviation, start_time, end_time, color, personnel_count,
+//   requires_driver (0|1), days_mask, specific_days, custom_quota_limit
+//
+// Collection: schedules/{id}
+// Fields: personnel, date_iso (YYYY-MM-DD), shift_code
+//
+// Collection: pjes_volunteers/{id}
+// Fields: personnel, month_iso (YYYY-MM), is_volunteer (0|1), quota_limit,
+//   is_diaria_volunteer (0|1), diaria_quota_limit
+//
+// Collection: diaria_types/{id}
+// Fields: name, abbreviation, color, start_time, end_time, value,
+//   personnel_count, requires_driver (0|1), days_mask, specific_days, custom_quota_limit
+//
+// Collection: diaria_schedules/{id}
+// Fields: personnel, date_iso (YYYY-MM-DD), diaria_type
+//
+// Collection: rental_companies/{id}
+// Fields: name, phone, contract_info, is_active (bool)
+//
+// Collection: vehicles/{id}
+// Fields: prefix, plate, model, vehicle_type, year, sector, ownership,
+//   rental_company_id, rental_company_name, status ('DISPONIVEL'|'EM_USO'|'MANUTENCAO'|'BAIXADA'),
+//   km, fuel_level, oil_change_interval_km, oil_change_interval_months,
+//   last_oil_change_km, last_oil_change_date, maintenance_since,
+//   maintenance_reason, notes, is_active (bool)
+//
+// Collection: vehicle_logs/{id}
+// Fields: vehicle_id, personnel_id, date_iso, departure_km, arrival_km,
+//   destination, observations
+//
+// Collection: maintenance_notes/{id}
+// Fields: vehicle_id, date_iso, end_date_iso, category, status, description,
+//   cost, workshop, os_number, km_at_service, locks_vehicle, created_at, updated_at
+//
+// Collection: robot_settings/{key}
+// Fields: key (optional), value (string <= 100000 | number | bool | map <= 100)
+//
+// Collection: audit_logs/{id} (Immutable)
+// Fields: collection_name, record_id, action ('create'|'update'|'delete'),
+//   old_data, new_data, admin_id (== request.auth.uid), admin_name, expand, created
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & RBAC Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isRegisteredUser() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isMaster() {
+      return isRegisteredUser() && userDoc().data.is_master == true;
+    }
+
+    // Indica se a conta já possui mapa granular de permissões por aba
+    function hasPermissionsMap() {
+      return isRegisteredUser() &&
+        ('permissions' in userDoc().data) &&
+        (userDoc().data.permissions is map);
+    }
+
+    // Retorna o nível de acesso configurado para uma aba ('none' por padrão)
+    function tabLevel(tab) {
+      return hasPermissionsMap() && (tab in userDoc().data.permissions)
+        ? userDoc().data.permissions[tab]
+        : 'none';
+    }
+
+    function canViewTab(tab) {
+      return isMaster() || tabLevel(tab) in ['view', 'edit'];
+    }
+
+    function canEditTab(tab) {
+      return isMaster() || tabLevel(tab) == 'edit';
+    }
+
+    // Retrocompatibilidade controlada apenas para contas legadas sem mapa `permissions`
+    function hasLegacyModule(field) {
+      return isRegisteredUser() &&
+        !hasPermissionsMap() &&
+        (field in userDoc().data) &&
+        userDoc().data[field] == true;
+    }
+
+    function isValidPermissionsMap(perms) {
+      return (perms is map) && perms.size() <= 30;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true;
+    }
+
+    // ===============================================================
+    // Validation & Sanitization Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidString(data, field, minLen, maxLen) {
+      return (field in data) &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen);
+    }
+
+    function isValidFlag01(val) {
+      return val is int && (val == 0 || val == 1);
+    }
+
+    function isValidOptionalFlag01(data, field) {
+      return !(field in data) || isValidFlag01(data[field]);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        ((data[field] is int || data[field] is float) && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalTimestampOrStr(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp ||
+        (data[field] is string && data[field].size() <= 40);
+    }
+
+    function isValidEmailFormat(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 120 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    }
+
+    function isValidMonthIso(val) {
+      return val is string && val.matches("^[0-9]{4}-[0-9]{2}$");
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on BOTH create and update)
+    // ===============================================================
+
+    function isValidUserInvite(data, inviteEmail) {
+      return inviteEmail == inviteEmail.lower() &&
+        isValidEmailFormat(inviteEmail) &&
+        hasRequiredFields(data, ['is_master', 'module_p1', 'module_pjes', 'module_sstran']) &&
+        hasOnlyAllowedFields(data, ['email', 'name', 'is_master', 'module_p1', 'module_pjes', 'module_sstran', 'permissions', 'created', 'created_by']) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120 && data.email.lower() == inviteEmail)) &&
+        isValidNullableString(data, 'name', 0, 120) &&
+        data.is_master is bool &&
+        data.module_p1 is bool &&
+        data.module_pjes is bool &&
+        data.module_sstran is bool &&
+        (!('permissions' in data) || data.permissions == null || isValidPermissionsMap(data.permissions)) &&
+        isValidOptionalTimestampOrStr(data, 'created') &&
+        isValidNullableString(data, 'created_by', 0, 128);
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(data, ['name', 'email', 'is_master', 'module_p1', 'module_pjes', 'module_sstran']) &&
+        hasOnlyAllowedFields(data, ['id', 'uid', 'name', 'email', 'username', 'photoURL', 'is_master', 'module_p1', 'module_pjes', 'module_sstran', 'permissions', 'created', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidNullableString(data, 'uid', 0, 128) &&
+        isValidString(data, 'name', 1, 120) &&
+        isValidEmailFormat(data.email) &&
+        isValidNullableString(data, 'username', 0, 60) &&
+        isValidNullableString(data, 'photoURL', 0, 500) &&
+        data.is_master is bool &&
+        data.module_p1 is bool &&
+        data.module_pjes is bool &&
+        data.module_sstran is bool &&
+        (!('permissions' in data) || data.permissions == null || isValidPermissionsMap(data.permissions)) &&
+        isValidOptionalTimestampOrStr(data, 'created') &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isBootstrapMasterCreate(uid) {
+      return isVerifiedEmail() &&
+        request.auth.uid == uid &&
+        request.auth.token.email.lower() == 'deywd12@gmail.com' &&
+        request.resource.data.email is string &&
+        request.resource.data.email.lower() == 'deywd12@gmail.com' &&
+        request.resource.data.is_master == true &&
+        request.resource.data.module_p1 == true &&
+        request.resource.data.module_pjes == true &&
+        request.resource.data.module_sstran == true;
+    }
+
+    function matchesInviteData(inviteData, tokenEmail) {
+      return request.resource.data.email is string &&
+        request.resource.data.email.lower() == tokenEmail &&
+        request.resource.data.is_master == inviteData.is_master &&
+        request.resource.data.module_p1 == inviteData.module_p1 &&
+        request.resource.data.module_pjes == inviteData.module_pjes &&
+        request.resource.data.module_sstran == inviteData.module_sstran &&
+        (
+          (('permissions' in inviteData) && inviteData.permissions != null)
+            ? (('permissions' in request.resource.data) && request.resource.data.permissions == inviteData.permissions)
+            : (!('permissions' in request.resource.data) || request.resource.data.permissions == null)
+        );
+    }
+
+    function isInvitedUserCreate(uid) {
+      return isVerifiedEmail() &&
+        request.auth.uid == uid &&
+        exists(/databases/$(database)/documents/user_invites/$(request.auth.token.email.lower())) &&
+        matchesInviteData(
+          get(/databases/$(database)/documents/user_invites/$(request.auth.token.email.lower())).data,
+          request.auth.token.email.lower()
+        );
+    }
+
+    function isValidPersonnel(data) {
+      return hasRequiredFields(data, ['id_number', 'rank', 'war_name', 'current_status', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'is_driver', 'is_active']) &&
+        hasOnlyAllowedFields(data, ['id', 'id_number', 'rank', 'war_name', 'full_name', 'role', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'current_status', 'status_start_date', 'status_end_date', 'status_obs', 'is_driver', 'cnh_number', 'cnh_category', 'cnh_validity', 'is_active', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'id_number', 0, 40) &&
+        isValidString(data, 'rank', 1, 30) &&
+        isValidString(data, 'war_name', 0, 80) &&
+        isValidNullableString(data, 'full_name', 0, 160) &&
+        isValidNullableString(data, 'role', 0, 120) &&
+        isValidFlag01(data.is_volunteer) &&
+        (data.quota_limit is int || data.quota_limit is float) && data.quota_limit >= 0 && data.quota_limit <= 100 &&
+        isValidFlag01(data.is_diaria_volunteer) &&
+        (data.diaria_quota_limit is int || data.diaria_quota_limit is float) && data.diaria_quota_limit >= 0 && data.diaria_quota_limit <= 100 &&
+        isValidString(data, 'current_status', 1, 40) &&
+        isValidNullableString(data, 'status_start_date', 0, 20) &&
+        isValidNullableString(data, 'status_end_date', 0, 20) &&
+        isValidNullableString(data, 'status_obs', 0, 500) &&
+        isValidFlag01(data.is_driver) &&
+        isValidNullableString(data, 'cnh_number', 0, 30) &&
+        isValidNullableString(data, 'cnh_category', 0, 10) &&
+        isValidNullableString(data, 'cnh_validity', 0, 20) &&
+        data.is_active is bool &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidP1Vacation(data) {
+      return hasRequiredFields(data, ['personnel_id', 'year', 'month']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel_id', 'year', 'month', 'published_in_bi_id', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel_id', 1, 128) &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        isValidNullableString(data, 'published_in_bi_id', 0, 128) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidP1Absence(data) {
+      return hasRequiredFields(data, ['personnel_id', 'type', 'start_date']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel_id', 'type', 'start_date', 'end_date', 'observations', 'published_in_bi_id', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel_id', 1, 128) &&
+        isValidString(data, 'type', 1, 60) &&
+        isValidString(data, 'start_date', 1, 20) &&
+        isValidNullableString(data, 'end_date', 0, 20) &&
+        isValidNullableString(data, 'observations', 0, 1000) &&
+        isValidNullableString(data, 'published_in_bi_id', 0, 128) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidP1Roster(data) {
+      return hasRequiredFields(data, ['services']) &&
+        hasOnlyAllowedFields(data, ['id', 'services', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 20) &&
+        data.services is list &&
+        data.services.size() <= 100 &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidP1Boletim(data) {
+      return hasRequiredFields(data, ['number', 'year', 'date_iso', 'status']) &&
+        hasOnlyAllowedFields(data, ['id', 'number', 'year', 'date_iso', 'status', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        data.number is int && data.number >= 1 && data.number <= 99999 &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        isValidString(data, 'date_iso', 0, 20) &&
+        data.status is string && data.status in ['RASCUNHO', 'PUBLICADO'] &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidBoletimSection(data) {
+      return hasRequiredFields(data, ['part_number', 'section_title', 'content']) &&
+        hasOnlyAllowedFields(data, ['id', 'boletim_id', 'part_number', 'section_title', 'content', 'sort_order', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidNullableString(data, 'boletim_id', 0, 128) &&
+        data.part_number is int && data.part_number >= 1 && data.part_number <= 4 &&
+        isValidString(data, 'section_title', 1, 200) &&
+        isValidString(data, 'content', 0, 200000) &&
+        isValidOptionalInt(data, 'sort_order', 0, 1000) &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidShiftType(data) {
+      return hasRequiredFields(data, ['name', 'abbreviation', 'start_time', 'end_time', 'color']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'start_time', 'end_time', 'color', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'name', 1, 100) &&
+        isValidString(data, 'abbreviation', 1, 20) &&
+        isValidString(data, 'start_time', 1, 10) &&
+        isValidString(data, 'end_time', 1, 10) &&
+        isValidString(data, 'color', 1, 20) &&
+        isValidOptionalInt(data, 'personnel_count', 0, 200) &&
+        isValidOptionalFlag01(data, 'requires_driver') &&
+        isValidNullableString(data, 'days_mask', 0, 30) &&
+        isValidNullableString(data, 'specific_days', 0, 120) &&
+        isValidOptionalInt(data, 'custom_quota_limit', 0, 100) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidSchedule(data) {
+      return hasRequiredFields(data, ['personnel', 'date_iso', 'shift_code']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel', 'date_iso', 'shift_code', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel', 1, 128) &&
+        isValidDateIso(data.date_iso) &&
+        isValidString(data, 'shift_code', 1, 20) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidPjesVolunteer(data) {
+      return hasRequiredFields(data, ['personnel', 'month_iso', 'is_volunteer', 'quota_limit']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel', 'month_iso', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel', 1, 128) &&
+        isValidMonthIso(data.month_iso) &&
+        isValidFlag01(data.is_volunteer) &&
+        data.quota_limit is int && data.quota_limit >= 0 && data.quota_limit <= 100 &&
+        isValidOptionalFlag01(data, 'is_diaria_volunteer') &&
+        isValidOptionalInt(data, 'diaria_quota_limit', 0, 100) &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidDiariaType(data) {
+      return hasRequiredFields(data, ['name', 'abbreviation', 'color']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'color', 'start_time', 'end_time', 'value', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'name', 1, 100) &&
+        isValidString(data, 'abbreviation', 1, 20) &&
+        isValidString(data, 'color', 1, 20) &&
+        isValidNullableString(data, 'start_time', 0, 10) &&
+        isValidNullableString(data, 'end_time', 0, 10) &&
+        isValidOptionalNumber(data, 'value', 0, 100000) &&
+        isValidOptionalInt(data, 'personnel_count', 0, 200) &&
+        isValidOptionalFlag01(data, 'requires_driver') &&
+        isValidNullableString(data, 'days_mask', 0, 30) &&
+        isValidNullableString(data, 'specific_days', 0, 120) &&
+        isValidOptionalInt(data, 'custom_quota_limit', 0, 100) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidDiariaSchedule(data) {
+      return hasRequiredFields(data, ['personnel', 'date_iso', 'diaria_type']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel', 'date_iso', 'diaria_type', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel', 1, 128) &&
+        isValidDateIso(data.date_iso) &&
+        isValidString(data, 'diaria_type', 1, 128) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidRentalCompany(data) {
+      return hasRequiredFields(data, ['name', 'is_active']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'phone', 'contract_info', 'is_active', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'name', 1, 100) &&
+        isValidNullableString(data, 'phone', 0, 40) &&
+        isValidNullableString(data, 'contract_info', 0, 300) &&
+        data.is_active is bool &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidVehicle(data) {
+      return hasRequiredFields(data, ['prefix', 'plate', 'model', 'status', 'km', 'fuel_level', 'is_active']) &&
+        hasOnlyAllowedFields(data, ['id', 'prefix', 'plate', 'model', 'vehicle_type', 'year', 'sector', 'ownership', 'rental_company_id', 'rental_company_name', 'status', 'km', 'fuel_level', 'oil_change_interval_km', 'oil_change_interval_months', 'last_oil_change_km', 'last_oil_change_date', 'maintenance_since', 'maintenance_reason', 'notes', 'is_active', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'prefix', 1, 40) &&
+        isValidString(data, 'plate', 0, 20) &&
+        isValidString(data, 'model', 0, 80) &&
+        (!('vehicle_type' in data) || data.vehicle_type == null || (data.vehicle_type is string && data.vehicle_type in ['VIATURA', 'MOTOCICLETA', 'APOIO'])) &&
+        isValidNullableString(data, 'year', 0, 10) &&
+        isValidNullableString(data, 'sector', 0, 100) &&
+        (!('ownership' in data) || data.ownership == null || (data.ownership is string && data.ownership in ['PROPRIA', 'LOCADA'])) &&
+        isValidNullableString(data, 'rental_company_id', 0, 128) &&
+        isValidNullableString(data, 'rental_company_name', 0, 100) &&
+        data.status is string && data.status in ['DISPONIVEL', 'EM_USO', 'MANUTENCAO', 'BAIXADA'] &&
+        (data.km is int || data.km is float) && data.km >= 0 && data.km <= 10000000 &&
+        isValidString(data, 'fuel_level', 1, 30) &&
+        isValidOptionalNumber(data, 'oil_change_interval_km', 0, 500000) &&
+        isValidOptionalInt(data, 'oil_change_interval_months', 0, 120) &&
+        isValidOptionalNumber(data, 'last_oil_change_km', 0, 10000000) &&
+        isValidNullableString(data, 'last_oil_change_date', 0, 20) &&
+        isValidNullableString(data, 'maintenance_since', 0, 20) &&
+        isValidNullableString(data, 'maintenance_reason', 0, 300) &&
+        isValidNullableString(data, 'notes', 0, 1000) &&
+        data.is_active is bool &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidVehicleLog(data) {
+      return hasRequiredFields(data, ['vehicle_id', 'personnel_id', 'date_iso', 'departure_km', 'arrival_km', 'destination']) &&
+        hasOnlyAllowedFields(data, ['id', 'vehicle_id', 'personnel_id', 'date_iso', 'departure_km', 'arrival_km', 'destination', 'observations', 'created_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'vehicle_id', 1, 128) &&
+        isValidString(data, 'personnel_id', 1, 128) &&
+        isValidString(data, 'date_iso', 1, 30) &&
+        (data.departure_km is int || data.departure_km is float) && data.departure_km >= 0 && data.departure_km <= 10000000 &&
+        (data.arrival_km is int || data.arrival_km is float) && data.arrival_km >= 0 && data.arrival_km <= 10000000 &&
+        isValidString(data, 'destination', 0, 200) &&
+        isValidNullableString(data, 'observations', 0, 1000) &&
+        isValidOptionalTimestampOrStr(data, 'created_at');
+    }
+
+    function isValidMaintenanceNote(data) {
+      return hasRequiredFields(data, ['vehicle_id', 'date_iso', 'description', 'cost']) &&
+        hasOnlyAllowedFields(data, ['id', 'vehicle_id', 'date_iso', 'end_date_iso', 'category', 'status', 'description', 'cost', 'workshop', 'os_number', 'km_at_service', 'locks_vehicle', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'vehicle_id', 1, 128) &&
+        isValidString(data, 'date_iso', 1, 30) &&
+        isValidNullableString(data, 'end_date_iso', 0, 30) &&
+        (!('category' in data) || data.category == null || (data.category is string && data.category in ['TROCA_OLEO', 'PREVENTIVA', 'CORRETIVA', 'PNEUS_FREIOS', 'ELETRICA', 'FUNILARIA', 'OUTROS'])) &&
+        (!('status' in data) || data.status == null || (data.status is string && data.status in ['ABERTA', 'CONCLUIDA'])) &&
+        isValidString(data, 'description', 1, 2000) &&
+        (data.cost is int || data.cost is float) && data.cost >= 0 && data.cost <= 10000000 &&
+        isValidNullableString(data, 'workshop', 0, 150) &&
+        isValidNullableString(data, 'os_number', 0, 60) &&
+        isValidOptionalNumber(data, 'km_at_service', 0, 10000000) &&
+        (!('locks_vehicle' in data) || data.locks_vehicle == null || data.locks_vehicle is bool) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidRobotSetting(data, key) {
+      return key.size() >= 1 && key.size() <= 80 &&
+        hasRequiredFields(data, ['value']) &&
+        hasOnlyAllowedFields(data, ['key', 'value', 'updated_at', 'updated_by']) &&
+        isValidNullableString(data, 'key', 1, 80) &&
+        ((data.value is string && data.value.size() <= 100000) ||
+         data.value is int ||
+         data.value is float ||
+         data.value is bool ||
+         (data.value is map && data.value.size() <= 100)) &&
+        isValidOptionalTimestampOrStr(data, 'updated_at') &&
+        isValidNullableString(data, 'updated_by', 0, 128);
+    }
+
+    function isValidAuditPayload(val) {
+      return val == null ||
+        (val is map && val.size() <= 100) ||
+        (val is string && val.size() <= 50000);
+    }
+
+    function isValidAuditLog(data) {
+      return hasRequiredFields(data, ['collection_name', 'record_id', 'action', 'admin_id', 'created']) &&
+        hasOnlyAllowedFields(data, ['id', 'collection_name', 'record_id', 'action', 'old_data', 'new_data', 'admin_id', 'admin_name', 'expand', 'created']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'collection_name', 1, 60) &&
+        isValidString(data, 'record_id', 1, 128) &&
+        data.action is string && data.action in ['create', 'update', 'delete'] &&
+        (!('old_data' in data) || isValidAuditPayload(data.old_data)) &&
+        (!('new_data' in data) || isValidAuditPayload(data.new_data)) &&
+        data.admin_id is string && data.admin_id == request.auth.uid &&
+        isValidNullableString(data, 'admin_name', 0, 120) &&
+        (!('expand' in data) || data.expand == null || (data.expand is map && data.expand.size() <= 10)) &&
+        (data.created is timestamp || (data.created is string && data.created.size() <= 40));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Convites Google em modo fechado ({email} sempre em minúsculas)
+    match /user_invites/{email} {
+      allow get: if isMaster() || (isVerifiedEmail() && request.auth.token.email.lower() == email);
+      allow list: if isMaster();
+      allow create, update: if isMaster() && isValidUserInvite(request.resource.data, email);
+      allow delete: if isMaster() || (isVerifiedEmail() && request.auth.token.email.lower() == email);
+    }
+
+    // Usuários do sistema e permissões RBAC granulares por aba
+    match /users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isMaster());
+      allow list: if isMaster();
+      allow create: if isValidUser(request.resource.data) && (
+        isMaster() ||
+        isBootstrapMasterCreate(uid) ||
+        isInvitedUserCreate(uid)
+      );
+      allow update: if isMaster() && isValidUser(request.resource.data);
+      allow delete: if isMaster();
+    }
+
+    // Módulo P1 — Efetivo, Férias, Afastamentos, Ordinária e Boletins
+    match /personnel/{id} {
+      allow read: if canViewTab('dashboard') ||
+        canViewTab('force-map') ||
+        canViewTab('p1-dashboard') ||
+        canViewTab('p1-peculio') ||
+        canViewTab('p1-vacations') ||
+        canViewTab('p1-absences') ||
+        canViewTab('p1-roster') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('boletim') ||
+        canViewTab('p1-public-scales') ||
+        canViewTab('drivers') ||
+        canViewTab('fleet') ||
+        canViewTab('financial') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_p1') ||
+        hasLegacyModule('module_pjes') ||
+        hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('p1-peculio') || canEditTab('drivers') || hasLegacyModule('module_p1') || hasLegacyModule('module_sstran')) &&
+        isValidPersonnel(request.resource.data);
+      allow delete: if canEditTab('p1-peculio') || canEditTab('drivers') || hasLegacyModule('module_p1') || hasLegacyModule('module_sstran');
+    }
+
+    match /p1_vacations/{id} {
+      allow read: if canViewTab('dashboard') ||
+        canViewTab('force-map') ||
+        canViewTab('p1-dashboard') ||
+        canViewTab('p1-peculio') ||
+        canViewTab('p1-vacations') ||
+        canViewTab('p1-roster') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('boletim') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_p1') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('p1-vacations') || canEditTab('boletim') || hasLegacyModule('module_p1')) &&
+        isValidP1Vacation(request.resource.data);
+      allow delete: if canEditTab('p1-vacations') || canEditTab('boletim') || hasLegacyModule('module_p1');
+    }
+
+    match /p1_absences/{id} {
+      allow read: if canViewTab('dashboard') ||
+        canViewTab('force-map') ||
+        canViewTab('p1-dashboard') ||
+        canViewTab('p1-peculio') ||
+        canViewTab('p1-absences') ||
+        canViewTab('p1-roster') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('boletim') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_p1') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('p1-absences') || canEditTab('boletim') || hasLegacyModule('module_p1')) &&
+        isValidP1Absence(request.resource.data);
+      allow delete: if canEditTab('p1-absences') || canEditTab('boletim') || hasLegacyModule('module_p1');
+    }
+
+    match /p1_rosters/{id} {
+      allow read: if canViewTab('force-map') ||
+        canViewTab('p1-dashboard') ||
+        canViewTab('p1-peculio') ||
+        canViewTab('p1-roster') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('boletim') ||
+        canViewTab('p1-public-scales') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_p1') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('p1-roster') || hasLegacyModule('module_p1')) &&
+        isValidP1Roster(request.resource.data);
+      allow delete: if canEditTab('p1-roster') || hasLegacyModule('module_p1');
+    }
+
+    match /p1_boletins/{id} {
+      allow read: if canViewTab('boletim') || hasLegacyModule('module_p1');
+      allow create, update: if (canEditTab('boletim') || hasLegacyModule('module_p1')) &&
+        isValidP1Boletim(request.resource.data);
+      allow delete: if canEditTab('boletim') || hasLegacyModule('module_p1');
+    }
+
+    match /p1_boletins/{biId}/sections/{sectionId} {
+      allow read: if canViewTab('boletim') || hasLegacyModule('module_p1');
+      allow create, update: if (canEditTab('boletim') || hasLegacyModule('module_p1')) &&
+        exists(/databases/$(database)/documents/p1_boletins/$(biId)) &&
+        isValidBoletimSection(request.resource.data);
+      allow delete: if canEditTab('boletim') || hasLegacyModule('module_p1');
+    }
+
+    // Módulo PJES & Diárias
+    match /shift_types/{id} {
+      allow read: if canViewTab('force-map') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-modalities') ||
+        canViewTab('pjes-rules') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('financial') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-modalities') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+        isValidShiftType(request.resource.data);
+      allow delete: if canEditTab('pjes-modalities') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    match /schedules/{id} {
+      allow read: if canViewTab('force-map') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('financial') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+        isValidSchedule(request.resource.data);
+      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    match /pjes_volunteers/{id} {
+      allow read: if canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-compliance') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-volunteers') || hasLegacyModule('module_pjes')) &&
+        isValidPjesVolunteer(request.resource.data);
+      allow delete: if canEditTab('pjes-volunteers') || hasLegacyModule('module_pjes');
+    }
+
+    match /diaria_types/{id} {
+      allow read: if canViewTab('force-map') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-modalities') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('financial') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-modalities') || canEditTab('pjes-grade') || canEditTab('financial') || hasLegacyModule('module_pjes')) &&
+        isValidDiariaType(request.resource.data);
+      allow delete: if canEditTab('pjes-modalities') || canEditTab('pjes-grade') || canEditTab('financial') || hasLegacyModule('module_pjes');
+    }
+
+    match /diaria_schedules/{id} {
+      allow read: if canViewTab('force-map') ||
+        canViewTab('pjes-grade') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('financial') ||
+        canViewTab('general-reports') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+        isValidDiariaSchedule(request.resource.data);
+      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    // Módulo SS-TRANS — Frota, Locadoras, Deslocamentos e Manutenção
+    match /rental_companies/{id} {
+      allow read: if canViewTab('fleet') || hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('fleet') || hasLegacyModule('module_sstran')) &&
+        isValidRentalCompany(request.resource.data);
+      allow delete: if canEditTab('fleet') || hasLegacyModule('module_sstran');
+    }
+
+    match /vehicles/{id} {
+      allow read: if canViewTab('fleet') || hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('fleet') || hasLegacyModule('module_sstran')) &&
+        isValidVehicle(request.resource.data);
+      allow delete: if canEditTab('fleet') || hasLegacyModule('module_sstran');
+    }
+
+    match /vehicle_logs/{id} {
+      allow read: if canViewTab('fleet') || hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('fleet') || hasLegacyModule('module_sstran')) &&
+        isValidVehicleLog(request.resource.data);
+      allow delete: if canEditTab('fleet') || hasLegacyModule('module_sstran');
+    }
+
+    match /maintenance_notes/{id} {
+      allow read: if canViewTab('fleet') || hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('fleet') || hasLegacyModule('module_sstran')) &&
+        isValidMaintenanceNote(request.resource.data);
+      allow delete: if canEditTab('fleet') || hasLegacyModule('module_sstran');
+    }
+
+    // Configurações do Robô, BI e Relatórios
+    match /robot_settings/{key} {
+      allow read: if canViewTab('pjes-grade') ||
+        canViewTab('pjes-rules') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('boletim') ||
+        canViewTab('p1-public-scales') ||
+        canViewTab('report-settings') ||
+        canViewTab('financial') ||
+        canViewTab('settings') ||
+        hasLegacyModule('module_p1') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-rules') || canEditTab('boletim') || canEditTab('report-settings') || canEditTab('financial') || canEditTab('settings') || hasLegacyModule('module_p1') || hasLegacyModule('module_pjes')) &&
+        isValidRobotSetting(request.resource.data, key);
+      allow delete: if canEditTab('pjes-rules') || canEditTab('boletim') || canEditTab('report-settings') || canEditTab('financial') || canEditTab('settings') || hasLegacyModule('module_p1') || hasLegacyModule('module_pjes');
+    }
+
+    // Logs de Auditoria (somente leitura Master; criação vinculada ao próprio UID; imutável)
+    match /audit_logs/{id} {
+      allow read: if isMaster();
+      allow create: if isRegisteredUser() && isValidAuditLog(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Regra catch-all padrão: negar qualquer outro caminho não mapeado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

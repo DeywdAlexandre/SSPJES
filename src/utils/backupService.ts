@@ -1,20 +1,27 @@
 import { saveAs } from 'file-saver';
-import { exportFullSnapshot, importFullSnapshot } from '../services';
+import { format } from 'date-fns';
+import { isFirebaseConfigured } from '../lib/firebase';
+import {
+    exportFirestoreSnapshot,
+    exportFullSnapshot,
+    importFirestoreSnapshot,
+    importFullSnapshot,
+} from '../services';
 
 /**
- * Exporta todos os dados locais (localStorage) para um arquivo .json no navegador.
+ * Exporta todos os dados atuais (Cloud Firestore ou localStorage) para um arquivo .json.
  */
 export const backupDatabase = async (): Promise<string | null> => {
-    const json = exportFullSnapshot();
-    const dateTag = new Date().toISOString().slice(0, 10);
-    const fileName = `backup_escalas_web_${dateTag}.json`;
+    const json = isFirebaseConfigured ? await exportFirestoreSnapshot() : exportFullSnapshot();
+    const dateTag = format(new Date(), 'yyyy-MM-dd');
+    const fileName = `backup_escalas_${isFirebaseConfigured ? '9cipm_cloud' : 'web'}_${dateTag}.json`;
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     saveAs(blob, fileName);
     return fileName;
 };
 
 /**
- * Restaura os dados a partir de um arquivo .json selecionado pelo usuário no navegador.
+ * Restaura os dados a partir de um arquivo .json selecionado pelo usuário.
  */
 export const restoreDatabase = async (): Promise<boolean> => {
     return new Promise((resolve, reject) => {
@@ -31,7 +38,11 @@ export const restoreDatabase = async (): Promise<boolean> => {
             }
             try {
                 const content = await file.text();
-                importFullSnapshot(content);
+                if (isFirebaseConfigured) {
+                    await importFirestoreSnapshot(content);
+                } else {
+                    importFullSnapshot(content);
+                }
                 resolve(true);
             } catch (err) {
                 reject(err);

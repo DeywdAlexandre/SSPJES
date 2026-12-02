@@ -2,12 +2,17 @@ import { useState, useEffect, useMemo } from 'react';
 import { personnelService } from '../services';
 import { Person, getRankWeight } from '../types';
 
-export const usePersonnel = () => {
+export const usePersonnel = (enabled = true) => {
     const [personnel, setPersonnel] = useState<Person[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
     const [searchTerm, setSearchTerm] = useState("");
 
     const loadPersonnel = async () => {
+        if (!enabled) {
+            setPersonnel([]);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const result = await personnelService.getAll();
@@ -42,6 +47,11 @@ export const usePersonnel = () => {
 
     const handleUpdatePerson = async (id: string, field: string, value: any) => {
         try {
+            const current = personnel.find(p => p.id === id);
+            if (current && String((current as any)[field] ?? '') === String(value ?? '')) {
+                return;
+            }
+
             let finalValue: any = value;
             if (field === 'is_volunteer' || field === 'is_diaria_volunteer' || field === 'is_driver') {
                 finalValue = value === '1' || value === 1 || value === true;
@@ -69,26 +79,57 @@ export const usePersonnel = () => {
         }
     };
 
-    const handleAddPerson = async () => {
-        setLoading(true);
-        try {
-            const tempIdNumber = `NOVO-${Date.now()}`;
-            await personnelService.create({
-                id_number: tempIdNumber,
-                rank: 'SD',
-                war_name: 'NOVO POLICIAL',
-                full_name: '',
-                role: '',
-                current_status: 'ATIVO'
-            });
-            await loadPersonnel();
-            alert('✅ Policial criado com sucesso!\n\nEdite os dados diretamente na tabela abaixo.');
-        } catch (err) {
-            console.error("Erro ao adicionar policial:", err);
-            alert("❌ Erro ao adicionar policial: " + err);
-        } finally {
-            setLoading(false);
+    const handleAddPerson = async (data: Partial<Person>) => {
+        const cleanId = (data.id_number || '').trim();
+        if (!cleanId) {
+            throw new Error('Informe a matrícula do policial.');
         }
+
+        const duplicate = personnel.find(
+            (p) => p.id_number.trim().toLowerCase() === cleanId.toLowerCase()
+        );
+        if (duplicate) {
+            throw new Error(`Já existe um policial cadastrado com a matrícula ${cleanId} (${duplicate.rank} ${duplicate.war_name}).`);
+        }
+
+        await personnelService.create({
+            ...data,
+            id_number: cleanId,
+            rank: (data.rank || 'SD').trim(),
+            war_name: (data.war_name || data.full_name || '').trim(),
+            full_name: (data.full_name || '').trim(),
+            role: (data.role || '').trim(),
+            status_obs: (data.status_obs || '').trim(),
+            is_driver: data.is_driver ? 1 : 0,
+            current_status: data.current_status || 'ATIVO',
+        });
+        await loadPersonnel();
+    };
+
+    const handleSavePerson = async (id: string, data: Partial<Person>) => {
+        const cleanId = (data.id_number || '').trim();
+        if (!cleanId) {
+            throw new Error('Informe a matrícula do policial.');
+        }
+
+        const duplicate = personnel.find(
+            (p) => p.id !== id && p.id_number.trim().toLowerCase() === cleanId.toLowerCase()
+        );
+        if (duplicate) {
+            throw new Error(`Já existe outro policial cadastrado com a matrícula ${cleanId} (${duplicate.rank} ${duplicate.war_name}).`);
+        }
+
+        await personnelService.update(id, {
+            ...data,
+            id_number: cleanId,
+            rank: (data.rank || 'SD').trim(),
+            war_name: (data.war_name || data.full_name || '').trim(),
+            full_name: (data.full_name || '').trim(),
+            role: (data.role || '').trim(),
+            status_obs: (data.status_obs || '').trim(),
+            is_driver: data.is_driver ? 1 : 0,
+        });
+        await loadPersonnel();
     };
 
     const handleDeletePerson = async (id: string) => {
@@ -106,7 +147,7 @@ export const usePersonnel = () => {
 
     useEffect(() => {
         loadPersonnel();
-    }, []);
+    }, [enabled]);
 
     return {
         personnel,
@@ -117,6 +158,7 @@ export const usePersonnel = () => {
         loadPersonnel,
         handleUpdatePerson,
         handleAddPerson,
+        handleSavePerson,
         handleDeletePerson
     };
 };

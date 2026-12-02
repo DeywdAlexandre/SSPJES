@@ -213,3 +213,5 @@ export interface SchedulingRules {
     weights?: RobotWeights; // Opcional, se não vier usa o fallback
 }
 
+export * from './fleet';
+

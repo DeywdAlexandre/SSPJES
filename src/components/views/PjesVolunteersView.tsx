@@ -5,6 +5,8 @@ import { volunteerService } from '../../services';
 import { parseISO, isWithinInterval, startOfMonth, endOfMonth, format } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
+import { PageHeader } from '../ui/PageHeader';
+import { resolvePersonReadiness } from '../../logic/personnelStatus';
 
 interface VolData {
     personnel_id: string;
@@ -31,8 +33,8 @@ export const PjesVolunteersView = ({
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-    const { roles } = useAuth();
-    const canEdit = roles.is_master || roles.module_pjes;
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('pjes-volunteers');
 
     const loadData = async () => {
         setLoading(true);
@@ -130,6 +132,14 @@ export const PjesVolunteersView = ({
             }
         }
 
+        const obsStatus = resolvePersonReadiness(p, [], [], currentMonth);
+        if (obsStatus.category === 'FERIAS') {
+            return { status: 'INAPTO', label: 'FÉRIAS (OBS)', color: 'text-danger', icon: <ShieldAlert size={14} /> };
+        }
+        if (obsStatus.category === 'AFASTADO') {
+            return { status: 'INAPTO', label: 'INDISPONÍVEL', color: 'text-danger', icon: <ShieldAlert size={14} /> };
+        }
+
         return { status: 'APTO', label: 'APTO', color: 'text-success', icon: <ShieldCheck size={14} /> };
     };
 
@@ -147,40 +157,41 @@ export const PjesVolunteersView = ({
 
     return (
         <div className="space-y-6 flex flex-col h-full animate-fade-in">
-            <header className="flex items-center justify-between">
-                <div>
-                    <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Voluntários & Aptidão</h2>
-                    <p className="text-secondary text-sm">Controle mensal de quem pode concorrer às escalas de PJES.</p>
-                </div>
-                <div className="flex gap-3">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={16} />
-                        <input
-                            placeholder="Buscar policial..."
-                            value={search}
-                            onChange={e => setSearch(e.target.value)}
-                            className="bg-sidebar border border-border rounded-lg pl-10 pr-4 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50 w-64"
-                        />
-                    </div>
-                    {canEdit && (
-                        <button
-                            onClick={handleSave}
-                            disabled={saving}
-                            className="btn-primary flex items-center gap-2 px-6"
-                        >
-                            {saving ? <RotateCcw size={16} className="animate-spin" /> : <Save size={16} />}
-                            {saving ? 'Salvando...' : 'Salvar Seleção'}
-                        </button>
-                    )}
-                </div>
-            </header>
+            <PageHeader
+                icon={<ShieldCheck size={22} />}
+                title="Voluntários & Aptidão"
+                subtitle="Controle mensal de quem pode concorrer às escalas de PJES."
+                actions={
+                    <>
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" size={16} />
+                            <input
+                                placeholder="Buscar policial..."
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                                className="input-field pl-9 w-full sm:w-64"
+                            />
+                        </div>
+                        {canEdit && (
+                            <button
+                                onClick={handleSave}
+                                disabled={saving}
+                                className="btn-primary px-5"
+                            >
+                                {saving ? <RotateCcw size={16} className="animate-spin" /> : <Save size={16} />}
+                                {saving ? 'Salvando...' : 'Salvar Seleção'}
+                            </button>
+                        )}
+                    </>
+                }
+            />
 
-            <div className="flex-1 border border-border bg-background rounded-xl overflow-hidden flex flex-col">
-                <div className="overflow-y-auto flex-1">
-                    <table className="w-full text-sm border-collapse">
-                        <thead className="sticky top-0 z-10 bg-sidebar shadow-sm">
+            <div className="card-panel flex-1 overflow-hidden flex flex-col">
+                <div className="overflow-x-auto overflow-y-auto flex-1">
+                    <table className="w-full text-sm border-collapse min-w-[760px]">
+                        <thead className="sticky top-0 z-10 bg-elevated shadow-sm">
                             <tr>
-                                <th className="px-4 py-3 border-b border-border text-center text-secondary font-bold uppercase text-[10px] w-8">M</th>
+                                <th className="px-4 py-3 border-b border-border text-center text-secondary font-bold uppercase text-[10px] w-12">M</th>
                                 <th className="px-4 py-3 border-b border-border text-left text-secondary font-bold uppercase text-[10px]">Grad.</th>
                                 <th className="px-4 py-3 border-b border-border text-left text-secondary font-bold uppercase text-[10px]">Matrícula</th>
                                 <th className="px-4 py-3 border-b border-border text-left text-secondary font-bold uppercase text-[10px]">Nome de Guerra</th>
@@ -191,7 +202,7 @@ export const PjesVolunteersView = ({
                                 <th className="px-4 py-3 border-b border-border text-center text-amber-500 font-bold uppercase text-[10px]">Cotas Diárias</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/30">
+                        <tbody className="divide-y divide-border/50">
                             {loading ? (
                                 <tr><td colSpan={9} className="p-12 text-center text-secondary italic">Carregando dados...</td></tr>
                             ) : filteredPersonnel.map(p => {
@@ -205,12 +216,14 @@ export const PjesVolunteersView = ({
                                 };
 
                                 return (
-                                    <tr key={p.id} className="hover:bg-sidebar/40 transition-colors group">
+                                    <tr key={p.id} className="hover:bg-surface-hover/70 transition-colors group">
                                         <td className="px-4 py-3 text-center">
-                                            {p.is_driver === 1 ? (
-                                                <span className="font-bold text-blue-400 text-[10px] uppercase">{p.cnh_category?.toUpperCase() || 'CNH'}</span>
+                                            {Boolean(p.is_driver) ? (
+                                                <span className="badge-pill bg-blue-500/15 text-blue-500 border border-blue-500/20 text-[10px] uppercase">
+                                                    {p.cnh_category?.toUpperCase() || 'CNH'}
+                                                </span>
                                             ) : (
-                                                <span className="text-secondary opacity-10 text-[10px]">-</span>
+                                                <span className="text-secondary/40 text-xs">-</span>
                                             )}
                                         </td>
                                         <td className="px-4 py-3 text-secondary font-bold">{p.rank}</td>
@@ -231,7 +244,7 @@ export const PjesVolunteersView = ({
                                                     ...prev,
                                                     [p.id]: { ...data, is_volunteer: e.target.checked }
                                                 }))}
-                                                className="w-4 h-4 rounded border-border bg-surface text-primary focus:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="w-4 h-4 rounded border-border bg-elevated text-primary focus:ring-primary/30 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                             />
                                         </td>
                                         <td className="px-4 py-3 text-center">
@@ -244,8 +257,8 @@ export const PjesVolunteersView = ({
                                                     [p.id]: { ...data, quota_limit: parseInt(e.target.value) || 0 }
                                                 }))}
                                                 className={cn(
-                                                    "w-16 bg-surface border border-border rounded px-2 py-1 text-xs text-center focus:outline-none focus:border-primary/50 disabled:cursor-not-allowed",
-                                                    !data.is_volunteer && "opacity-20"
+                                                    "input-field w-20 !px-2 !py-1 text-xs text-center font-mono tabular-nums disabled:cursor-not-allowed",
+                                                    !data.is_volunteer && "opacity-35"
                                                 )}
                                             />
                                         </td>
@@ -258,7 +271,7 @@ export const PjesVolunteersView = ({
                                                     ...prev,
                                                     [p.id]: { ...data, is_diaria_volunteer: e.target.checked }
                                                 }))}
-                                                className="w-4 h-4 rounded border-border bg-surface text-amber-500 focus:ring-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="w-4 h-4 rounded border-border bg-elevated text-amber-500 focus:ring-amber-500/30 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                             />
                                         </td>
                                         <td className="px-4 py-3 text-center bg-amber-500/5">
@@ -271,8 +284,8 @@ export const PjesVolunteersView = ({
                                                     [p.id]: { ...data, diaria_quota_limit: parseInt(e.target.value) || 0 }
                                                 }))}
                                                 className={cn(
-                                                    "w-16 bg-surface border border-border rounded px-2 py-1 text-xs text-center focus:outline-none focus:border-amber-500/50 disabled:cursor-not-allowed",
-                                                    !data.is_diaria_volunteer && "opacity-20"
+                                                    "input-field w-20 !px-2 !py-1 text-xs text-center font-mono tabular-nums focus:border-amber-500 focus:ring-amber-500/20 disabled:cursor-not-allowed",
+                                                    !data.is_diaria_volunteer && "opacity-35"
                                                 )}
                                             />
                                         </td>
@@ -283,6 +296,6 @@ export const PjesVolunteersView = ({
                     </table>
                 </div>
             </div>
-        </div >
+        </div>
     );
 };

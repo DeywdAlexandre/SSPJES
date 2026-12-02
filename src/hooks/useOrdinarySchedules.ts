@@ -2,12 +2,17 @@ import { useState, useCallback, useEffect } from 'react';
 import { rosterService } from '../services';
 import { MonthlyRoster, ServiceBlock, RosterLine, RosterAssignment, RosterRole } from '../types';
 
-export const useOrdinarySchedules = (currentMonthISO: string) => {
+export const useOrdinarySchedules = (currentMonthISO: string, enabled = true) => {
     const [activeRoster, setActiveRoster] = useState<MonthlyRoster | null>(null);
     const [loading, setLoading] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
 
     const loadRoster = useCallback(async (iso: string = currentMonthISO) => {
+        if (!enabled) {
+            if (iso === currentMonthISO) setActiveRoster(null);
+            setLoading(false);
+            return null;
+        }
         setLoading(true);
         try {
             const blocks = await rosterService.getByMonth(iso);
@@ -72,7 +77,7 @@ export const useOrdinarySchedules = (currentMonthISO: string) => {
             setLoading(false);
             setIsDirty(false);
         }
-    }, [currentMonthISO]);
+    }, [currentMonthISO, enabled]);
 
     useEffect(() => {
         loadRoster();

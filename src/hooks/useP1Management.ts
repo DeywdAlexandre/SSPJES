@@ -2,11 +2,15 @@ import { useState, useEffect } from 'react';
 import { p1Service } from '../services';
 import { P1Vacation, P1Absence } from '../types';
 
-export const useP1Management = () => {
+export const useP1Management = (canReadVacations = true, canReadAbsences = true) => {
     const [vacations, setVacations] = useState<P1Vacation[]>([]);
     const [absences, setAbsences] = useState<P1Absence[]>([]);
 
     const loadVacations = async () => {
+        if (!canReadVacations) {
+            setVacations([]);
+            return;
+        }
         try {
             const result = await p1Service.getVacations();
             setVacations(result);
@@ -16,6 +20,10 @@ export const useP1Management = () => {
     };
 
     const loadAbsences = async () => {
+        if (!canReadAbsences) {
+            setAbsences([]);
+            return;
+        }
         try {
             const result = await p1Service.getAbsences();
             setAbsences(result);
@@ -85,8 +93,11 @@ export const useP1Management = () => {
 
     useEffect(() => {
         loadVacations();
+    }, [canReadVacations]);
+
+    useEffect(() => {
         loadAbsences();
-    }, []);
+    }, [canReadAbsences]);
 
     return {
         vacations,

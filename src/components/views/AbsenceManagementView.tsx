@@ -1,11 +1,16 @@
-import { useState } from 'react';
-import { UserMinus, Plus, Trash2, Search, Calendar, Info, Edit2 } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { UserMinus, Plus, Trash2, Search, Calendar, Info, Edit2, X } from 'lucide-react';
 import { Person, P1Absence } from '../../types';
-import { format, parseISO, isAfter, isBefore, startOfDay, addDays, differenceInDays, isValid } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
+import { format, parseISO, isBefore, addDays, differenceInDays, isValid } from 'date-fns';
 import { cn } from '../../lib/utils';
-import { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { PageHeader } from '../ui/PageHeader';
+import {
+    AbsenceSummaryPanel,
+    AbsenceStatus,
+    getAbsenceStatus,
+    normalizeAbsenceType,
+} from './p1/AbsenceSummaryPanel';
 
 interface AbsenceManagementViewProps {
     personnel: Person[];
@@ -18,16 +23,22 @@ interface AbsenceManagementViewProps {
 
 const ABSENCE_TYPES = ['LTS', 'RTS', 'LICENÇA', 'INDISPONÍVEL', 'OUTROS'];
 
+const STATUS_COLOR_MAP: Record<AbsenceStatus, string> = {
+    Vigente: 'text-danger',
+    Programado: 'text-warning',
+    'Concluído': 'text-secondary',
+};
+
 export const AbsenceManagementView = ({
     personnel,
     absences,
     handleAddAbsence,
     handleUpdateAbsence,
     handleRemoveAbsence,
-    loadAbsences
+    loadAbsences: _loadAbsences
 }: AbsenceManagementViewProps) => {
-    const { roles } = useAuth();
-    const canEdit = roles.is_master || roles.module_p1;
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('p1-absences');
     const [showForm, setShowForm] = useState(false);
     const [editingAbsence, setEditingAbsence] = useState<P1Absence | null>(null);
     const [selectedPersonnel, setSelectedPersonnel] = useState<string | "">("");
@@ -37,6 +48,8 @@ export const AbsenceManagementView = ({
     const [duration, setDuration] = useState("");
     const [obs, setObs] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
+    const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('ALL');
+    const [statusScope, setStatusScope] = useState<'all' | 'active'>('all');
 
     // Cálculo automático de data de término
     useEffect(() => {
@@ -58,6 +71,11 @@ export const AbsenceManagementView = ({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedPersonnel || !startDate) return;
+
+        if (endDate && isBefore(parseISO(endDate), parseISO(startDate))) {
+            alert('A data de término não pode ser anterior à data de início.');
+            return;
+        }
 
         if (editingAbsence) {
             await handleUpdateAbsence(
@@ -116,37 +134,66 @@ export const AbsenceManagementView = ({
         return p ? `${p.rank} ${p.war_name}` : "Desconhecido";
     };
 
-    const filteredAbsences = absences.filter(a => {
-        const name = getPersonName(a.personnel_id).toLowerCase();
-        return name.includes(searchTerm.toLowerCase());
-    });
+    const availableTypes = useMemo(() => {
+        if (!type || ABSENCE_TYPES.includes(type)) return ABSENCE_TYPES;
+        return [...ABSENCE_TYPES, type];
+    }, [type]);
+
+    const filteredAbsences = useMemo(() => {
+        const q = searchTerm.trim().toLowerCase();
+        return absences.filter(a => {
+            if (statusScope === 'active' && getAbsenceStatus(a) !== 'Vigente') {
+                return false;
+            }
+            if (selectedTypeFilter !== 'ALL' && normalizeAbsenceType(a.type) !== selectedTypeFilter) {
+                return false;
+            }
+            if (!q) return true;
+            const p = personnel.find(item => item.id === a.personnel_id);
+            const name = p ? `${p.rank} ${p.war_name} ${p.full_name || ''} ${p.id_number}`.toLowerCase() : 'desconhecido';
+            return (
+                name.includes(q) ||
+                a.type.toLowerCase().includes(q) ||
+                (a.observations || '').toLowerCase().includes(q)
+            );
+        });
+    }, [absences, personnel, searchTerm, selectedTypeFilter, statusScope]);
+
+    const hasActivePanelFilter = selectedTypeFilter !== 'ALL' || statusScope === 'active';
 
     return (
-        <div className="space-y-6 h-full flex flex-col">
-            <header className="flex items-center justify-between">
-                <div>
-                    <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
-                        <UserMinus className="text-danger" />
-                        Controle de Afastados
-                    </h2>
-                    <p className="text-secondary text-sm">Registro de licenças, dispensas e afastamentos médicos.</p>
-                </div>
-                {canEdit && (
-                    <button
-                        onClick={() => {
-                            if (showForm) resetForm();
-                            setShowForm(!showForm);
-                        }}
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={16} />
-                        {showForm ? "Fechar Formulário" : "Novo Afastamento"}
-                    </button>
-                )}
-            </header>
+        <div className="space-y-5 pb-8 animate-fade-in">
+            <PageHeader
+                icon={<UserMinus size={22} />}
+                title="Controle de Afastados"
+                subtitle="Registro de licenças, dispensas e afastamentos médicos."
+                actions={
+                    canEdit ? (
+                        <button
+                            onClick={() => {
+                                if (showForm) resetForm();
+                                setShowForm(!showForm);
+                            }}
+                            className="btn-primary"
+                        >
+                            <Plus size={16} />
+                            {showForm ? "Fechar Formulário" : "Novo Afastamento"}
+                        </button>
+                    ) : undefined
+                }
+            />
+
+            <AbsenceSummaryPanel
+                absences={absences}
+                defaultTypes={ABSENCE_TYPES}
+                selectedType={selectedTypeFilter}
+                onSelectType={setSelectedTypeFilter}
+                scope={statusScope}
+                onScopeChange={setStatusScope}
+            />
 
             {showForm && (
-                <div className="bg-sidebar border border-border rounded-lg p-6 animate-in slide-in-from-top duration-300">
+                <div className="card-panel p-6 animate-fade-in">
                     <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="space-y-2">
                             <label className="text-xs font-bold text-secondary uppercase">Policial</label>
@@ -169,7 +216,7 @@ export const AbsenceManagementView = ({
                                 onChange={(e) => setType(e.target.value)}
                                 className="input-field w-full"
                             >
-                                {ABSENCE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                {availableTypes.map(t => <option key={t} value={t}>{t}</option>)}
                             </select>
                         </div>
                         <div className="grid grid-cols-3 gap-4">
@@ -184,7 +231,7 @@ export const AbsenceManagementView = ({
                                 />
                             </div>
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-secondary uppercase text-[10px]">Dias (Duração)</label>
+                                <label className="text-xs font-bold text-secondary uppercase">Dias</label>
                                 <input
                                     type="number"
                                     min="1"
@@ -195,7 +242,7 @@ export const AbsenceManagementView = ({
                                 />
                             </div>
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-secondary uppercase">Fim (Previsto)</label>
+                                <label className="text-xs font-bold text-secondary uppercase">Fim</label>
                                 <input
                                     type="date"
                                     className="input-field w-full"
@@ -218,16 +265,18 @@ export const AbsenceManagementView = ({
                             <button type="submit" className="btn-primary flex-1">
                                 {editingAbsence ? "Atualizar Registro" : "Salvar Registro"}
                             </button>
-                            <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="bg-surface border border-border px-4 py-2 rounded text-xs hover:bg-surface/70">Cancelar</button>
+                            <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="btn-secondary">
+                                Cancelar
+                            </button>
                         </div>
                     </form>
                 </div>
             )}
 
-            <div className="flex-1 border border-border overflow-hidden flex flex-col">
-                <div className="p-4 border-b border-border bg-surface/30 flex gap-4">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={14} />
+            <div className="card-panel overflow-hidden flex flex-col">
+                <div className="p-4 border-b border-border bg-elevated/60 flex flex-wrap items-center gap-3">
+                    <div className="relative flex-1 min-w-[220px]">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={15} />
                         <input
                             type="text"
                             placeholder="Buscar nos afastamentos..."
@@ -236,11 +285,44 @@ export const AbsenceManagementView = ({
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-secondary">
+                            Mostrando <strong className="text-foreground">{filteredAbsences.length}</strong> de{' '}
+                            <strong className="text-foreground">{absences.length}</strong>
+                        </span>
+
+                        {hasActivePanelFilter && (
+                            <>
+                                {statusScope === 'active' && (
+                                    <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">
+                                        Somente Vigentes
+                                    </span>
+                                )}
+                                {selectedTypeFilter !== 'ALL' && (
+                                    <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">
+                                        Motivo: {selectedTypeFilter}
+                                    </span>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedTypeFilter('ALL');
+                                        setStatusScope('all');
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-elevated hover:bg-surface-hover text-secondary hover:text-foreground font-semibold transition-colors cursor-pointer"
+                                >
+                                    <X size={12} />
+                                    Limpar filtros
+                                </button>
+                            </>
+                        )}
+                    </div>
                 </div>
 
-                <div className="overflow-y-auto flex-1">
+                <div className="overflow-y-auto overflow-x-auto max-h-[60vh]">
                     <table className="w-full text-left text-sm border-collapse">
-                        <thead className="bg-elevated text-secondary uppercase text-[10px] font-bold sticky top-0">
+                        <thead className="bg-elevated text-secondary uppercase text-[10px] font-bold sticky top-0 z-10">
                             <tr>
                                 <th className="px-6 py-3 border-b border-border">Policial</th>
                                 <th className="px-6 py-3 border-b border-border w-32">Tipo</th>
@@ -253,27 +335,17 @@ export const AbsenceManagementView = ({
                         <tbody className="divide-y divide-border">
                             {filteredAbsences.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-12 text-center text-secondary">
-                                        <Info className="mx-auto mb-2 opacity-20" size={32} />
-                                        Nenhum afastamento registrado.
+                                    <td colSpan={6} className="px-6 py-12 text-center text-secondary">
+                                        <Info className="mx-auto mb-2 opacity-30" size={32} />
+                                        {hasActivePanelFilter || searchTerm.trim()
+                                            ? 'Nenhum afastamento encontrado para o filtro aplicado.'
+                                            : 'Nenhum afastamento registrado.'}
                                     </td>
                                 </tr>
                             ) : (
                                 filteredAbsences.map(a => {
-                                    const now = startOfDay(new Date());
-                                    const start = startOfDay(parseISO(a.start_date));
-                                    const end = a.end_date ? startOfDay(parseISO(a.end_date)) : null;
-
-                                    let status = "Vigente";
-                                    let statusColor = "text-danger";
-
-                                    if (isBefore(now, start)) {
-                                        status = "Programado";
-                                        statusColor = "text-warning";
-                                    } else if (end && isAfter(now, end)) {
-                                        status = "Concluído";
-                                        statusColor = "text-secondary";
-                                    }
+                                    const status = getAbsenceStatus(a);
+                                    const statusColor = STATUS_COLOR_MAP[status];
 
                                     return (
                                         <tr key={a.id} className="hover:bg-surface-hover transition-colors group">

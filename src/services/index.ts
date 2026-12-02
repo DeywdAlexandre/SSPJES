@@ -2,6 +2,12 @@ export { personnelService } from './personnelService';
 export { shiftTypeService, scheduleService, volunteerService } from './pjesService';
 export { diariaTypeService, diariaScheduleService, financeService } from './diariaService';
 export { p1Service, p1AbsenceService, rosterService, boletimService } from './p1Service';
-export { vehicleService, vehicleLogService, maintenanceService } from './fleetService';
+export { vehicleService, rentalCompanyService, vehicleLogService, maintenanceService } from './fleetService';
 export { settingsService, auditService, usersService } from './systemService';
 export { exportFullSnapshot, importFullSnapshot } from './storage';
+export {
+    getLocalStorageSummary,
+    migrateLocalStorageToFirestore,
+    exportFirestoreSnapshot,
+    importFirestoreSnapshot,
+} from './migrationService';

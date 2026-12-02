@@ -15,11 +15,13 @@ import {
     Upload,
 } from 'lucide-react';
 import { Person, P1Vacation, P1Absence, TabType } from '../../types';
-import { startOfDay, parseISO, endOfMonth, format } from 'date-fns';
+import { parseISO, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
 import { useTabs } from '../../context/TabContext';
+import { useAuth } from '../../context/AuthContext';
+import { resolvePersonReadiness } from '../../logic/personnelStatus';
 
 interface DashboardViewProps {
     personnelCount: number;
@@ -39,39 +41,108 @@ export const DashboardView = ({
     onNavigate,
 }: DashboardViewProps) => {
     const { openTab } = useTabs();
+    const { canViewTabType } = useAuth();
 
-    const [year, month] = currentMonth.split('-').map(Number);
-    const monthStart = startOfDay(parseISO(`${currentMonth}-01`));
-    const monthEnd = endOfMonth(monthStart);
+    const p1Shortcuts = [
+        {
+            icon: <Users size={18} />,
+            title: 'Pecúlio (RH)',
+            desc: 'Cadastro mestre, edição e importação CSV.',
+            tabType: 'p1-peculio' as TabType,
+            onClick: () => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio'),
+        },
+        {
+            icon: <Calendar size={18} />,
+            title: 'Plano de Férias',
+            desc: 'Escalonação anual de férias do efetivo.',
+            tabType: 'p1-vacations' as TabType,
+            onClick: () => go('p1-vacations', 'p1-vacations', 'Plano de Férias', 'personnel', 'vacations'),
+        },
+        {
+            icon: <UserMinus size={18} />,
+            title: 'Afastamentos',
+            desc: 'Controle de licenças, LTS e RTS.',
+            tabType: 'p1-absences' as TabType,
+            onClick: () => go('p1-absences', 'p1-absences', 'Afastados', 'personnel', 'absences'),
+        },
+        {
+            icon: <ShieldCheck size={18} />,
+            title: 'Escala Operacional',
+            desc: 'Ordinária de rua (24/72) e ciclos.',
+            tabType: 'p1-roster' as TabType,
+            onClick: () => go('p1-roster', 'p1-roster', 'Escalas P1', 'personnel', 'scales-operacional'),
+        },
+        {
+            icon: <Briefcase size={18} />,
+            title: 'Expediente',
+            desc: 'Escala administrativa e seções.',
+            tabType: 'p1-roster' as TabType,
+            onClick: () => go('p1-roster', 'p1-roster', 'Escalas P1', 'personnel', 'scales-expediente'),
+        },
+        {
+            icon: <FileText size={18} />,
+            title: 'Boletins Internos (BI)',
+            desc: 'Geração das 4 partes e publicações.',
+            tabType: 'boletim' as TabType,
+            onClick: () => go('boletim', 'boletim', 'Boletins Internos', 'publications', 'bulletins'),
+        },
+    ].filter((item) => canViewTabType(item.tabType));
+
+    const opsShortcuts = [
+        {
+            icon: <Calendar size={18} />,
+            title: 'Grade PJES & Diárias',
+            desc: 'Escala mensal de 31 dias e conflitos.',
+            tabType: 'pjes-grade' as TabType,
+            onClick: () => go('pjes-grade', 'pjes-grade', 'Grade PJES', 'pjes', 'grade'),
+        },
+        {
+            icon: <Users size={18} />,
+            title: 'Voluntários & Cotas',
+            desc: 'Habilitação mensal e tetos por policial.',
+            tabType: 'pjes-volunteers' as TabType,
+            onClick: () => go('pjes-volunteers', 'pjes-volunteers', 'Voluntários (Aptidão)', 'pjes', 'volunteers'),
+        },
+        {
+            icon: <Bot size={18} />,
+            title: 'Regras do Robô',
+            desc: 'Heurísticas de folga, noite e localidade.',
+            tabType: 'pjes-rules' as TabType,
+            onClick: () => go('pjes-rules', 'pjes-rules', 'Regras de Escalonamento', 'pjes', 'rules'),
+        },
+        {
+            icon: <Map size={18} />,
+            title: 'Mapa de Força',
+            desc: 'Efetivo diário cruzando P1, PJES e Diárias.',
+            tabType: 'force-map' as TabType,
+            onClick: () => go('force-map', 'force-map', 'Mapa de Força', 'force-map'),
+        },
+        {
+            icon: <DollarSign size={18} />,
+            title: 'Relatório Financeiro',
+            desc: 'Apuração de cotas PJES e Diárias.',
+            tabType: 'financial' as TabType,
+            onClick: () => go('financial', 'financial', 'Financeiro', 'reports', 'financial'),
+        },
+        {
+            icon: <Award size={18} />,
+            title: 'Conferência de Cotas',
+            desc: 'Comparativo entre meta prevista e executada.',
+            tabType: 'pjes-compliance' as TabType,
+            onClick: () => go('pjes-compliance', 'pjes-compliance', 'Conferência de Cotas', 'pjes', 'compliance'),
+        },
+    ].filter((item) => canViewTabType(item.tabType));
+
+    const monthStart = parseISO(`${currentMonth}-01`);
     const monthLabel = format(monthStart, "MMMM 'de' yyyy", { locale: ptBR });
 
     const stats = personnel.reduce(
         (acc, p) => {
             acc.total++;
-            const hasVacation = vacations.some(
-                (v) => v.personnel_id === p.id && v.month === month && v.year === year
-            );
-            if (hasVacation) {
-                acc.vacation++;
-                return acc;
-            }
-
-            const activeAbsence = absences.find((a) => {
-                if (a.personnel_id !== p.id) return false;
-                const start = parseISO(a.start_date);
-                const end = a.end_date ? parseISO(a.end_date) : null;
-                return (
-                    start.getTime() <= monthEnd.getTime() &&
-                    (end ? end.getTime() >= monthStart.getTime() : true)
-                );
-            });
-
-            if (activeAbsence) {
-                acc.absent++;
-                return acc;
-            }
-
-            acc.ready++;
+            const status = resolvePersonReadiness(p, vacations, absences, currentMonth);
+            if (status.category === 'FERIAS') acc.vacation++;
+            else if (status.category === 'AFASTADO') acc.absent++;
+            else acc.ready++;
             return acc;
         },
         { total: 0, ready: 0, vacation: 0, absent: 0 }
@@ -85,50 +156,56 @@ export const DashboardView = ({
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
+        <div className="space-y-6 max-w-7xl mx-auto animate-fade-in">
             <PageHeader
                 icon={<ShieldCheck size={22} />}
                 title="Resumo Operacional"
                 badge={monthLabel}
                 subtitle="Panorama de prontidão do efetivo e atalhos diretos para os módulos da unidade."
                 actions={
-                    <button
-                        onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
-                        className="btn-primary"
-                    >
-                        <Users size={16} />
-                        Gerenciar Efetivo
-                    </button>
+                    canViewTabType('p1-peculio') ? (
+                        <button
+                            onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
+                            className="btn-primary"
+                        >
+                            <Users size={16} />
+                            Gerenciar Efetivo
+                        </button>
+                    ) : undefined
                 }
             />
 
             {/* Empty-state notice for fresh Web session */}
-            {stats.total === 0 && (
+            {stats.total === 0 && (canViewTabType('p1-peculio') || canViewTabType('settings')) && (
                 <div className="card-panel p-5 border-primary/30 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
                         <div className="p-2.5 rounded-xl bg-primary/15 text-primary shrink-0">
                             <Upload size={18} />
                         </div>
                         <div>
-                            <h3 className="text-sm font-bold text-foreground">Base web pronta para iniciar</h3>
+                            <h3 className="text-sm font-bold text-foreground">Base pronta para iniciar</h3>
                             <p className="text-xs text-secondary mt-0.5 leading-relaxed">
-                                Ainda não há policiais cadastrados neste navegador. Importe uma planilha CSV no Pecúlio ou restaure um backup JSON em Configurações.
+                                Ainda não há policiais cadastrados neste ambiente. Importe uma planilha CSV no Pecúlio ou restaure um backup JSON em Configurações.
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                        <button
-                            onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
-                            className="btn-primary text-xs"
-                        >
-                            Ir para Pecúlio
-                        </button>
-                        <button
-                            onClick={() => go('settings', 'settings', 'Configurações')}
-                            className="btn-secondary text-xs"
-                        >
-                            Restaurar Backup
-                        </button>
+                        {canViewTabType('p1-peculio') && (
+                            <button
+                                onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
+                                className="btn-primary text-xs"
+                            >
+                                Ir para Pecúlio
+                            </button>
+                        )}
+                        {canViewTabType('settings') && (
+                            <button
+                                onClick={() => go('settings', 'settings', 'Configurações')}
+                                className="btn-secondary text-xs"
+                            >
+                                Restaurar Backup
+                            </button>
+                        )}
                     </div>
                 </div>
             )}
@@ -198,103 +275,53 @@ export const DashboardView = ({
             )}
 
             {/* Grade de Atalhos por Módulo */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Grupo P1 */}
-                <section className="space-y-3">
-                    <div className="flex items-center gap-2 px-1">
-                        <Award size={16} className="text-primary" />
-                        <h2 className="text-xs font-bold text-secondary uppercase tracking-widest">
-                            Sessão de Pessoal (P1)
-                        </h2>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <ShortcutCard
-                            icon={<Users size={18} />}
-                            title="Pecúlio (RH)"
-                            desc="Cadastro mestre, edição e importação CSV."
-                            onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
-                        />
-                        <ShortcutCard
-                            icon={<Calendar size={18} />}
-                            title="Plano de Férias"
-                            desc="Escalonação anual de férias do efetivo."
-                            onClick={() => go('p1-vacations', 'p1-vacations', 'Plano de Férias', 'personnel', 'vacations')}
-                        />
-                        <ShortcutCard
-                            icon={<UserMinus size={18} />}
-                            title="Afastamentos"
-                            desc="Controle de licenças, LTS e RTS."
-                            onClick={() => go('p1-absences', 'p1-absences', 'Afastados', 'personnel', 'absences')}
-                        />
-                        <ShortcutCard
-                            icon={<ShieldCheck size={18} />}
-                            title="Escala Operacional"
-                            desc="Ordinária de rua (24/72) e ciclos."
-                            onClick={() => go('p1-roster', 'p1-roster', 'Escalas P1', 'personnel', 'scales-operacional')}
-                        />
-                        <ShortcutCard
-                            icon={<Briefcase size={18} />}
-                            title="Expediente"
-                            desc="Escala administrativa e seções."
-                            onClick={() => go('p1-roster', 'p1-roster', 'Escalas P1', 'personnel', 'scales-expediente')}
-                        />
-                        <ShortcutCard
-                            icon={<FileText size={18} />}
-                            title="Boletins Internos (BI)"
-                            desc="Geração das 4 partes e publicações."
-                            onClick={() => go('boletim', 'boletim', 'Boletins Internos', 'publications', 'bulletins')}
-                        />
-                    </div>
-                </section>
+            {(p1Shortcuts.length > 0 || opsShortcuts.length > 0) && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {p1Shortcuts.length > 0 && (
+                        <section className="space-y-3">
+                            <div className="flex items-center gap-2 px-1">
+                                <Award size={16} className="text-primary" />
+                                <h2 className="text-xs font-bold text-secondary uppercase tracking-widest">
+                                    Sessão de Pessoal (P1)
+                                </h2>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {p1Shortcuts.map((item) => (
+                                    <ShortcutCard
+                                        key={item.title}
+                                        icon={item.icon}
+                                        title={item.title}
+                                        desc={item.desc}
+                                        onClick={item.onClick}
+                                    />
+                                ))}
+                            </div>
+                        </section>
+                    )}
 
-                {/* Grupo PJES, Operacional & Financeiro */}
-                <section className="space-y-3">
-                    <div className="flex items-center gap-2 px-1">
-                        <Briefcase size={16} className="text-primary" />
-                        <h2 className="text-xs font-bold text-secondary uppercase tracking-widest">
-                            PJES, Diárias & Operações
-                        </h2>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <ShortcutCard
-                            icon={<Calendar size={18} />}
-                            title="Grade PJES & Diárias"
-                            desc="Escala mensal de 31 dias e conflitos."
-                            onClick={() => go('pjes-grade', 'pjes-grade', 'Grade PJES', 'pjes', 'grade')}
-                        />
-                        <ShortcutCard
-                            icon={<Users size={18} />}
-                            title="Voluntários & Cotas"
-                            desc="Habilitação mensal e tetos por policial."
-                            onClick={() => go('pjes-volunteers', 'pjes-volunteers', 'Voluntários (Aptidão)', 'pjes', 'volunteers')}
-                        />
-                        <ShortcutCard
-                            icon={<Bot size={18} />}
-                            title="Regras do Robô"
-                            desc="Heurísticas de folga, noite e localidade."
-                            onClick={() => go('pjes-rules', 'pjes-rules', 'Regras de Escalonamento', 'pjes', 'rules')}
-                        />
-                        <ShortcutCard
-                            icon={<Map size={18} />}
-                            title="Mapa de Força"
-                            desc="Efetivo diário cruzando P1, PJES e Diárias."
-                            onClick={() => go('force-map', 'force-map', 'Mapa de Força', 'force-map')}
-                        />
-                        <ShortcutCard
-                            icon={<DollarSign size={18} />}
-                            title="Relatório Financeiro"
-                            desc="Apuração de cotas PJES e Diárias."
-                            onClick={() => go('financial', 'financial', 'Financeiro', 'reports', 'financial')}
-                        />
-                        <ShortcutCard
-                            icon={<Award size={18} />}
-                            title="Conferência de Cotas"
-                            desc="Comparativo entre meta prevista e executada."
-                            onClick={() => go('pjes-compliance', 'pjes-compliance', 'Conferência de Cotas', 'pjes', 'compliance')}
-                        />
-                    </div>
-                </section>
-            </div>
+                    {opsShortcuts.length > 0 && (
+                        <section className="space-y-3">
+                            <div className="flex items-center gap-2 px-1">
+                                <Briefcase size={16} className="text-primary" />
+                                <h2 className="text-xs font-bold text-secondary uppercase tracking-widest">
+                                    PJES, Diárias & Operações
+                                </h2>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {opsShortcuts.map((item) => (
+                                    <ShortcutCard
+                                        key={item.title}
+                                        icon={item.icon}
+                                        title={item.title}
+                                        desc={item.desc}
+                                        onClick={item.onClick}
+                                    />
+                                ))}
+                            </div>
+                        </section>
+                    )}
+                </div>
+            )}
         </div>
     );
 };

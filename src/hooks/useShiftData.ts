@@ -2,13 +2,18 @@ import { useState, useEffect } from 'react';
 import { shiftTypeService } from '../services';
 import { ShiftType } from '../types';
 
-export const useShiftData = (activeTab: string, currentMonth: string) => {
+export const useShiftData = (activeTab: string, currentMonth: string, enabled = true) => {
     const [shiftTypes, setShiftTypes] = useState<ShiftType[]>([]);
     const [shiftTargets, setShiftTargets] = useState<Record<string, number>>({});
     const [showShiftModal, setShowShiftModal] = useState(false);
     const [editingShift, setEditingShift] = useState<ShiftType | null>(null);
 
     const loadShiftData = async () => {
+        if (!enabled) {
+            setShiftTypes([]);
+            setShiftTargets({});
+            return;
+        }
         try {
             const types = await shiftTypeService.getAll();
             setShiftTypes(types);
@@ -82,9 +87,8 @@ export const useShiftData = (activeTab: string, currentMonth: string) => {
     };
 
     useEffect(() => {
-        // Load shift types unconditionally since other views (e.g., ForceMapView) also need this data
         loadShiftData();
-    }, [currentMonth]);
+    }, [currentMonth, enabled]);
 
     return {
         shiftTypes,

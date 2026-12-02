@@ -12,8 +12,8 @@ export const ShiftTypeModal = ({ show, editingShift, setShow, onSave }: ShiftTyp
     if (!show) return null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-            <div className="bg-sidebar border border-border w-full max-w-lg p-6 shadow-2xl rounded-xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 animate-fade-in">
+            <div className="card-panel bg-sidebar border border-border w-full max-w-lg p-6">
                 <h3 className="text-xl font-bold text-foreground mb-4">
                     {editingShift ? "Editar Tipo de Plantão" : "Novo Tipo de Plantão"}
                 </h3>
@@ -41,7 +41,7 @@ export const ShiftTypeModal = ({ show, editingShift, setShow, onSave }: ShiftTyp
                         />
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="space-y-1">
                             <label className="text-[10px] font-bold text-secondary uppercase tracking-wider">Abrev.</label>
                             <input
@@ -80,7 +80,7 @@ export const ShiftTypeModal = ({ show, editingShift, setShow, onSave }: ShiftTyp
                         <button
                             type="button"
                             onClick={() => setShow(false)}
-                            className="px-4 py-2 text-sm text-secondary hover:text-foreground transition-colors"
+                            className="btn-secondary"
                         >
                             Cancelar
                         </button>

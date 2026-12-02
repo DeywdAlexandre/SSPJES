@@ -75,16 +75,14 @@ export const TabProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }, [activeTabId, setTabDirty]);
 
     const closeOtherTabs = useCallback((id: string) => {
-        setTabs(prevTabs => {
-            const newDirtyTabs = new Set<string>();
-            if (dirtyTabs.has(id)) {
-                newDirtyTabs.add(id);
-            }
-            setDirtyTabs(newDirtyTabs);
-            return prevTabs.filter(t => t.id === id);
+        setTabs(prevTabs => prevTabs.filter(t => t.id === id));
+        setDirtyTabs(prevDirty => {
+            const next = new Set<string>();
+            if (prevDirty.has(id)) next.add(id);
+            return next;
         });
         setActiveTabId(id);
-    }, [dirtyTabs]);
+    }, []);
 
     const closeAllTabs = useCallback(() => {
         setTabs([]);

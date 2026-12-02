@@ -43,8 +43,8 @@ export const GradeCell = ({
     onUpdateDiaria
 }: GradeCellProps) => {
     const [localValue, setLocalValue] = useState(value);
-    const { roles } = useAuth();
-    const canEdit = roles.is_master || roles.module_pjes;
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('pjes-grade');
 
     // Sync local state when the prop changes (e.g., from robot or other source)
     useEffect(() => {
@@ -167,7 +167,7 @@ export const GradeCell = ({
                 <div
                     onClick={() => canEdit && handleDiariaUpdate(null)}
                     className={cn(
-                        "absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber-500 border-l-transparent z-20",
+                        "absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber-500 border-l-transparent z-30",
                         canEdit ? "cursor-pointer hover:border-t-danger" : "cursor-default",
                         "transition-colors",
                         viewMode !== 'PJES' && "opacity-0"
@@ -175,7 +175,7 @@ export const GradeCell = ({
                     title={`Diária: ${currentDiaria?.name}${canEdit ? ' (Clique para remover)' : ''}`}
                 />
             ) : canEdit && (viewMode === 'DIARIAS' || viewMode === 'AMBOS') && (
-                <div className="absolute top-0 right-0 z-20 opacity-0 group-hover/cell:opacity-100 transition-opacity">
+                <div className="absolute top-0 right-0 z-30 opacity-0 group-hover/cell:opacity-100 transition-opacity">
                     <select
                         className="w-4 h-4 bg-transparent border-none cursor-pointer text-[8px] text-amber-500 font-bold focus:outline-none appearance-none"
                         onChange={(e) => handleDiariaUpdate(e.target.value || null)}

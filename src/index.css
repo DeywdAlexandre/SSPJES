@@ -104,37 +104,39 @@ body {
   font-family: var(--font-display);
 }
 
-.card-panel {
-  background-color: var(--bg-sidebar);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.875rem;
-  box-shadow: var(--shadow-card);
-}
+@layer components {
+  .card-panel {
+    background-color: var(--bg-sidebar);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.875rem;
+    box-shadow: var(--shadow-card);
+  }
 
-.glass-panel {
-  background-color: var(--bg-sidebar);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
-}
+  .glass-panel {
+    background-color: var(--bg-sidebar);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.75rem;
+  }
 
-.btn-primary {
-  @apply inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
-}
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
 
-.btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 bg-surface hover:bg-surface-hover text-foreground border border-border px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
-}
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 bg-surface hover:bg-surface-hover text-foreground border border-border px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+  }
 
-.btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 text-secondary hover:text-foreground hover:bg-surface-hover px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer;
-}
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 text-secondary hover:text-foreground hover:bg-surface-hover px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer;
+  }
 
-.input-field {
-  @apply bg-elevated border border-border focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg px-3.5 py-2 outline-none text-sm transition-all text-foreground placeholder:text-secondary/70;
-}
+  .input-field {
+    @apply bg-elevated border border-border focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg px-3.5 py-2 outline-none text-sm transition-all text-foreground placeholder:text-secondary/70;
+  }
 
-.badge-pill {
-  @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide;
+  .badge-pill {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide;
+  }
 }
 
 /* Legibilidade de tons vibrantes sobre fundo claro */
@@ -144,10 +146,30 @@ body {
 [data-theme="light"] .text-amber-500 { color: #b45309; }
 [data-theme="light"] .text-blue-400 { color: #1d4ed8; }
 [data-theme="light"] .text-blue-300 { color: #1d4ed8; }
+[data-theme="light"] .text-blue-200 { color: #1e40af; }
 [data-theme="light"] .text-rose-400 { color: #be123c; }
 [data-theme="light"] .text-red-400 { color: #dc2626; }
 [data-theme="light"] .text-red-300 { color: #dc2626; }
 [data-theme="light"] .text-green-300 { color: #15803d; }
+[data-theme="light"] .text-green-400 { color: #15803d; }
+[data-theme="light"] .text-purple-400 { color: #7e22ce; }
+[data-theme="light"] .text-indigo-400 { color: #4338ca; }
+[data-theme="light"] .text-orange-400 { color: #c2410c; }
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.22s ease-out both;
+}
 
 /* Scrollbars discretas */
 ::-webkit-scrollbar {
@@ -176,7 +198,15 @@ body {
   .no-print {
     display: none !important;
   }
-  body {
+  html,
+  body,
+  #root,
+  .print-reset {
+    height: auto !important;
+    min-height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    display: block !important;
     background: #ffffff !important;
     color: #000000 !important;
   }

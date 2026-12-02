@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-type Tone = 'blue' | 'emerald' | 'amber' | 'rose' | 'slate';
+type Tone = 'blue' | 'emerald' | 'amber' | 'rose' | 'purple' | 'slate';
 
 interface StatCardProps {
     icon: React.ReactNode;
@@ -33,6 +33,11 @@ const toneStyles: Record<Tone, { iconBg: string; valueText: string; ring: string
         valueText: 'text-rose-500',
         ring: 'hover:border-rose-500/40',
     },
+    purple: {
+        iconBg: 'bg-purple-500/12 text-purple-500 border-purple-500/20',
+        valueText: 'text-purple-500',
+        ring: 'hover:border-purple-500/40',
+    },
     slate: {
         iconBg: 'bg-surface-hover text-secondary border-border',
         valueText: 'text-foreground',
@@ -62,7 +67,7 @@ export const StatCard: React.FC<StatCardProps> = ({
                 <div className={cn('p-2.5 rounded-xl border shrink-0', style.iconBg)}>
                     {icon}
                 </div>
-                <span className={cn('font-display font-mono tabular-nums text-2xl font-bold tracking-tight', style.valueText)}>
+                <span className={cn('font-mono tabular-nums text-2xl font-bold tracking-tight', style.valueText)}>
                     {value}
                 </span>
             </div>

@@ -84,7 +84,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     diariaSchedules = { diarias: {} },
 }) => {
     const { openTab, activeTabId, tabs } = useTabs();
-    const { user, roles, logout } = useAuth();
+    const { user, roles, logout, canViewTab, canViewTabType } = useAuth();
     const [openReports, setOpenReports] = useState(false);
 
     const activeTabObj = tabs.find((t) => t.id === activeTabId);
@@ -95,7 +95,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     const activeDiariaReports = diariaData.diariaTypes.filter((dt: any) =>
         Object.values(diariaSchedules.diarias || {}).some((v) => v === dt.id)
     );
-    const hasDynamicReports = activePjesReports.length > 0 || activeDiariaReports.length > 0;
+    const hasDynamicReports =
+        canViewTab('pjes-outputs') && (activePjesReports.length > 0 || activeDiariaReports.length > 0);
 
     const initials = (user?.name || 'AD')
         .split(' ')
@@ -113,18 +114,20 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         onCloseMobile();
     };
 
-    const sidebarContent = (
+    const renderSidebar = (isMobileDrawer: boolean) => {
+        const isCollapsed = isMobileDrawer ? false : collapsed;
+        return (
         <aside
             className={cn(
                 'h-full bg-sidebar border-r border-border flex flex-col transition-all duration-200 select-none',
-                collapsed ? 'w-[72px]' : 'w-64'
+                isCollapsed ? 'w-[72px]' : 'w-64'
             )}
         >
             {/* Brand Header */}
             <div
                 className={cn(
                     'h-14 border-b border-border flex items-center px-3.5 shrink-0',
-                    collapsed ? 'justify-center' : 'justify-between'
+                    isCollapsed ? 'justify-center' : 'justify-between'
                 )}
             >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -132,7 +135,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                         <Shield size={18} />
                         <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent border-2 border-sidebar" />
                     </div>
-                    {!collapsed && (
+                    {!isCollapsed && (
                         <div className="min-w-0">
                             <div className="font-display font-extrabold text-sm text-foreground tracking-tight truncate">
                                 ADM PMPE
@@ -145,7 +148,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 </div>
 
                 {/* Desktop collapse toggle */}
-                {!collapsed && (
+                {!isCollapsed && !isMobileDrawer && (
                     <button
                         onClick={onToggleCollapse}
                         className="hidden lg:inline-flex p-1.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
@@ -156,16 +159,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 )}
 
                 {/* Mobile close button */}
-                <button
-                    onClick={onCloseMobile}
-                    className="lg:hidden p-1.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover"
-                    aria-label="Fechar menu"
-                >
-                    <X size={18} />
-                </button>
+                {isMobileDrawer && (
+                    <button
+                        onClick={onCloseMobile}
+                        className="lg:hidden p-1.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover cursor-pointer"
+                        aria-label="Fechar menu"
+                    >
+                        <X size={18} />
+                    </button>
+                )}
             </div>
 
-            {collapsed && (
+            {isCollapsed && (
                 <div className="hidden lg:flex justify-center py-2 border-b border-border/60">
                     <button
                         onClick={onToggleCollapse}
@@ -180,12 +185,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             {/* Navigation Groups */}
             <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
                 {NAV_GROUPS.filter((g) => !g.masterOnly || roles.is_master).map((group) => {
-                    const visibleItems = group.items.filter((i) => !i.masterOnly || roles.is_master);
-                    if (visibleItems.length === 0) return null;
+                    const visibleItems = group.items.filter(
+                        (i) => (!i.masterOnly || roles.is_master) && canViewTabType(i.tabType)
+                    );
+                    const showDynamicPjesOutputs = group.id === 'pjes' && hasDynamicReports;
+                    if (visibleItems.length === 0 && !showDynamicPjesOutputs) return null;
 
                     return (
                         <div key={group.id} className="space-y-1">
-                            {!collapsed ? (
+                            {!isCollapsed ? (
                                 <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-secondary/75">
                                     {group.label}
                                 </div>
@@ -204,10 +212,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                                     <button
                                         key={item.id}
                                         onClick={() => handleSelectItem(item)}
-                                        title={collapsed ? item.label : undefined}
+                                        title={isCollapsed ? item.label : undefined}
                                         className={cn(
                                             'w-full flex items-center gap-3 rounded-lg text-sm transition-all cursor-pointer relative group',
-                                            collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
+                                            isCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
                                             isActive
                                                 ? 'bg-primary/12 text-primary font-semibold'
                                                 : 'text-text hover:text-foreground hover:bg-surface-hover font-medium'
@@ -223,93 +231,109 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                                                 isActive ? 'text-primary' : 'text-secondary group-hover:text-foreground'
                                             )}
                                         />
-                                        {!collapsed && <span className="truncate">{item.label}</span>}
+                                        {!isCollapsed && <span className="truncate">{item.label}</span>}
                                     </button>
                                 );
                             })}
 
                             {/* Submenu dinâmico de Escalas Geradas logo abaixo do bloco PJES */}
-                            {group.id === 'pjes' && !collapsed && hasDynamicReports && (
-                                <div className="pt-1">
-                                    <button
-                                        onClick={() => setOpenReports((prev) => !prev)}
-                                        className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-secondary hover:text-foreground rounded-lg hover:bg-surface-hover transition-colors cursor-pointer"
-                                    >
-                                        <span className="flex items-center gap-2">
-                                            <FileText size={14} />
-                                            Saídas por Modalidade
-                                        </span>
-                                        <ChevronDown
-                                            size={14}
-                                            className={cn('transition-transform', openReports && 'rotate-180')}
-                                        />
-                                    </button>
+                            {group.id === 'pjes' && hasDynamicReports && (
+                                isCollapsed ? (
+                                    <div className="pt-1 flex justify-center">
+                                        <button
+                                            onClick={() => {
+                                                onToggleCollapse();
+                                                setOpenReports(true);
+                                            }}
+                                            title="Saídas por Modalidade"
+                                            className="relative p-2.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+                                        >
+                                            <FileText size={18} />
+                                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary" />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="pt-1">
+                                        <button
+                                            onClick={() => setOpenReports((prev) => !prev)}
+                                            className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-secondary hover:text-foreground rounded-lg hover:bg-surface-hover transition-colors cursor-pointer"
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <FileText size={14} />
+                                                Saídas por Modalidade
+                                            </span>
+                                            <ChevronDown
+                                                size={14}
+                                                className={cn('transition-transform', openReports && 'rotate-180')}
+                                            />
+                                        </button>
 
-                                    {openReports && (
-                                        <div className="mt-1 ml-3 pl-3 border-l border-border space-y-0.5">
-                                            {activePjesReports.map((st: any) => {
-                                                const repId = `pjes-report-${st.id}`;
-                                                const isRepActive = activeTabObj?.id === repId;
-                                                return (
-                                                    <button
-                                                        key={st.id}
-                                                        onClick={() => {
-                                                            openTab({
-                                                                id: repId,
-                                                                type: 'pjes-report',
-                                                                title: st.name,
-                                                                data: { shiftTypeId: st.id },
-                                                            });
-                                                            onCloseMobile();
-                                                        }}
-                                                        className={cn(
-                                                            'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer truncate',
-                                                            isRepActive
-                                                                ? 'bg-primary/12 text-primary font-semibold'
-                                                                : 'text-secondary hover:text-foreground hover:bg-surface-hover'
-                                                        )}
-                                                    >
-                                                        <span
-                                                            className="w-2 h-2 rounded-full shrink-0"
-                                                            style={{ backgroundColor: st.color || '#3b82f6' }}
-                                                        />
-                                                        <span className="truncate">{st.name}</span>
-                                                    </button>
-                                                );
-                                            })}
-                                            {activeDiariaReports.map((dt: any) => {
-                                                const repId = `diaria-report-${dt.id}`;
-                                                const isRepActive = activeTabObj?.id === repId;
-                                                return (
-                                                    <button
-                                                        key={dt.id}
-                                                        onClick={() => {
-                                                            openTab({
-                                                                id: repId,
-                                                                type: 'diaria-report',
-                                                                title: dt.name,
-                                                                data: { diariaTypeId: dt.id },
-                                                            });
-                                                            onCloseMobile();
-                                                        }}
-                                                        className={cn(
-                                                            'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer truncate',
-                                                            isRepActive
-                                                                ? 'bg-amber-500/15 text-amber-500 font-semibold'
-                                                                : 'text-secondary hover:text-foreground hover:bg-surface-hover'
-                                                        )}
-                                                    >
-                                                        <span
-                                                            className="w-2 h-2 rounded-full shrink-0"
-                                                            style={{ backgroundColor: dt.color || '#f59e0b' }}
-                                                        />
-                                                        <span className="truncate">{dt.name}</span>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </div>
+                                        {openReports && (
+                                            <div className="mt-1 ml-3 pl-3 border-l border-border space-y-0.5">
+                                                {activePjesReports.map((st: any) => {
+                                                    const repId = `pjes-report-${st.id}`;
+                                                    const isRepActive = activeTabObj?.id === repId;
+                                                    return (
+                                                        <button
+                                                            key={st.id}
+                                                            onClick={() => {
+                                                                openTab({
+                                                                    id: repId,
+                                                                    type: 'pjes-report',
+                                                                    title: st.name,
+                                                                    data: { shiftTypeId: st.id },
+                                                                });
+                                                                onCloseMobile();
+                                                            }}
+                                                            className={cn(
+                                                                'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer truncate',
+                                                                isRepActive
+                                                                    ? 'bg-primary/12 text-primary font-semibold'
+                                                                    : 'text-secondary hover:text-foreground hover:bg-surface-hover'
+                                                            )}
+                                                        >
+                                                            <span
+                                                                className="w-2 h-2 rounded-full shrink-0"
+                                                                style={{ backgroundColor: st.color || '#3b82f6' }}
+                                                            />
+                                                            <span className="truncate">{st.name}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                                {activeDiariaReports.map((dt: any) => {
+                                                    const repId = `diaria-report-${dt.id}`;
+                                                    const isRepActive = activeTabObj?.id === repId;
+                                                    return (
+                                                        <button
+                                                            key={dt.id}
+                                                            onClick={() => {
+                                                                openTab({
+                                                                    id: repId,
+                                                                    type: 'diaria-report',
+                                                                    title: dt.name,
+                                                                    data: { diariaTypeId: dt.id },
+                                                                });
+                                                                onCloseMobile();
+                                                            }}
+                                                            className={cn(
+                                                                'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer truncate',
+                                                                isRepActive
+                                                                    ? 'bg-amber-500/15 text-amber-500 font-semibold'
+                                                                    : 'text-secondary hover:text-foreground hover:bg-surface-hover'
+                                                            )}
+                                                        >
+                                                            <span
+                                                                className="w-2 h-2 rounded-full shrink-0"
+                                                                style={{ backgroundColor: dt.color || '#f59e0b' }}
+                                                            />
+                                                            <span className="truncate">{dt.name}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )
                             )}
                         </div>
                     );
@@ -317,22 +341,32 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
                 {!roles.is_master && (
                     <div className="space-y-1">
+                        {isCollapsed && <div className="mx-2 my-1 border-t border-border/60" />}
                         <button
                             onClick={() => {
                                 openTab({ id: 'settings', type: 'settings', title: 'Configurações' });
                                 onCloseMobile();
                             }}
-                            title={collapsed ? 'Configurações' : undefined}
+                            title={isCollapsed ? 'Configurações' : undefined}
                             className={cn(
-                                'w-full flex items-center gap-3 rounded-lg text-sm transition-all cursor-pointer',
-                                collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
+                                'w-full flex items-center gap-3 rounded-lg text-sm transition-all cursor-pointer relative group',
+                                isCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
                                 currentViewType === 'settings'
                                     ? 'bg-primary/12 text-primary font-semibold'
                                     : 'text-text hover:text-foreground hover:bg-surface-hover font-medium'
                             )}
                         >
-                            <Settings size={18} className="shrink-0" />
-                            {!collapsed && <span>Configurações</span>}
+                            {currentViewType === 'settings' && (
+                                <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary" />
+                            )}
+                            <Settings
+                                size={18}
+                                className={cn(
+                                    'shrink-0 transition-colors',
+                                    currentViewType === 'settings' ? 'text-primary' : 'text-secondary group-hover:text-foreground'
+                                )}
+                            />
+                            {!isCollapsed && <span>Configurações</span>}
                         </button>
                     </div>
                 )}
@@ -340,12 +374,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
             {/* User Footer */}
             <div className="border-t border-border p-3 shrink-0">
-                <div className={cn('flex items-center gap-2.5', collapsed ? 'justify-center' : 'justify-between')}>
+                <div className={cn('flex items-center gap-2.5', isCollapsed ? 'flex-col justify-center' : 'justify-between')}>
                     <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-primary/15 text-primary font-bold text-xs flex items-center justify-center shrink-0 border border-primary/20">
                             {initials}
                         </div>
-                        {!collapsed && (
+                        {!isCollapsed && (
                             <div className="min-w-0">
                                 <div className="text-xs font-semibold text-foreground truncate">
                                     {user?.name || 'Operador'}
@@ -356,24 +390,24 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                             </div>
                         )}
                     </div>
-                    {!collapsed && (
-                        <button
-                            onClick={logout}
-                            className="p-1.5 rounded-lg text-secondary hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
-                            title="Sair"
-                        >
-                            <LogOut size={16} />
-                        </button>
-                    )}
+                    <button
+                        onClick={logout}
+                        className="p-1.5 rounded-lg text-secondary hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                        title="Sair"
+                        aria-label="Sair"
+                    >
+                        <LogOut size={16} />
+                    </button>
                 </div>
             </div>
         </aside>
-    );
+        );
+    };
 
     return (
         <>
             {/* Desktop fixed rail */}
-            <div className="hidden lg:block h-full shrink-0 no-print">{sidebarContent}</div>
+            <div className="hidden lg:block h-full shrink-0 no-print">{renderSidebar(false)}</div>
 
             {/* Mobile drawer */}
             {mobileOpen && (
@@ -382,7 +416,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                         className="fixed inset-0 bg-black/50 backdrop-blur-xs"
                         onClick={onCloseMobile}
                     />
-                    <div className="relative z-10 h-full">{sidebarContent}</div>
+                    <div className="relative z-10 h-full">{renderSidebar(true)}</div>
                 </div>
             )}
         </>

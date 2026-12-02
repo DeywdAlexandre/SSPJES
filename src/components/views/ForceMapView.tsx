@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Person, ShiftType, MonthlyRoster, DiariaType } from '../../types'; // Correct import path assuming index.ts in types/
-import { Calendar, Users, Briefcase, ChevronLeft, ChevronRight, Shield, ShieldAlert, Car, MapPin } from 'lucide-react';
-import { cn } from '../../lib/utils'; // Assuming this utility exists based on other files
+import { Person, ShiftType, MonthlyRoster, DiariaType, getRankWeight } from '../../types';
+import { Users, Briefcase, ChevronLeft, ChevronRight, Shield, ShieldAlert, MapPin } from 'lucide-react';
+import { cn } from '../../lib/utils';
 
 interface ForceMapViewProps {
     personnel: Person[];
@@ -131,109 +131,82 @@ export const ForceMapView = ({
         const [rosterYear, rosterMonth] = currentMonth.split('-').map(Number);
         if (monthOfSelection !== rosterMonth || yearOfSelection !== rosterYear) return [];
 
-        // Don't process if schedules is still empty (initial load)
-        if (Object.keys(schedules).length === 0) {
-            return [];
-        }
+        const assignGuarnicaoRoles = (group: any) => {
+            const sortedMembers = [...group.members].sort((a, b) => {
+                const weightDiff = getRankWeight(a.rank) - getRankWeight(b.rank);
+                if (weightDiff !== 0) return weightDiff;
+                return String(a.name).localeCompare(String(b.name));
+            });
 
-        // Check PJES Schedules
-        // Keys format: "personnelID-day" e.g. "123-15"
-        // Value: Shift Abbreviation e.g. "PJES 6H"
+            const hasDriver = sortedMembers.some((m) => m.role === 'MOTORISTA');
+            if (!hasDriver) return { ...group, members: sortedMembers };
 
-        // Find all personnel for this day
-        const pjesEntries: any[] = [];
-        const allKeys = Object.keys(schedules);
+            let cmtAssigned = false;
+            const withCmt = sortedMembers.map((m) => {
+                if (m.role === 'PATRULHEIRO' && !cmtAssigned) {
+                    cmtAssigned = true;
+                    return { ...m, role: 'COMANDANTE' };
+                }
+                return m;
+            });
+            return { ...group, members: withCmt };
+        };
 
-        // Filter only keys for the correct day
-        const dayKeys = allKeys.filter(k => {
-            const parts = k.split('-');
-            const dayStr = parts[parts.length - 1];
-            return parseInt(dayStr || '0') === dayOfMonth;
-        });
+        // Check PJES Schedules (apenas se houver registros preenchidos)
+        if (Object.keys(schedules).length > 0) {
+            const pjesEntries: any[] = [];
+            const allKeys = Object.keys(schedules);
 
-        // Process only keys for the correct day
-        dayKeys.forEach((key) => {
-            const shiftAbbr = schedules[key];
-            const parts = key.split('-');
-            parts.pop(); // Remove day
-            const pId = parts.join('-');
+            const dayKeys = allKeys.filter(k => {
+                const parts = k.split('-');
+                const dayStr = parts[parts.length - 1];
+                return parseInt(dayStr || '0') === dayOfMonth;
+            });
 
-            // Find Shift Type details
-            const shiftType = shiftTypes.find(st => st.abbreviation === shiftAbbr);
+            dayKeys.forEach((key) => {
+                const shiftAbbr = schedules[key];
+                if (!shiftAbbr) return;
+                const parts = key.split('-');
+                parts.pop();
+                const pId = parts.join('-');
 
-            if (shiftType) {
-                pjesEntries.push({
-                    personnelId: pId,
-                    shiftType: shiftType
-                });
-            }
-        });
+                const shiftType = shiftTypes.find(st => st.abbreviation === shiftAbbr);
+                if (shiftType) {
+                    pjesEntries.push({ personnelId: pId, shiftType });
+                }
+            });
 
-        // Group PJES by Modalidade (Shift Type)
-        // e.g. All "PJES GATI" together
-        const groupedPjes = pjesEntries.reduce((acc, entry) => {
-            const key = entry.shiftType.name;
-            if (!acc[key]) acc[key] = { name: key, type: 'PJES', time: `${entry.shiftType.start_time} - ${entry.shiftType.end_time}`, members: [] };
-
-            const p = getPersonnelById(entry.personnelId);
-            if (p) {
-                // Role Inference for PJES
-                let role = 'VOLUNTÁRIO';
-
-                // If this shift type requires driver logic
-                if (entry.shiftType.requires_driver === 1 || Boolean(entry.shiftType.requires_driver)) {
-                    // Check context of this specific GROUP (entry.shiftType.name)
-                    // But we are reducing one by one. Logic is trickier here because we need the full group to decide CMT.
-                    // A simple heuristic: If user is driver -> MOT. If Rank is high -> CMD?
-                    // Better: Post-process the group to assign roles, OR generic logic:
-
-                    if (p.is_driver === 1 || Boolean(p.is_driver)) {
-                        role = 'MOTORISTA';
-                    } else {
-                        // We can't easily know who is CMT here without seeing the whole sorted group.
-                        // But we can default to 'PATRULHEIRO' and let proper sorting happen, 
-                        // or just keep 'VOLUNTÁRIO' if not driver.
-                        // User said: "mostrar dados de motorista cMD e patrulheiro"
-
-                        // Let's use 'PATRULHEIRO' for now as generic non-driver in a motorized detail.
-                        role = 'PATRULHEIRO';
-                    }
+            const groupedPjes = pjesEntries.reduce((acc, entry) => {
+                const key = entry.shiftType.name;
+                if (!acc[key]) {
+                    acc[key] = {
+                        name: key,
+                        type: 'PJES',
+                        time: `${entry.shiftType.start_time} - ${entry.shiftType.end_time}`,
+                        members: [],
+                    };
                 }
 
-                acc[key].members.push({
-                    id: p.id,
-                    name: p.war_name,
-                    rank: p.rank,
-                    role: role,
-                    is_driver: p.is_driver
-                });
-            }
-            return acc;
-        }, {} as Record<string, any>);
-
-        units.push(...Object.values(groupedPjes).map((group: any) => {
-            // Post-process members to refine roles (CMT vs PAT)
-            // Sort by Rank Weight (assuming getRankWeight exists or basic logic)
-            // For now, first in list (closest to top) is CMT if no other logic
-
-            // Note: If we really want accurate CMT, we should sort members here.
-            // But we don't have getRankWeight imported in this scope easily without refactoring imports or duplicating.
-            // Let's leave as is for 'PATRULHEIRO' vs 'MOTORISTA' for now, 
-            // OR simple check if 'MOTORISTA' exists, assign 'COMANDANTE' to first 'PATRULHEIRO'.
-
-            const drivers = group.members.filter((m: any) => m.role === 'MOTORISTA');
-            if (drivers.length > 0) {
-                let cmtAssigned = false;
-                group.members = group.members.map((m: any) => {
-                    if (m.role === 'PATRULHEIRO' && !cmtAssigned) {
-                        cmtAssigned = true;
-                        return { ...m, role: 'COMANDANTE' };
+                const p = getPersonnelById(entry.personnelId);
+                if (p) {
+                    let role = 'VOLUNTÁRIO';
+                    if (entry.shiftType.requires_driver === 1 || Boolean(entry.shiftType.requires_driver)) {
+                        role = (p.is_driver === 1 || Boolean(p.is_driver)) ? 'MOTORISTA' : 'PATRULHEIRO';
                     }
-                    return m;
-                });
-            }
-            return group;
-        }));
+
+                    acc[key].members.push({
+                        id: p.id,
+                        name: p.war_name,
+                        rank: p.rank,
+                        role,
+                        is_driver: p.is_driver,
+                    });
+                }
+                return acc;
+            }, {} as Record<string, any>);
+
+            units.push(...Object.values(groupedPjes).map(assignGuarnicaoRoles));
+        }
 
         const diariaEntries: any[] = [];
         if (diariaSchedules && diariaSchedules.diarias) {
@@ -264,44 +237,23 @@ export const ForceMapView = ({
 
             const p = getPersonnelById(entry.personnelId);
             if (p) {
-                // Role Inference for DIÁRIAS
                 let role = 'VOLUNTÁRIO';
-
-                // Check if Diaria Type requires driver logic
                 if (entry.diariaType.requires_driver === 1 || Boolean(entry.diariaType.requires_driver)) {
-                    if (p.is_driver === 1 || Boolean(p.is_driver)) {
-                        role = 'MOTORISTA';
-                    } else {
-                        role = 'PATRULHEIRO';
-                    }
+                    role = (p.is_driver === 1 || Boolean(p.is_driver)) ? 'MOTORISTA' : 'PATRULHEIRO';
                 }
 
                 acc[key].members.push({
                     id: p.id,
                     name: p.war_name,
                     rank: p.rank,
-                    role: role,
+                    role,
                     is_driver: p.is_driver
                 });
             }
             return acc;
         }, {} as Record<string, any>);
 
-        units.push(...Object.values(groupedDiarias).map((group: any) => {
-            // Post-process members to refine roles (CMT vs PAT) for Diarias
-            const drivers = group.members.filter((m: any) => m.role === 'MOTORISTA');
-            if (drivers.length > 0) {
-                let cmtAssigned = false;
-                group.members = group.members.map((m: any) => {
-                    if (m.role === 'PATRULHEIRO' && !cmtAssigned) {
-                        cmtAssigned = true;
-                        return { ...m, role: 'COMANDANTE' };
-                    }
-                    return m;
-                });
-            }
-            return group;
-        }));
+        units.push(...Object.values(groupedDiarias).map(assignGuarnicaoRoles));
 
         return units;
 
@@ -315,7 +267,7 @@ export const ForceMapView = ({
     }, [ordinaryUnits, extraUnits]);
 
     return (
-        <div className="flex flex-col h-full space-y-6 max-w-7xl mx-auto">
+        <div className="flex flex-col h-full space-y-6 max-w-7xl mx-auto animate-fade-in">
             {/* Header / Date Selector */}
             <div className="card-panel p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
@@ -361,12 +313,12 @@ export const ForceMapView = ({
 
                 <div className="flex items-center gap-5 px-2">
                     <div className="text-center">
-                        <div className="font-display font-mono text-2xl font-bold text-foreground">{totalEffectives}</div>
+                        <div className="font-mono tabular-nums text-2xl font-bold text-foreground">{totalEffectives}</div>
                         <div className="text-[10px] font-semibold text-secondary uppercase tracking-wider">Efetivo Total</div>
                     </div>
                     <div className="h-8 w-px bg-border" />
                     <div className="text-center">
-                        <div className="font-display font-mono text-2xl font-bold text-primary">{ordinaryUnits.length + extraUnits.length}</div>
+                        <div className="font-mono tabular-nums text-2xl font-bold text-primary">{ordinaryUnits.length + extraUnits.length}</div>
                         <div className="text-[10px] font-semibold text-secondary uppercase tracking-wider">Guarnições</div>
                     </div>
                 </div>
@@ -450,10 +402,12 @@ const UnitCard = ({ unit, variant }: { unit: any, variant: 'ordinary' | 'extra' 
                     <div key={i} className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2.5">
                             <div className={cn(
-                                "w-7 h-6 rounded-md flex items-center justify-center font-bold text-[10px]",
-                                member.role === 'CMD' || member.role === 'COMANDANTE' ? "bg-amber-500/15 text-amber-500" :
-                                    member.role === 'MOT' || member.role === 'MOTORISTA' ? "bg-blue-500/15 text-blue-500" :
-                                        "bg-surface-hover text-secondary"
+                                "w-8 h-6 rounded-md flex items-center justify-center font-bold text-[10px] border",
+                                member.role === 'CMD' || member.role === 'COMANDANTE'
+                                    ? "bg-amber-500/15 text-amber-500 border-amber-500/20"
+                                    : member.role === 'MOT' || member.role === 'MOTORISTA'
+                                        ? "bg-blue-500/15 text-blue-500 border-blue-500/20"
+                                        : "bg-surface-hover text-secondary border-border"
                             )}>
                                 {member.role?.substring(0, 3) || 'POL'}
                             </div>

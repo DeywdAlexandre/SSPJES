@@ -2,11 +2,16 @@ import { useState, useEffect } from 'react';
 import { diariaTypeService } from '../services';
 import { DiariaType } from '../types';
 
-export const useDiariaData = () => {
+export const useDiariaData = (enabled = true) => {
     const [diariaTypes, setDiariaTypes] = useState<DiariaType[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
 
     const loadDiariaTypes = async () => {
+        if (!enabled) {
+            setDiariaTypes([]);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const result = await diariaTypeService.getAll();
@@ -73,7 +78,7 @@ export const useDiariaData = () => {
 
     useEffect(() => {
         loadDiariaTypes();
-    }, []);
+    }, [enabled]);
 
     return {
         diariaTypes,

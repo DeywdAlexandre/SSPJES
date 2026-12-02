@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { format } from 'date-fns';
 
 export const useNavigationState = () => {
     const [activeTab, setActiveTab] = useState("dashboard");
@@ -9,7 +10,7 @@ export const useNavigationState = () => {
     const [publicationsSubTab, setPublicationsSubTab] = useState<'scales' | 'bulletins' | 'settings'>('scales');
     const [reportsSubTab, setReportsSubTab] = useState<'general' | 'financial'>('general');
     const [scaleType, setScaleType] = useState<'OPERACIONAL' | 'EXPEDIENTE' | 'OFICIAIS'>('OPERACIONAL');
-    const [currentMonth, setCurrentMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+    const [currentMonth, setCurrentMonth] = useState(() => format(new Date(), 'yyyy-MM')); // YYYY-MM local
 
     const handleNavigate = (tab: string, subTab?: string) => {
         setActiveTab(tab);

@@ -1,8 +1,7 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { SidebarLayout } from "./components/SidebarLayout";
 import { ViewRouter } from "./components/ViewRouter";
 import { ShiftTypeModal } from "./components/ShiftTypeModal";
-import TabBar from "./components/TabBar";
 import { usePersonnel } from "./hooks/usePersonnel";
 import { useShiftData } from "./hooks/useShiftData";
 import { useSchedules } from "./hooks/useSchedules";
@@ -15,9 +14,20 @@ import { TabProvider } from "./context/TabContext";
 import { importPersonnelFromCSV } from "./utils/importService";
 import { useAuth } from "./context/AuthContext";
 import { LoginScreen } from "./components/LoginScreen";
+import { getFirstAllowedTab } from "./lib/permissions";
 
 function AppInner() {
   const nav = useNavigationState();
+  const { user, domainReads, canViewTabType } = useAuth();
+
+  useEffect(() => {
+    if (user && !canViewTabType(nav.activeTab)) {
+      const first = getFirstAllowedTab(user);
+      if (first) {
+        nav.setActiveTab(first.tabType);
+      }
+    }
+  }, [user, canViewTabType, nav.activeTab, nav.setActiveTab]);
 
   const handleImportPersonnelCSV = async () => {
     const confirmClear = confirm("Deseja LIMPAR os dados atuais do Pecúlio antes de importar? \n\nClique em 'OK' para SOBRESCREVER (Limpar tudo).\nClique em 'Cancelar' para apenas ADICIONAR novos dados.");
@@ -30,11 +40,17 @@ function AppInner() {
       try {
         const reader = new FileReader();
         reader.onload = async (event) => {
-          const content = event.target?.result as string;
+          const buffer = event.target?.result as ArrayBuffer;
+          let content: string;
+          try {
+            content = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+          } catch {
+            content = new TextDecoder('windows-1252').decode(buffer);
+          }
           await importPersonnelFromCSV(content, confirmClear);
-          loadPersonnel();
+          await loadPersonnel();
         };
-        reader.readAsText(file, 'ISO-8859-1');
+        reader.readAsArrayBuffer(file);
       } catch (err) {
         alert("Erro na importação: " + err);
       }
@@ -42,29 +58,33 @@ function AppInner() {
     input.click();
   };
 
-  // Hooks de Dados
+  // Hooks de Dados (carregados apenas conforme permissões do usuário)
   const {
     personnel, loading, searchTerm, setSearchTerm, filteredPersonnel,
-    loadPersonnel, handleUpdatePerson, handleAddPerson, handleDeletePerson
-  } = usePersonnel();
+    loadPersonnel, handleUpdatePerson, handleAddPerson, handleSavePerson, handleDeletePerson
+  } = usePersonnel(domainReads.canReadPersonnel);
 
   const {
     shiftTypes, showShiftModal, setShowShiftModal, editingShift, setEditingShift,
     handleAddShiftType, handleUpdateShiftType, handleUpdateShiftRules, handleDeleteShiftType
-  } = useShiftData(nav.activeTab, nav.currentMonth);
+  } = useShiftData(nav.activeTab, nav.currentMonth, domainReads.canReadShiftTypes);
 
-  const { schedules, loadSchedules, handleUpdateSchedule, handleClearMonth } = useSchedules(nav.activeTab, nav.currentMonth);
+  const { schedules, loadSchedules, handleUpdateSchedule, handleClearMonth } = useSchedules(
+    nav.activeTab,
+    nav.currentMonth,
+    domainReads.canReadSchedules
+  );
 
   const {
     vacations, absences, handleAddVacation, handleRemoveVacation,
     handleAddAbsence, handleUpdateAbsence, handleRemoveAbsence, loadAbsences
-  } = useP1Management();
+  } = useP1Management(domainReads.canReadVacations, domainReads.canReadAbsences);
 
-  const rosterMethods = useOrdinarySchedules(nav.currentMonth);
+  const rosterMethods = useOrdinarySchedules(nav.currentMonth, domainReads.canReadRosters);
   const { activeRoster } = rosterMethods;
 
-  const diariaData = useDiariaData();
-  const diariaSchedules = useDiariaSchedules(nav.currentMonth);
+  const diariaData = useDiariaData(domainReads.canReadDiariaTypes);
+  const diariaSchedules = useDiariaSchedules(nav.currentMonth, domainReads.canReadDiariaSchedules);
 
 
 
@@ -171,6 +191,7 @@ function AppInner() {
           ordinaryOfficeServices={ordinaryOfficeServices}
           handleUpdatePerson={handleUpdatePerson}
           handleAddPerson={handleAddPerson}
+          handleSavePerson={handleSavePerson}
           handleDeletePerson={handleDeletePerson}
           handleAddVacation={handleAddVacation}
           handleRemoveVacation={handleRemoveVacation}

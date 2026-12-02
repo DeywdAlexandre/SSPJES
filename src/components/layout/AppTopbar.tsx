@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Menu, ChevronLeft, ChevronRight, Calendar, Sun, Moon } from 'lucide-react';
 import { format, parseISO, addMonths, subMonths } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -21,12 +21,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 }) => {
     const { theme, toggleTheme } = useTheme();
     const { tabs, activeTabId } = useTabs();
+    const monthInputRef = useRef<HTMLInputElement>(null);
 
     const activeTabObj = tabs.find((t) => t.id === activeTabId);
     const currentViewType = activeTabObj?.type || activeTab;
     const breadcrumb = resolveScreenBreadcrumb(currentViewType, activeTabObj?.title);
 
-    const todayMonth = new Date().toISOString().slice(0, 7);
+    const todayMonth = format(new Date(), 'yyyy-MM');
     const isCurrentMonth = currentMonth === todayMonth;
 
     const parsedDate = parseISO(`${currentMonth}-01`);
@@ -35,6 +36,20 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     const stepMonth = (delta: number) => {
         const next = delta > 0 ? addMonths(parsedDate, 1) : subMonths(parsedDate, 1);
         setCurrentMonth(format(next, 'yyyy-MM'));
+    };
+
+    const openMonthPicker = () => {
+        const input = monthInputRef.current;
+        if (!input) return;
+        try {
+            if (typeof input.showPicker === 'function') {
+                input.showPicker();
+            } else {
+                input.focus();
+            }
+        } catch {
+            input.focus();
+        }
     };
 
     return (
@@ -70,12 +85,16 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                         <ChevronLeft size={15} />
                     </button>
 
-                    <label className="relative flex items-center gap-2 px-2.5 py-1 cursor-pointer group">
+                    <label
+                        onClick={openMonthPicker}
+                        className="relative flex items-center gap-2 px-2.5 py-1 cursor-pointer group"
+                    >
                         <Calendar size={14} className="text-primary shrink-0" />
                         <span className="text-xs font-semibold text-foreground capitalize whitespace-nowrap">
                             {monthLabel}
                         </span>
                         <input
+                            ref={monthInputRef}
                             type="month"
                             value={currentMonth}
                             onChange={(e) => e.target.value && setCurrentMonth(e.target.value)}

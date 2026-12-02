@@ -82,25 +82,25 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
 
     if (!activeRoster) {
         return (
-            <div className="flex flex-col items-center justify-center p-12 bg-surface rounded-lg border border-dashed border-border text-secondary">
-                <FileText size={48} className="mb-4 opacity-20" />
-                <p className="text-sm font-medium">Nenhuma escala encontrada para este período ({currentMonth}).</p>
-                <p className="text-xs">Crie e salve uma escala na aba de Edição primeiro.</p>
+            <div className="card-panel flex flex-col items-center justify-center p-12 border-dashed text-secondary animate-fade-in">
+                <FileText size={48} className="mb-4 opacity-30" />
+                <p className="text-sm font-medium text-foreground">Nenhuma escala encontrada para este período ({currentMonth}).</p>
+                <p className="text-xs mt-1">Crie e salve uma escala na aba de Edição primeiro.</p>
             </div>
         );
     }
 
     return (
         <div className="space-y-6 animate-fade-in relative pb-20">
-            <header className="flex items-center justify-between bg-sidebar border border-border p-4 rounded-xl no-print sticky top-0 z-10 backdrop-blur-sm">
+            <header className="card-panel p-4 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-10 no-print">
                 <div className="flex bg-elevated p-1 rounded-lg border border-border">
                     {(['OPERACIONAL', 'EXPEDIENTE', 'OFICIAIS'] as const).map((type) => (
                         <button
                             key={type}
                             onClick={() => setActiveType(type)}
                             className={cn(
-                                "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider",
-                                activeType === type ? "bg-primary text-white shadow-lg" : "text-secondary hover:text-foreground"
+                                "px-4 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider cursor-pointer",
+                                activeType === type ? "bg-primary text-white shadow-sm" : "text-secondary hover:text-foreground"
                             )}
                         >
                             {type}
@@ -108,10 +108,10 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
                     ))}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <button
                         onClick={handleExportExcel}
-                        className="flex items-center gap-2 bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 px-4 py-2 rounded-lg font-bold text-sm hover:bg-emerald-600/30 transition-all shadow-md group"
+                        className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-[0.99] group"
                     >
                         <FileSpreadsheet size={18} className="group-hover:scale-110 transition-transform" />
                         BAIXAR EXCEL
@@ -119,7 +119,7 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
 
                     <button
                         onClick={handleCopyForSEI}
-                        className="flex items-center gap-2 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 px-4 py-2 rounded-lg font-bold text-sm hover:bg-indigo-600/30 transition-all shadow-md group"
+                        className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-[0.99] group"
                     >
                         <Copy size={18} className="group-hover:scale-110 transition-transform" />
                         COPIAR P/ SEI
@@ -127,7 +127,7 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
 
                     <button
                         onClick={() => window.print()}
-                        className="flex items-center gap-2 bg-primary text-white px-6 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition-all shadow-md group"
+                        className="btn-primary group"
                     >
                         <Printer size={18} className="group-hover:scale-110 transition-transform" />
                         IMPRIMIR PDF
@@ -135,7 +135,8 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
                 </div>
             </header>
 
-            <div id="p1-scale-output" className="printable-content bg-white p-8 sm:p-12 text-black shadow-2xl min-h-[1122px] w-[800px] mx-auto border border-gray-200">
+            <div className="overflow-x-auto pb-4">
+                <div id="p1-scale-output" className="printable-content bg-white p-8 sm:p-12 text-black shadow-2xl min-h-[1122px] w-[800px] mx-auto border border-gray-200">
                 <div className="text-center space-y-0.5 mb-8">
                     {headerInfo.logo && (
                         <div className="flex justify-center mb-4">
@@ -244,6 +245,7 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
                         </div>
                     </div>
                 </div>
+            </div>
             </div>
 
             <style dangerouslySetInnerHTML={{

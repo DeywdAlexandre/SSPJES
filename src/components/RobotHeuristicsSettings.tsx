@@ -3,6 +3,7 @@ import { RobotWeights } from '../types';
 import { settingsService } from '../services';
 import { Save, RotateCcw, HelpCircle, Zap, MapPin, Users, Moon, UserCheck, ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useAuth } from '../context/AuthContext';
 
 const DEFAULT_WEIGHTS: RobotWeights = {
     general_leveling: -100,
@@ -19,6 +20,8 @@ const DEFAULT_WEIGHTS: RobotWeights = {
 };
 
 export const RobotHeuristicsSettings = () => {
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('settings');
     const [weights, setWeights] = useState<RobotWeights>(DEFAULT_WEIGHTS);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -70,17 +73,17 @@ export const RobotHeuristicsSettings = () => {
         icon: any,
         description: string
     }) => (
-        <div className="bg-background/40 border border-border/50 p-4 rounded-xl flex flex-col gap-3 group hover:border-primary/30 transition-all">
+        <div className="card-panel p-4 flex flex-col gap-3 group hover:border-primary/40 transition-all">
             <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <div className="p-2 bg-primary/10 rounded-lg text-primary group-hover:bg-primary group-hover:text-white transition-all">
+                <div className="flex items-center gap-2.5">
+                    <div className="p-2 bg-primary/10 border border-primary/20 rounded-lg text-primary group-hover:bg-primary group-hover:text-white transition-all">
                         <Icon size={16} />
                     </div>
                     <div>
-                        <span className="text-xs font-bold uppercase tracking-tight text-secondary group-hover:text-primary transition-colors">{label}</span>
+                        <span className="text-xs font-bold uppercase tracking-tight text-foreground group-hover:text-primary transition-colors">{label}</span>
                         <div className="flex items-center gap-1 mt-0.5">
                             <span className={cn(
-                                "text-lg font-black font-mono",
+                                "text-lg font-black font-mono tabular-nums",
                                 value > 0 ? "text-emerald-500" : value < 0 ? "text-rose-500" : "text-secondary"
                             )}>
                                 {value > 0 ? `+${value}` : value}
@@ -89,28 +92,30 @@ export const RobotHeuristicsSettings = () => {
                     </div>
                 </div>
                 <div className="relative group/help">
-                    <HelpCircle size={14} className="text-secondary/40 hover:text-primary cursor-help" />
-                    <div className="absolute bottom-full right-0 mb-2 w-64 p-3 bg-sidebar border border-border rounded-lg shadow-2xl opacity-0 group-hover/help:opacity-100 pointer-events-none transition-all z-30 text-[10px] leading-relaxed text-secondary/90">
+                    <HelpCircle size={15} className="text-secondary hover:text-primary cursor-help transition-colors" />
+                    <div className="absolute bottom-full right-0 mb-2 w-64 p-3 bg-sidebar border border-border rounded-lg shadow-xl opacity-0 group-hover/help:opacity-100 pointer-events-none transition-all z-30 text-xs leading-relaxed text-text">
                         {description}
                     </div>
                 </div>
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
                 <input
                     type="range"
                     min={min}
                     max={max}
                     step={step}
                     value={value}
+                    disabled={!canEdit}
                     onChange={(e) => onChange(parseInt(e.target.value))}
-                    className="flex-grow accent-primary h-1.5 bg-border rounded-lg appearance-none cursor-pointer"
+                    className="flex-grow accent-primary h-1.5 bg-surface-hover border border-border rounded-lg appearance-none cursor-pointer disabled:opacity-50"
                 />
                 <input
                     type="number"
                     value={value}
+                    disabled={!canEdit}
                     onChange={(e) => onChange(parseInt(e.target.value) || 0)}
-                    className="w-16 bg-background border border-border/50 text-center text-xs font-mono py-1 rounded"
+                    className="input-field w-20 !px-2 !py-1 text-center text-xs font-mono tabular-nums disabled:opacity-60"
                 />
             </div>
         </div>
@@ -127,40 +132,43 @@ export const RobotHeuristicsSettings = () => {
 
     return (
         <div className="space-y-6 animate-fade-in">
-            <header className="flex justify-between items-center">
+            <header className="flex flex-wrap justify-between items-center gap-4">
                 <div>
-                    <h3 className="text-lg font-bold flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                         <Zap className="text-primary fill-primary/20" />
                         Inteligência Artificial (Pesos)
                     </h3>
                     <p className="text-xs text-secondary">Ajuste a prioridade e o "temperamento" do robô escalador.</p>
                 </div>
-                <div className="flex gap-2">
-                    <button
-                        onClick={handleReset}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-surface border border-border text-secondary rounded hover:text-foreground transition-all text-xs font-bold"
-                    >
-                        <RotateCcw size={14} />
-                        PADRÃO
-                    </button>
-                    <button
-                        onClick={handleSave}
-                        disabled={saving}
-                        className={cn(
-                            "flex items-center gap-2 px-6 py-1.5 rounded font-bold transition-all shadow-lg text-xs",
-                            saved ? "bg-green-600 text-white" : "bg-primary text-white hover:brightness-110 active:scale-95"
-                        )}
-                    >
-                        {saving ? <RefreshCw size={14} className="animate-spin" /> : saved ? <CheckCircle2 size={14} /> : <Save size={14} />}
-                        {saving ? "SALVANDO..." : saved ? "SALVO!" : "SALVAR PESOS"}
-                    </button>
-                </div>
+                {canEdit && (
+                    <div className="flex gap-2.5">
+                        <button
+                            onClick={handleReset}
+                            className="btn-secondary text-xs font-bold uppercase tracking-wider"
+                        >
+                            <RotateCcw size={14} />
+                            Padrão
+                        </button>
+                        <button
+                            onClick={handleSave}
+                            disabled={saving}
+                            className={cn(
+                                saved
+                                    ? "inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all shadow-sm cursor-pointer"
+                                    : "btn-primary px-5 text-xs font-bold uppercase tracking-wider"
+                            )}
+                        >
+                            {saving ? <RefreshCw size={14} className="animate-spin" /> : saved ? <CheckCircle2 size={14} /> : <Save size={14} />}
+                            {saving ? "Salvando..." : saved ? "Salvo!" : "Salvar Pesos"}
+                        </button>
+                    </div>
+                )}
             </header>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* Nivelamento e Cotas */}
-                <div className="lg:col-span-3 pb-2 border-b border-border/50 mt-4">
-                    <h4 className="text-[10px] font-black text-primary uppercase tracking-widest">Nivelamento e Cotas</h4>
+                <div className="md:col-span-2 lg:col-span-3 pb-2 border-b border-border mt-2">
+                    <h4 className="text-[11px] font-black text-primary uppercase tracking-widest">Nivelamento e Cotas</h4>
                 </div>
                 <WeightControl
                     label="Nivelamento Geral"
@@ -178,8 +186,8 @@ export const RobotHeuristicsSettings = () => {
                 />
 
                 {/* Ciclo de Trabalho */}
-                <div className="lg:col-span-3 pb-2 border-b border-border/50 mt-4">
-                    <h4 className="text-[10px] font-black text-primary uppercase tracking-widest">Ciclo de Trabalho (Folgas P1)</h4>
+                <div className="md:col-span-2 lg:col-span-3 pb-2 border-b border-border mt-4">
+                    <h4 className="text-[11px] font-black text-primary uppercase tracking-widest">Ciclo de Trabalho (Folgas P1)</h4>
                 </div>
                 <WeightControl
                     label="Prioridade 1ª Folga"
@@ -211,8 +219,8 @@ export const RobotHeuristicsSettings = () => {
                 />
 
                 {/* Especialidades */}
-                <div className="lg:col-span-3 pb-2 border-b border-border/50 mt-4">
-                    <h4 className="text-[10px] font-black text-primary uppercase tracking-widest">Especialidades (Motoristas)</h4>
+                <div className="md:col-span-2 lg:col-span-3 pb-2 border-b border-border mt-4">
+                    <h4 className="text-[11px] font-black text-primary uppercase tracking-widest">Especialidades (Motoristas)</h4>
                 </div>
                 <WeightControl
                     label="Urgência Motorista"
@@ -230,8 +238,8 @@ export const RobotHeuristicsSettings = () => {
                 />
 
                 {/* Preferências e Geografia */}
-                <div className="lg:col-span-3 pb-2 border-b border-border/50 mt-4">
-                    <h4 className="text-[10px] font-black text-primary uppercase tracking-widest">Geografia e Preferências</h4>
+                <div className="md:col-span-2 lg:col-span-3 pb-2 border-b border-border mt-4">
+                    <h4 className="text-[11px] font-black text-primary uppercase tracking-widest">Geografia e Preferências</h4>
                 </div>
                 <WeightControl
                     label="Casamento de Cidade"
@@ -256,9 +264,9 @@ export const RobotHeuristicsSettings = () => {
                 />
             </div>
 
-            <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl flex gap-3 items-start">
+            <div className="p-4 bg-elevated border border-primary/25 rounded-xl flex gap-3 items-start">
                 <HelpCircle className="text-primary shrink-0 mt-0.5" size={16} />
-                <div className="text-[10px] text-secondary/80 leading-relaxed">
+                <div className="text-xs text-text leading-relaxed">
                     <p className="font-bold text-primary mb-1 uppercase">Como funcionam os pesos?</p>
                     O robô calcula uma pontuação para cada candidato. Candidatos com a maior pontuação ganham a vaga.
                     Valores <span className="text-emerald-500 font-bold">positivos</span> são atalhos para priorizar,

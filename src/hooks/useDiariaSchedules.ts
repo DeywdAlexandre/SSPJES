@@ -1,11 +1,16 @@
 import { useState, useEffect } from 'react';
 import { diariaScheduleService } from '../services';
 
-export const useDiariaSchedules = (currentMonth: string) => {
+export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
     const [diarias, setDiarias] = useState<Record<string, string>>({});
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
 
     const loadDiariaSchedules = async (retries = 3) => {
+        if (!enabled) {
+            setDiarias({});
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const result = await diariaScheduleService.getByMonth(currentMonth);
@@ -56,7 +61,7 @@ export const useDiariaSchedules = (currentMonth: string) => {
 
     useEffect(() => {
         loadDiariaSchedules();
-    }, [currentMonth]);
+    }, [currentMonth, enabled]);
 
     return {
         diarias,

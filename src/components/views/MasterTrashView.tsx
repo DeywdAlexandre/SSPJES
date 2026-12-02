@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, RotateCcw, ShieldAlert, Users, Truck, AlertTriangle } from 'lucide-react';
 import { personnelService, vehicleService } from '../../services';
 import { cn } from '../../lib/utils';
+import { PageHeader } from '../ui/PageHeader';
 
 export const MasterTrashView = () => {
     const [deletedPersonnel, setDeletedPersonnel] = useState<any[]>([]);
@@ -98,62 +99,68 @@ export const MasterTrashView = () => {
     }
 
     return (
-        <div className="space-y-6 animate-fade-in p-2 pb-10 max-w-5xl mx-auto">
-            <div className="flex items-center justify-between border-b border-border/50 pb-6">
-                <div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-red-500/10 rounded-lg text-red-500">
-                            <Trash2 size={24} />
-                        </div>
-                        <h2 className="text-2xl font-black text-foreground uppercase tracking-tight">Lixeira do Sistema</h2>
-                        <span className="px-2 py-0.5 rounded bg-red-500 bg-opacity-20 text-red-400 text-[10px] font-bold uppercase tracking-widest border border-red-500/30">Master</span>
-                    </div>
-                    <p className="text-secondary text-sm">Restaure registros que foram marcados como excluídos (Soft Delete).</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    {selectedIds.length > 0 && (
+        <div className="space-y-6 animate-fade-in pb-10 max-w-6xl mx-auto">
+            <PageHeader
+                icon={<Trash2 size={22} />}
+                title="Lixeira do Sistema"
+                subtitle="Restaure registros que foram marcados como excluídos (Soft Delete)."
+                badge="Master"
+                actions={
+                    <>
+                        {selectedIds.length > 0 && (
+                            <button
+                                onClick={handleRestoreSelected}
+                                disabled={restoring}
+                                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                            >
+                                <RotateCcw size={16} className={restoring ? "animate-spin" : ""} />
+                                <span>Restaurar Selecionados ({selectedIds.length})</span>
+                            </button>
+                        )}
                         <button
-                            onClick={handleRestoreSelected}
-                            disabled={restoring}
-                            className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold transition-all shadow-lg animate-in fade-in zoom-in duration-200"
+                            onClick={loadData}
+                            className="btn-secondary"
+                            title="Atualizar Lixeira"
                         >
-                            <RotateCcw size={18} className={restoring ? "animate-spin" : ""} />
-                            Restaurar Selecionados ({selectedIds.length})
+                            <RotateCcw size={15} />
+                            <span>Sincronizar</span>
                         </button>
-                    )}
-                    <button
-                        onClick={loadData}
-                        className="p-2 bg-surface text-secondary hover:text-foreground rounded border border-border transition-colors uppercase text-[10px] font-bold flex items-center gap-2 px-3"
-                        title="Atualizar Lixeira"
-                    >
-                        <RotateCcw size={14} />
-                        Sincronizar
-                    </button>
-                </div>
-            </div>
+                    </>
+                }
+            />
 
-            <div className="flex gap-4 border-b border-border">
+            <div className="flex gap-2 border-b border-border">
                 <button
                     onClick={() => setActiveTab('personnel')}
-                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'personnel' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-foreground hover:bg-surface/50'}`}
+                    className={cn(
+                        "flex items-center gap-2 px-5 py-3 text-xs font-bold uppercase tracking-wider transition-all border-b-2 cursor-pointer",
+                        activeTab === 'personnel'
+                            ? 'border-primary text-primary bg-primary/5'
+                            : 'border-transparent text-secondary hover:text-foreground hover:bg-surface-hover'
+                    )}
                 >
                     <Users size={16} />
-                    Policiais Excluídos
-                    <span className="bg-elevated text-foreground px-2 py-0.5 rounded-full text-[10px]">{deletedPersonnel.length}</span>
+                    <span>Policiais Excluídos</span>
+                    <span className="bg-elevated border border-border text-foreground px-2 py-0.5 rounded-full text-[11px]">{deletedPersonnel.length}</span>
                 </button>
                 <button
                     onClick={() => setActiveTab('vehicles')}
-                    className={`flex items-center gap-2 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-b-2 ${activeTab === 'vehicles' ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-secondary hover:text-foreground hover:bg-surface/50'}`}
+                    className={cn(
+                        "flex items-center gap-2 px-5 py-3 text-xs font-bold uppercase tracking-wider transition-all border-b-2 cursor-pointer",
+                        activeTab === 'vehicles'
+                            ? 'border-primary text-primary bg-primary/5'
+                            : 'border-transparent text-secondary hover:text-foreground hover:bg-surface-hover'
+                    )}
                 >
                     <Truck size={16} />
-                    Viaturas Excluídas
-                    <span className="bg-elevated text-foreground px-2 py-0.5 rounded-full text-[10px]">{deletedVehicles.length}</span>
+                    <span>Viaturas Excluídas</span>
+                    <span className="bg-elevated border border-border text-foreground px-2 py-0.5 rounded-full text-[11px]">{deletedVehicles.length}</span>
                 </button>
             </div>
 
-            <div className="bg-sidebar border border-border/50 rounded-xl overflow-hidden shadow-2xl">
+            <div className="card-panel overflow-hidden">
                 {activeTab === 'personnel' && (
-                    <div>
+                    <div className="overflow-x-auto">
                         {deletedPersonnel.length === 0 ? (
                             <div className="p-12 text-center text-secondary">
                                 <ShieldAlert size={48} className="mx-auto mb-4 opacity-20" />
@@ -161,12 +168,12 @@ export const MasterTrashView = () => {
                             </div>
                         ) : (
                             <table className="w-full text-sm">
-                                <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
+                                <thead className="bg-elevated/80 text-secondary uppercase text-[11px] font-bold tracking-wider border-b border-border">
                                     <tr>
                                         <th className="px-4 py-3 text-left w-10">
                                             <input 
                                                 type="checkbox" 
-                                                className="rounded border-border bg-surface text-primary focus:ring-primary"
+                                                className="rounded border-border bg-surface text-primary focus:ring-primary cursor-pointer"
                                                 checked={selectedIds.length > 0 && selectedIds.length === deletedPersonnel.length}
                                                 onChange={toggleSelectAll}
                                             />
@@ -177,30 +184,30 @@ export const MasterTrashView = () => {
                                         <th className="px-4 py-3 text-right">Ação</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-border/20">
+                                <tbody className="divide-y divide-border/50">
                                     {deletedPersonnel.map(person => (
                                         <tr key={person.id} className={cn("hover:bg-surface-hover transition-colors", selectedIds.includes(person.id) && "bg-primary/5")}>
                                             <td className="px-4 py-3">
                                                 <input 
                                                     type="checkbox" 
-                                                    className="rounded border-border bg-surface text-primary focus:ring-primary"
+                                                    className="rounded border-border bg-surface text-primary focus:ring-primary cursor-pointer"
                                                     checked={selectedIds.includes(person.id)}
                                                     onChange={() => toggleSelectItem(person.id)}
                                                 />
                                             </td>
                                             <td className="px-4 py-3">
-                                                <div className="font-bold text-foreground opacity-60 line-through decoration-red-500/50">{person.rank} {person.war_name}</div>
-                                                <div className="text-[10px] text-secondary">{person.full_name}</div>
+                                                <div className="font-bold text-foreground/70 line-through decoration-danger/60">{person.rank} {person.war_name}</div>
+                                                <div className="text-[11px] text-secondary">{person.full_name}</div>
                                             </td>
                                             <td className="px-4 py-3 text-secondary">{person.id_number}</td>
                                             <td className="px-4 py-3 text-secondary">{person.role || '-'}</td>
                                             <td className="px-4 py-3 text-right">
                                                 <button
                                                     onClick={() => handleRestorePersonnel(person.id)}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded border border-primary/30 text-xs font-bold transition-colors"
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg border border-primary/30 text-xs font-semibold transition-colors cursor-pointer"
                                                 >
                                                     <RotateCcw size={14} />
-                                                    Restaurar
+                                                    <span>Restaurar</span>
                                                 </button>
                                             </td>
                                         </tr>
@@ -212,7 +219,7 @@ export const MasterTrashView = () => {
                 )}
 
                 {activeTab === 'vehicles' && (
-                    <div>
+                    <div className="overflow-x-auto">
                         {deletedVehicles.length === 0 ? (
                             <div className="p-12 text-center text-secondary">
                                 <Truck size={48} className="mx-auto mb-4 opacity-20" />
@@ -220,12 +227,12 @@ export const MasterTrashView = () => {
                             </div>
                         ) : (
                             <table className="w-full text-sm">
-                                <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
+                                <thead className="bg-elevated/80 text-secondary uppercase text-[11px] font-bold tracking-wider border-b border-border">
                                     <tr>
                                         <th className="px-4 py-3 text-left w-10">
                                             <input 
                                                 type="checkbox" 
-                                                className="rounded border-border bg-surface text-primary focus:ring-primary"
+                                                className="rounded border-border bg-surface text-primary focus:ring-primary cursor-pointer"
                                                 checked={selectedIds.length > 0 && selectedIds.length === deletedVehicles.length}
                                                 onChange={toggleSelectAll}
                                             />
@@ -236,30 +243,30 @@ export const MasterTrashView = () => {
                                         <th className="px-4 py-3 text-right">Ação</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-border/20">
+                                <tbody className="divide-y divide-border/50">
                                     {deletedVehicles.map(vehicle => (
                                         <tr key={vehicle.id} className={cn("hover:bg-surface-hover transition-colors", selectedIds.includes(vehicle.id) && "bg-primary/5")}>
                                             <td className="px-4 py-3">
                                                 <input 
                                                     type="checkbox" 
-                                                    className="rounded border-border bg-surface text-primary focus:ring-primary"
+                                                    className="rounded border-border bg-surface text-primary focus:ring-primary cursor-pointer"
                                                     checked={selectedIds.includes(vehicle.id)}
                                                     onChange={() => toggleSelectItem(vehicle.id)}
                                                 />
                                             </td>
                                             <td className="px-4 py-3">
-                                                <div className="font-bold text-foreground opacity-60 line-through decoration-red-500/50">{vehicle.prefix}</div>
-                                                <div className="text-[10px] text-secondary">{vehicle.plate}</div>
+                                                <div className="font-bold text-foreground/70 line-through decoration-danger/60">{vehicle.prefix}</div>
+                                                <div className="text-[11px] text-secondary">{vehicle.plate}</div>
                                             </td>
                                             <td className="px-4 py-3 text-secondary">{vehicle.model} ({vehicle.brand})</td>
                                             <td className="px-4 py-3 text-secondary">{vehicle.status}</td>
                                             <td className="px-4 py-3 text-right">
                                                 <button
                                                     onClick={() => handleRestoreVehicle(vehicle.id)}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded border border-primary/30 text-xs font-bold transition-colors"
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg border border-primary/30 text-xs font-semibold transition-colors cursor-pointer"
                                                 >
                                                     <RotateCcw size={14} />
-                                                    Restaurar
+                                                    <span>Restaurar</span>
                                                 </button>
                                             </td>
                                         </tr>
@@ -271,9 +278,9 @@ export const MasterTrashView = () => {
                 )}
             </div>
 
-            <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-xl flex items-start gap-4">
+            <div className="bg-amber-500/10 border border-amber-500/25 p-4 rounded-xl flex items-start gap-3.5">
                 <AlertTriangle className="text-amber-500 mt-0.5 shrink-0" size={20} />
-                <div className="text-sm text-amber-500/90">
+                <div className="text-sm text-amber-500 leading-relaxed">
                     <strong>Atenção:</strong> Restaurações podem causar inconsistências caso o policial restaurado esteja vinculado a escalas de meses anteriores que já foram fechadas. Utilize com cautela e revise os relatórios após a operação.
                 </div>
             </div>

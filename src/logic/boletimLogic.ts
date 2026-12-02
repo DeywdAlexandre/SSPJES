@@ -56,7 +56,8 @@ export const formatVacationEntry = (person: Person, type: 'CONCESSÃO' | 'RETORN
     const rankName = `${person.rank} ${person.war_name}`.toUpperCase();
 
     if (type === 'CONCESSÃO') {
-        return `Concedo 30 (trinta) dias de férias regulamentares, relativas ao ano de fruição ${new Date(dateISO).getFullYear()}, ao ${rankName}, Matrícula nº ${person.id_number}, no período de ${dateFormatted} a ${format(addDays(parseISO(dateISO), 29), "dd/MM/yyyy")}.`;
+        const parsed = parseISO(dateISO);
+        return `Concedo 30 (trinta) dias de férias regulamentares, relativas ao ano de fruição ${parsed.getFullYear()}, ao ${rankName}, Matrícula nº ${person.id_number}, no período de ${dateFormatted} a ${format(addDays(parsed, 29), "dd/MM/yyyy")}.`;
     } else {
         return `Apresentou-se por ter concluído o gozo de férias regulamentares, o ${rankName}, Matrícula nº ${person.id_number}, em ${dateFormatted}.`;
     }

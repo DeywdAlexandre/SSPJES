@@ -28,11 +28,11 @@ export const DiariaSummary = ({
     onDelete,
     onAdd,
 }: DiariaSummaryProps) => {
-    const { roles } = useAuth();
-    const canEdit = roles.is_master || roles.module_pjes;
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('pjes-grade');
 
     return (
-        <div className="bg-sidebar border-t border-border flex flex-col min-h-[200px]">
+        <div className="bg-sidebar flex flex-col">
             <div className="px-4 py-2 bg-amber-500/10 flex items-center justify-between border-b border-amber-500/20">
                 <span className="text-[11px] font-bold text-amber-500 uppercase tracking-wider">
                     Resumo de Atividades / Diárias
@@ -47,18 +47,21 @@ export const DiariaSummary = ({
                 )}
             </div>
 
-            <div className="flex-1 overflow-auto relative text-[11px]">
-                <table className="w-full border-collapse table-fixed">
+            <div className="overflow-x-auto overflow-y-auto max-h-[420px] relative text-[11px]">
+                <table
+                    className="min-w-full border-collapse table-fixed"
+                    style={{ width: `${368 + daysInMonth * 32}px` }}
+                >
                     <thead className="sticky top-0 z-30 bg-elevated">
                         <tr>
                             <th className="px-2 py-2 border-b border-r border-border w-16 sticky left-0 bg-elevated z-40"></th>
                             <th className="px-2 py-2 border-b border-r border-border text-secondary font-bold uppercase w-40 sticky left-16 bg-elevated z-40 text-left">
                                 Modalidade
                             </th>
-                            <th className="px-1 py-2 border-b border-r border-border text-secondary font-bold uppercase w-12 sticky left-[224px] bg-elevated z-40 text-center">
+                            <th className="px-1 py-2 border-b border-r border-border text-secondary font-bold uppercase w-12 xl:sticky xl:left-[224px] bg-elevated xl:z-40 text-center">
                                 Abrev.
                             </th>
-                            <th className="px-1 py-1 border-b border-r border-border text-secondary font-bold uppercase w-24 sticky left-[272px] bg-surface z-40 text-[9px] text-center leading-tight">
+                            <th className="px-1 py-1 border-b border-r border-border text-secondary font-bold uppercase w-24 xl:sticky xl:left-[272px] bg-elevated xl:z-40 text-[9px] text-center leading-tight">
                                 Meta / Real / Saldo
                             </th>
 
@@ -86,9 +89,9 @@ export const DiariaSummary = ({
 
                             return (
                                 <tr key={dt.id} className="hover:bg-surface-hover group transition-colors">
-                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-10 group-hover:bg-surface-hover flex items-center justify-center gap-1">
+                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-20 group-hover:bg-surface-hover">
                                         {canEdit && (
-                                            <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
                                                 <button
                                                     onClick={() => onEdit(dt)}
                                                     className="p-1 hover:text-foreground text-secondary cursor-pointer"
@@ -106,13 +109,13 @@ export const DiariaSummary = ({
                                             </div>
                                         )}
                                     </td>
-                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-16 z-10 font-semibold text-foreground truncate group-hover:bg-surface-hover">
+                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-16 z-20 font-semibold text-foreground truncate group-hover:bg-surface-hover">
                                         {dt.name}
                                     </td>
-                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-[224px] z-10 text-center text-amber-500 font-bold group-hover:bg-surface-hover">
+                                    <td className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[224px] xl:z-20 text-center text-amber-500 font-bold group-hover:bg-surface-hover">
                                         {dt.abbreviation}
                                     </td>
-                                    <td className="px-1 py-1.5 border-r border-border bg-elevated sticky left-[272px] z-10 text-center text-foreground font-bold group-hover:bg-surface-hover whitespace-nowrap">
+                                    <td className="px-1 py-1.5 border-r border-border bg-elevated xl:sticky xl:left-[272px] xl:z-20 text-center text-foreground font-bold group-hover:bg-surface-hover whitespace-nowrap">
                                         <div className="flex items-center justify-center gap-1 text-[10px] font-mono">
                                             <span className="text-secondary" title={`Esperado (Meta): ${expected}`}>
                                                 {expected}
@@ -156,8 +159,8 @@ export const DiariaSummary = ({
 
                                         const required = isTargetDay ? dt.personnel_count || 1 : 0;
                                         const count = Object.keys(diarias).filter((key) => {
-                                            const [, d] = key.split('-');
-                                            return parseInt(d) === day && diarias[key] === dt.id;
+                                            const d = key.slice(key.lastIndexOf('-') + 1);
+                                            return parseInt(d, 10) === day && diarias[key] === dt.id;
                                         }).length;
 
                                         const isDeficit = isTargetDay && count < required;

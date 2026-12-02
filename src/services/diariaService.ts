@@ -1,33 +1,52 @@
-import { scheduleService } from './pjesService';
+import {
+    collection,
+    deleteDoc,
+    doc,
+    getDoc,
+    getDocs,
+    query,
+    setDoc,
+    updateDoc,
+    where,
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
+import { commitInChunks } from './firestoreAudit';
+import { scheduleService, shiftTypeService } from './pjesService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
+
+const mapDiariaType = (r: any) => ({
+    id: String(r.id),
+    name: r.name || '',
+    abbreviation: r.abbreviation || '',
+    color: r.color || '#f59e0b',
+    start_time: r.start_time || '00:00',
+    end_time: r.end_time || '23:59',
+    value: Number(r.value) || 180,
+    personnel_count: Number(r.personnel_count) || 1,
+    requires_driver: r.requires_driver ? 1 : 0,
+    days_mask: r.days_mask || '0,1,2,3,4,5,6',
+    specific_days: r.specific_days || '',
+    custom_quota_limit: Number(r.custom_quota_limit) || 0,
+});
 
 /**
  * Serviços de Diárias e Apuração Financeira.
- * Ponto de integração futuro: coleções `diaria_types` e `diaria_schedules` no Firestore.
+ * Usa Cloud Firestore (`diaria_types`, `diaria_schedules`) quando configurado.
  */
 export const diariaTypeService = {
     async getAll(): Promise<any[]> {
+        if (isFirebaseConfigured && db) {
+            const snap = await getDocs(collection(db, 'diaria_types'));
+            return snap.docs.map((d) => mapDiariaType({ id: d.id, ...d.data() }));
+        }
+
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
-        return records.map(r => ({
-            id: String(r.id),
-            name: r.name || '',
-            abbreviation: r.abbreviation || '',
-            color: r.color || '#f59e0b',
-            start_time: r.start_time || '00:00',
-            end_time: r.end_time || '23:59',
-            value: Number(r.value) || 180,
-            personnel_count: Number(r.personnel_count) || 1,
-            requires_driver: r.requires_driver ? 1 : 0,
-            days_mask: r.days_mask || '0,1,2,3,4,5,6',
-            specific_days: r.specific_days || '',
-            custom_quota_limit: Number(r.custom_quota_limit) || 0,
-        }));
+        return records.map(mapDiariaType);
     },
 
     async create(data: any) {
-        const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
-        const record = {
-            id: data.id || generateId('dt'),
+        const id = data.id || generateId('dt');
+        const payload = {
             name: data.name || '',
             abbreviation: data.abbreviation || '',
             color: data.color || '#f59e0b',
@@ -40,12 +59,40 @@ export const diariaTypeService = {
             specific_days: data.specific_days || '',
             custom_quota_limit: Number(data.custom_quota_limit) || 0,
         };
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            await setDoc(doc(firestore, 'diaria_types', id), stripUndefined(payload));
+            return { id, ...payload };
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
+        const record = { id, ...payload };
         records.push(record);
         writeStore(STORAGE_KEYS.DIARIA_TYPES, records);
         return record;
     },
 
     async update(id: string, data: any) {
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            const ref = doc(firestore, 'diaria_types', id);
+            const snap = await getDoc(ref);
+            if (!snap.exists()) return null;
+            const patch = stripUndefined({ ...data }) as Record<string, any>;
+            delete patch.id;
+            if (patch.requires_driver !== undefined) patch.requires_driver = patch.requires_driver ? 1 : 0;
+            if (patch.personnel_count !== undefined) {
+                patch.personnel_count = Math.max(0, Math.min(200, Math.trunc(Number(patch.personnel_count) || 0)));
+            }
+            if (patch.custom_quota_limit !== undefined) {
+                patch.custom_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.custom_quota_limit) || 0)));
+            }
+            if (patch.value !== undefined) patch.value = Math.max(0, Number(patch.value) || 0);
+            await updateDoc(ref, patch);
+            return { id: snap.id, ...snap.data(), ...patch };
+        }
+
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
         const idx = records.findIndex(r => String(r.id) === String(id));
         if (idx === -1) return null;
@@ -55,6 +102,12 @@ export const diariaTypeService = {
     },
 
     async delete(id: string) {
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            await deleteDoc(doc(firestore, 'diaria_types', id));
+            return;
+        }
+
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
         writeStore(
             STORAGE_KEYS.DIARIA_TYPES,
@@ -65,16 +118,32 @@ export const diariaTypeService = {
 
 export const diariaScheduleService = {
     async getByMonth(monthIso: string): Promise<any[]> {
-        const records = readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []);
-        const types = await diariaTypeService.getAll();
-        const typeMap = new Map(types.map(t => [t.id, t]));
         const start = `${monthIso}-01`;
         const end = `${monthIso}-31`;
 
-        return records
-            .filter(r => r.date_iso >= start && r.date_iso <= end)
-            .sort((a, b) => String(a.date_iso).localeCompare(String(b.date_iso)))
-            .map(r => ({
+        const [rawRecords, types] = await Promise.all([
+            (async () => {
+                if (isFirebaseConfigured && db) {
+                    const q = query(
+                        collection(db, 'diaria_schedules'),
+                        where('date_iso', '>=', start),
+                        where('date_iso', '<=', end)
+                    );
+                    const snap = await getDocs(q);
+                    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                }
+                return readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []).filter(
+                    r => r.date_iso >= start && r.date_iso <= end
+                );
+            })(),
+            diariaTypeService.getAll(),
+        ]);
+
+        const typeMap = new Map(types.map(t => [t.id, t]));
+
+        return rawRecords
+            .sort((a: any, b: any) => String(a.date_iso).localeCompare(String(b.date_iso)))
+            .map((r: any) => ({
                 id: String(r.id),
                 personnel: r.personnel,
                 date_iso: r.date_iso,
@@ -86,6 +155,25 @@ export const diariaScheduleService = {
     },
 
     async updateOrCreate(personnelId: string, dateIso: string, typeId: string | null) {
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            const docId = `${personnelId}_${dateIso}`;
+            const ref = doc(firestore, 'diaria_schedules', docId);
+
+            if (typeId === null) {
+                await deleteDoc(ref);
+                return;
+            }
+
+            const payload = {
+                personnel: personnelId,
+                date_iso: dateIso,
+                diaria_type: typeId,
+            };
+            await setDoc(ref, payload);
+            return { id: docId, ...payload };
+        }
+
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []);
         const idx = records.findIndex(
             r => String(r.personnel) === String(personnelId) && r.date_iso === dateIso
@@ -117,9 +205,26 @@ export const diariaScheduleService = {
     },
 
     async clearMonth(monthIso: string) {
-        const records = readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []);
         const start = `${monthIso}-01`;
         const end = `${monthIso}-31`;
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            const q = query(
+                collection(firestore, 'diaria_schedules'),
+                where('date_iso', '>=', start),
+                where('date_iso', '<=', end)
+            );
+            const snap = await getDocs(q);
+            await commitInChunks(
+                snap.docs.map((d) => (batch) => {
+                    batch.delete(d.ref);
+                })
+            );
+            return;
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []);
         const remaining = records.filter(r => r.date_iso < start || r.date_iso > end);
         writeStore(STORAGE_KEYS.DIARIA_SCHEDULES, remaining);
     },
@@ -127,11 +232,12 @@ export const diariaScheduleService = {
 
 export const financeService = {
     async getRecords(monthIso: string) {
-        const [schedules, diariaSchedules, types] = await Promise.all([
+        const [schedules, diariaSchedules, types, shiftTypes] = await Promise.all([
             scheduleService.getByMonth(monthIso),
             diariaScheduleService.getByMonth(monthIso),
             diariaTypeService.getAll(),
+            shiftTypeService.getAll(),
         ]);
-        return { schedules, diariaSchedules, types };
+        return { schedules, diariaSchedules, types, shiftTypes };
     },
 };

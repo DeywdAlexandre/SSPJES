@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="pmpe-shield" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M32 5L10 13.5V30.5C10 44.8 19.4 56.3 32 60C44.6 56.3 54 44.8 54 30.5V13.5L32 5Z"
+    fill="url(#pmpe-shield)"
+    stroke="#eab308"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 14L18 19.5V30.5C18 40 24 48 32 51.2C40 48 46 40 46 30.5V19.5L32 14Z"
+    fill="#0f172a"
+    fill-opacity="0.22"
+  />
+  <path
+    d="M32 20L34.7 26.8L42 27.3L36.4 32L38.2 39.2L32 35.2L25.8 39.2L27.6 32L22 27.3L29.3 26.8L32 20Z"
+    fill="#eab308"
+  />
+</svg>

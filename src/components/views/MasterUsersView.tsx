@@ -1,22 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { Users, UserPlus, Shield, Check, X, Mail, Fingerprint, Save, RotateCcw, Trash2 } from 'lucide-react';
+import { Users, UserPlus, Shield, X, Mail, Fingerprint, RotateCcw, Trash2, Sliders } from 'lucide-react';
 import { usersService } from '../../services';
 import { cn } from '../../lib/utils';
+import { PageHeader } from '../ui/PageHeader';
+import { useAuth } from '../../context/AuthContext';
+import { isFirebaseConfigured } from '../../lib/firebase';
+import {
+    TabPermissionsMap,
+    createEmptyPermissions,
+    createFullPermissions,
+    deriveLegacyModules,
+    summarizeUserPermissions,
+} from '../../lib/permissions';
+import { PermissionsMatrixEditor, UserPermissionsModal } from './master/UserPermissionsModal';
 
 export const MasterUsersView = () => {
+    const { user: currentUser } = useAuth();
     const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [editingPermissionsUser, setEditingPermissionsUser] = useState<any | null>(null);
+    const [authMethod, setAuthMethod] = useState<'google' | 'password'>('google');
     const [newUser, setNewUser] = useState({
         email: '',
         password: '',
         passwordConfirm: '',
         name: '',
         is_master: false,
-        module_p1: false,
-        module_pjes: false,
-        module_sstran: false
     });
+    const [newPermissions, setNewPermissions] = useState<TabPermissionsMap>(() => createEmptyPermissions());
 
     const loadUsers = async () => {
         setLoading(true);
@@ -24,8 +37,8 @@ export const MasterUsersView = () => {
             const records = await usersService.getAll();
             setUsers(records);
         } catch (error: any) {
-            console.error("Erro ao carregar usuários", error);
-            alert("Erro ao carregar lista de usuários: " + (error?.message || error));
+            console.error('Erro ao carregar usuários', error);
+            alert('Erro ao carregar lista de usuários: ' + (error?.message || error));
         } finally {
             setLoading(false);
         }
@@ -35,49 +48,102 @@ export const MasterUsersView = () => {
         loadUsers();
     }, []);
 
+    const resetForm = () => {
+        setAuthMethod(isFirebaseConfigured ? 'google' : 'password');
+        setNewUser({
+            email: '',
+            password: '',
+            passwordConfirm: '',
+            name: '',
+            is_master: false,
+        });
+        setNewPermissions(createEmptyPermissions());
+    };
+
     const handleCreateUser = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        const usePassword = !isFirebaseConfigured || authMethod === 'password';
+        if (usePassword) {
+            if (newUser.password !== newUser.passwordConfirm) {
+                alert('As senhas digitadas não conferem.');
+                return;
+            }
+            if (isFirebaseConfigured && newUser.password.trim().length < 6) {
+                alert('No Firebase Auth a senha deve ter no mínimo 6 caracteres.');
+                return;
+            }
+        }
+
+        const effectivePermissions = newUser.is_master ? createFullPermissions() : newPermissions;
+        const legacyModules = deriveLegacyModules(effectivePermissions);
+
+        setSaving(true);
         try {
             await usersService.create({
                 email: newUser.email,
                 name: newUser.name,
+                password: usePassword ? newUser.password : undefined,
                 is_master: newUser.is_master,
-                module_p1: newUser.module_p1,
-                module_pjes: newUser.module_pjes,
-                module_sstran: newUser.module_sstran
+                module_p1: newUser.is_master || legacyModules.module_p1,
+                module_pjes: newUser.is_master || legacyModules.module_pjes,
+                module_sstran: newUser.is_master || legacyModules.module_sstran,
+                permissions: effectivePermissions,
             });
             setShowCreateModal(false);
-            setNewUser({
-                email: '', password: '', passwordConfirm: '', name: '',
-                is_master: false, module_p1: false, module_pjes: false, module_sstran: false
-            });
-            loadUsers();
-            alert('Usuário criado com sucesso! (No modo local fica salvo no navegador; após conectar o Firebase Auth, o usuário usará senha real.)');
+            resetForm();
+            await loadUsers();
+            alert(
+                isFirebaseConfigured
+                    ? usePassword
+                        ? 'Usuário criado com sucesso no Firebase Auth!'
+                        : 'Convite criado com sucesso! O usuário já pode entrar usando "Entrar com Google" com este e-mail.'
+                    : 'Usuário criado com sucesso no modo local!'
+            );
         } catch (error: any) {
-            console.error("Erro detalhado ao criar usuário:", error);
+            console.error('Erro detalhado ao criar usuário:', error);
             alert('Erro ao criar usuário: ' + (error?.message || 'Verifique os dados'));
+        } finally {
+            setSaving(false);
         }
     };
 
-    const toggleRole = async (userId: string, role: string, currentValue: boolean) => {
+    const handleSavePermissions = async (userId: string, permissions: TabPermissionsMap, isMaster: boolean) => {
+        const legacyModules = deriveLegacyModules(permissions);
+        const patch = {
+            is_master: isMaster,
+            module_p1: isMaster || legacyModules.module_p1,
+            module_pjes: isMaster || legacyModules.module_pjes,
+            module_sstran: isMaster || legacyModules.module_sstran,
+            permissions,
+        };
         try {
-            await usersService.update(userId, {
-                [role]: !currentValue
-            });
-            setUsers(users.map(u => u.id === userId ? { ...u, [role]: !currentValue } : u));
-        } catch (error) {
-            console.error("Erro ao atualizar permissão", error);
-            alert('Erro ao atualizar permissão.');
+            await usersService.update(userId, patch);
+            setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...patch } : u)));
+        } catch (error: any) {
+            console.error('Erro ao salvar permissões do usuário:', error);
+            alert('Erro ao atualizar permissões: ' + (error?.message || error));
+            throw error;
         }
     };
 
     const handleDeleteUser = async (userId: string) => {
+        if (currentUser && String(currentUser.id) === String(userId)) {
+            alert('Você não pode excluir o usuário que está logado no momento.');
+            return;
+        }
+        const target = users.find((u) => u.id === userId);
+        const activeMasters = users.filter((u) => !u.pending_invite && u.is_master).length;
+        if (!target?.pending_invite && target?.is_master && activeMasters <= 1) {
+            alert('Não é possível excluir o único Administrador Master ativo do sistema.');
+            return;
+        }
         if (!window.confirm('TEM CERTEZA? Isso removerá o acesso deste usuário.')) return;
         try {
             await usersService.delete(userId);
-            setUsers(users.filter(u => u.id !== userId));
+            setUsers(users.filter((u) => u.id !== userId));
         } catch (error) {
-            console.error("Erro ao deletar usuário", error);
+            console.error('Erro ao deletar usuário', error);
             alert('Erro ao deletar usuário.');
         }
     };
@@ -90,255 +156,273 @@ export const MasterUsersView = () => {
         );
     }
 
+    const activeMastersCount = users.filter((u) => !u.pending_invite && u.is_master).length;
+
     return (
-        <div className="space-y-6 animate-fade-in p-2 pb-10 max-w-6xl mx-auto">
-            <div className="flex items-center justify-between border-b border-border/50 pb-6">
-                <div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-blue-500/10 rounded-lg text-blue-500">
-                            <Users size={24} />
-                        </div>
-                        <h2 className="text-2xl font-black text-foreground uppercase tracking-tight">Gerenciar Usuários</h2>
-                    </div>
-                    <p className="text-secondary text-sm">Controle quem pode acessar cada módulo do Batalhão.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={loadUsers}
-                        className="p-2 bg-surface text-secondary hover:text-foreground rounded border border-border transition-colors mr-2"
-                        title="Sincronizar Usuários"
-                    >
-                        <RotateCcw size={16} />
-                    </button>
-                    <button
-                        onClick={() => setShowCreateModal(true)}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg font-bold transition-all shadow-lg"
-                    >
-                        <UserPlus size={18} />
-                        Novo Usuário
-                    </button>
+        <div className="space-y-6 animate-fade-in pb-10 max-w-6xl mx-auto">
+            <PageHeader
+                icon={<Users size={22} />}
+                title="Gerenciar Usuários & Permissões"
+                subtitle="Defina exatamente quais abas cada usuário pode visualizar ou editar (acesso fechado)."
+                actions={
+                    <>
+                        <button
+                            onClick={loadUsers}
+                            className="btn-secondary"
+                            title="Sincronizar Usuários"
+                        >
+                            <RotateCcw size={16} />
+                            <span>Sincronizar</span>
+                        </button>
+                        <button
+                            onClick={() => {
+                                resetForm();
+                                setShowCreateModal(true);
+                            }}
+                            className="btn-primary"
+                        >
+                            <UserPlus size={16} />
+                            <span>Novo Usuário</span>
+                        </button>
+                    </>
+                }
+            />
+
+            <div className="card-panel overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead className="bg-elevated/80 text-secondary uppercase text-[11px] font-bold tracking-wider border-b border-border">
+                            <tr>
+                                <th className="px-4 py-3.5 text-left">Identificação</th>
+                                <th className="px-4 py-3.5 text-left">Perfil & Permissões</th>
+                                <th className="px-4 py-3.5 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                            {users.length === 0 && (
+                                <tr>
+                                    <td colSpan={3} className="px-4 py-12 text-center text-secondary italic">
+                                        Nenhum usuário encontrado ou erro de permissão.
+                                        <br />
+                                        <span className="text-[11px] opacity-80">
+                                            Verifique se o perfil autenticado possui permissão Master no Firestore (`users/{'{uid}'}`).
+                                        </span>
+                                    </td>
+                                </tr>
+                            )}
+                            {users.map((u) => (
+                                <tr key={u.id} className="hover:bg-surface-hover transition-colors group">
+                                    <td className="px-4 py-3.5">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0">
+                                                <Fingerprint size={16} />
+                                            </div>
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-bold text-foreground">{u.name || 'Sem Nome'}</span>
+                                                    {u.pending_invite && (
+                                                        <span className="badge-pill bg-amber-500/15 text-amber-500 border border-amber-500/25 text-[10px]">
+                                                            Convite Google (aguardando 1º login)
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="text-[11px] text-secondary">{u.email}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-3.5">
+                                        {u.is_master ? (
+                                            <span className="badge-pill bg-purple-500/15 text-purple-500 border border-purple-500/25 text-xs">
+                                                <Shield size={12} />
+                                                Acesso Total (Master)
+                                            </span>
+                                        ) : (
+                                            <span className="badge-pill bg-primary/10 text-primary border border-primary/20 text-xs">
+                                                {summarizeUserPermissions(u)}
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="px-4 py-3.5 text-right">
+                                        <div className="inline-flex items-center gap-2 justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingPermissionsUser(u)}
+                                                className="btn-secondary text-xs py-1.5 px-3"
+                                            >
+                                                <Sliders size={13} />
+                                                Configurar Abas
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteUser(u.id)}
+                                                className="p-2 text-secondary hover:text-danger transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
+                                                title="Excluir Usuário"
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
-            <div className="bg-sidebar border border-border/50 rounded-xl overflow-hidden shadow-2xl">
-                <table className="w-full text-sm">
-                    <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
-                        <tr>
-                            <th className="px-4 py-4 text-left">Identificação</th>
-                            <th className="px-4 py-4 text-center">Master</th>
-                            <th className="px-4 py-4 text-center">P1 (Pessoal)</th>
-                            <th className="px-4 py-4 text-center">PJES (Escalas)</th>
-                            <th className="px-4 py-4 text-center">SS-TRAN (Frota)</th>
-                            <th className="px-4 py-4 text-right">Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/20">
-                        {users.length === 0 && (
-                            <tr>
-                                <td colSpan={6} className="px-4 py-12 text-center text-secondary italic">
-                                    Nenhum usuário encontrado ou erro de permissão. 
-                                    <br />
-                                    <span className="text-[10px] opacity-70">Verifique se as API Rules da coleção "users" permitem "List" para @request.auth.is_master = true</span>
-                                </td>
-                            </tr>
-                        )}
-                        {users.map(u => (
-                            <tr key={u.id} className="hover:bg-surface-hover transition-colors group">
-                                <td className="px-4 py-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                                            <Fingerprint size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="font-bold text-foreground">{u.name || 'Sem Nome'}</div>
-                                            <div className="text-[10px] text-secondary">{u.email}</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="px-4 py-4 text-center">
-                                    <button
-                                        onClick={() => toggleRole(u.id, 'is_master', u.is_master)}
-                                        className={cn(
-                                            "w-8 h-8 rounded flex items-center justify-center mx-auto transition-all border",
-                                            u.is_master ? "bg-purple-500/20 border-purple-500 text-purple-400" : "bg-surface border-border text-secondary hover:border-primary"
-                                        )}
-                                    >
-                                        <Shield size={16} />
-                                    </button>
-                                </td>
-                                <td className="px-4 py-4 text-center">
-                                    <button
-                                        onClick={() => toggleRole(u.id, 'module_p1', u.module_p1)}
-                                        className={cn(
-                                            "w-6 h-6 rounded flex items-center justify-center mx-auto transition-all border",
-                                            u.module_p1 ? "bg-green-500/20 border-green-500 text-green-400 shadow-[0_0_8px_rgba(34,197,94,0.3)]" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        {u.module_p1 && <Check size={14} />}
-                                    </button>
-                                </td>
-                                <td className="px-4 py-4 text-center">
-                                    <button
-                                        onClick={() => toggleRole(u.id, 'module_pjes', u.module_pjes)}
-                                        className={cn(
-                                            "w-6 h-6 rounded flex items-center justify-center mx-auto transition-all border",
-                                            u.module_pjes ? "bg-blue-500/20 border-blue-500 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        {u.module_pjes && <Check size={14} />}
-                                    </button>
-                                </td>
-                                <td className="px-4 py-4 text-center">
-                                    <button
-                                        onClick={() => toggleRole(u.id, 'module_sstran', u.module_sstran)}
-                                        className={cn(
-                                            "w-6 h-6 rounded flex items-center justify-center mx-auto transition-all border",
-                                            u.module_sstran ? "bg-amber-500/20 border-amber-500 text-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.3)]" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        {u.module_sstran && <Check size={14} />}
-                                    </button>
-                                </td>
-                                <td className="px-4 py-4 text-right">
-                                    <button
-                                        onClick={() => handleDeleteUser(u.id)}
-                                        className="p-2 text-secondary hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                                        title="Excluir Usuário"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+            {/* Modal de Edição Granular por Aba */}
+            {editingPermissionsUser && (
+                <UserPermissionsModal
+                    user={editingPermissionsUser}
+                    isSelf={Boolean(currentUser && String(currentUser.id) === String(editingPermissionsUser.id))}
+                    isOnlyActiveMaster={!editingPermissionsUser.pending_invite && editingPermissionsUser.is_master && activeMastersCount <= 1}
+                    onClose={() => setEditingPermissionsUser(null)}
+                    onSave={(perms, isMaster) => handleSavePermissions(editingPermissionsUser.id, perms, isMaster)}
+                />
+            )}
 
             {/* Modal de Criação */}
             {showCreateModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-                    <div className="bg-background border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-                        <div className="bg-sidebar p-6 border-b border-border flex items-center justify-between">
-                            <h3 className="text-xl font-black text-foreground flex items-center gap-2">
-                                <UserPlus className="text-primary" />
-                                NOVO USUÁRIO
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+                    <div className="card-panel w-full max-w-2xl overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
+                        <div className="bg-elevated/70 px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
+                            <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                                <UserPlus size={20} className="text-primary" />
+                                <span>Novo Usuário</span>
                             </h3>
-                            <button onClick={() => setShowCreateModal(false)} className="text-secondary hover:text-foreground transition-colors">
+                            <button onClick={() => setShowCreateModal(false)} className="text-secondary hover:text-foreground transition-colors cursor-pointer">
                                 <X size={20} />
                             </button>
                         </div>
-                        <form onSubmit={handleCreateUser} className="p-6 space-y-4">
-                            <div>
-                                <label className="block text-[10px] font-bold text-secondary uppercase mb-1">Nome Completo</label>
-                                <input
-                                    required
-                                    type="text"
-                                    className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
-                                    placeholder="Ex: Sgt Beltrano"
-                                    value={newUser.name}
-                                    onChange={e => setNewUser({ ...newUser, name: e.target.value })}
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[10px] font-bold text-secondary uppercase mb-1">E-mail (Login do Sistema)</label>
-                                <div className="relative">
-                                    <Mail className="absolute left-3 top-2.5 text-secondary" size={16} />
+                        <form onSubmit={handleCreateUser} className="p-6 space-y-4 overflow-y-auto">
+                            {isFirebaseConfigured && (
+                                <div className="space-y-1.5">
+                                    <label className="block text-[11px] font-bold text-secondary uppercase">Método de Acesso</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setAuthMethod('google')}
+                                            className={cn(
+                                                'px-3 py-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer',
+                                                authMethod === 'google'
+                                                    ? 'bg-primary/15 border-primary text-primary'
+                                                    : 'bg-surface border-border text-secondary hover:border-primary'
+                                            )}
+                                        >
+                                            Convite Google
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setAuthMethod('password')}
+                                            className={cn(
+                                                'px-3 py-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer',
+                                                authMethod === 'password'
+                                                    ? 'bg-primary/15 border-primary text-primary'
+                                                    : 'bg-surface border-border text-secondary hover:border-primary'
+                                            )}
+                                        >
+                                            E-mail e Senha
+                                        </button>
+                                    </div>
+                                    <p className="text-[11px] text-secondary">
+                                        {authMethod === 'google'
+                                            ? 'Libera o e-mail para o usuário entrar clicando em "Entrar com Google".'
+                                            : 'Cria conta no Firebase Authentication com senha definida agora.'}
+                                    </p>
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-[11px] font-bold text-secondary uppercase mb-1">Nome Completo</label>
                                     <input
                                         required
-                                        type="email"
-                                        className="w-full bg-surface border border-border rounded-lg pl-10 pr-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
-                                        placeholder="usuario@pmpe.gov.br"
-                                        value={newUser.email}
-                                        onChange={e => setNewUser({ ...newUser, email: e.target.value })}
+                                        type="text"
+                                        className="input-field w-full"
+                                        placeholder="Ex: Sgt Beltrano"
+                                        value={newUser.name}
+                                        onChange={e => setNewUser({ ...newUser, name: e.target.value })}
                                     />
                                 </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-[10px] font-bold text-secondary uppercase mb-1">Senha</label>
-                                    <input
-                                        required
-                                        type="password"
-                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
-                                        value={newUser.password}
-                                        onChange={e => setNewUser({ ...newUser, password: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-secondary uppercase mb-1">Confirmar</label>
-                                    <input
-                                        required
-                                        type="password"
-                                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-foreground text-sm focus:border-primary transition-colors outline-none"
-                                        value={newUser.passwordConfirm}
-                                        onChange={e => setNewUser({ ...newUser, passwordConfirm: e.target.value })}
-                                    />
+                                    <label className="block text-[11px] font-bold text-secondary uppercase mb-1">E-mail (Login do Sistema)</label>
+                                    <div className="relative">
+                                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={16} />
+                                        <input
+                                            required
+                                            type="email"
+                                            className="input-field w-full pl-10"
+                                            placeholder="usuario@gmail.com"
+                                            value={newUser.email}
+                                            onChange={e => setNewUser({ ...newUser, email: e.target.value })}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
-                            <div className="pt-4 border-t border-border/50">
-                                <label className="block text-[10px] font-bold text-secondary uppercase mb-3">Permissões Iniciais</label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewUser({ ...newUser, module_p1: !newUser.module_p1 })}
-                                        className={cn(
-                                            "flex items-center gap-2 px-3 py-2 rounded border text-[11px] font-bold transition-all",
-                                            newUser.module_p1 ? "bg-green-500/10 border-green-500 text-green-400" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        <div className={cn("w-3 h-3 rounded-full border", newUser.module_p1 ? "bg-green-500 border-green-500" : "border-secondary")} />
-                                        Módulo P1
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewUser({ ...newUser, module_pjes: !newUser.module_pjes })}
-                                        className={cn(
-                                            "flex items-center gap-2 px-3 py-2 rounded border text-[11px] font-bold transition-all",
-                                            newUser.module_pjes ? "bg-blue-500/10 border-blue-500 text-blue-400" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        <div className={cn("w-3 h-3 rounded-full border", newUser.module_pjes ? "bg-blue-500 border-blue-500" : "border-secondary")} />
-                                        Módulo PJES
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewUser({ ...newUser, module_sstran: !newUser.module_sstran })}
-                                        className={cn(
-                                            "flex items-center gap-2 px-3 py-2 rounded border text-[11px] font-bold transition-all",
-                                            newUser.module_sstran ? "bg-amber-500/10 border-amber-500 text-amber-400" : "bg-surface border-border text-secondary"
-                                        )}
-                                    >
-                                        <div className={cn("w-3 h-3 rounded-full border", newUser.module_sstran ? "bg-amber-500 border-amber-500" : "border-secondary")} />
-                                        Módulo SS-TRAN
-                                    </button>
+                            {(!isFirebaseConfigured || authMethod === 'password') && (
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-secondary uppercase mb-1">Senha</label>
+                                        <input
+                                            required
+                                            minLength={isFirebaseConfigured ? 6 : 1}
+                                            type="password"
+                                            className="input-field w-full"
+                                            placeholder="Mín. 6 dígitos"
+                                            value={newUser.password}
+                                            onChange={e => setNewUser({ ...newUser, password: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-secondary uppercase mb-1">Confirmar</label>
+                                        <input
+                                            required
+                                            minLength={isFirebaseConfigured ? 6 : 1}
+                                            type="password"
+                                            className="input-field w-full"
+                                            value={newUser.passwordConfirm}
+                                            onChange={e => setNewUser({ ...newUser, passwordConfirm: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="pt-3 border-t border-border/60 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[11px] font-bold text-secondary uppercase">Tipo de Perfil</span>
                                     <button
                                         type="button"
                                         onClick={() => setNewUser({ ...newUser, is_master: !newUser.is_master })}
                                         className={cn(
-                                            "flex items-center gap-2 px-3 py-2 rounded border text-[11px] font-bold transition-all underline decoration-primary/50",
-                                            newUser.is_master ? "bg-purple-500/10 border-purple-500 text-purple-400" : "bg-surface border-border text-secondary"
+                                            'flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer',
+                                            newUser.is_master
+                                                ? 'bg-purple-500/15 border-purple-500 text-purple-500'
+                                                : 'bg-surface border-border text-secondary hover:border-primary'
                                         )}
                                     >
-                                        <Shield size={14} className={newUser.is_master ? "text-purple-400" : "text-secondary"} />
-                                        Admin Master
+                                        <Shield size={14} />
+                                        {newUser.is_master ? 'Admin Master (Acesso Total)' : 'Operador Personalizado'}
                                     </button>
                                 </div>
+
+                                {!newUser.is_master && (
+                                    <PermissionsMatrixEditor value={newPermissions} onChange={setNewPermissions} />
+                                )}
                             </div>
 
-                            <div className="flex gap-3 pt-6">
+                            <div className="flex gap-3 pt-4 border-t border-border/60">
                                 <button
                                     type="button"
                                     onClick={() => setShowCreateModal(false)}
-                                    className="flex-1 px-4 py-2 bg-surface text-secondary hover:text-foreground border border-border rounded-lg text-sm font-bold transition-all"
+                                    className="btn-secondary flex-1"
                                 >
                                     Cancelar
                                 </button>
                                 <button
                                     type="submit"
-                                    className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-bold transition-all shadow-lg"
+                                    disabled={saving}
+                                    className="btn-primary flex-1"
                                 >
-                                    Criar Usuário
+                                    {saving ? 'Salvando...' : 'Criar Usuário'}
                                 </button>
                             </div>
                         </form>

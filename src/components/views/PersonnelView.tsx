@@ -1,17 +1,20 @@
 import { useState, useMemo } from 'react';
-import { Search, Trash2, Plus, Clock, Calendar, Upload, Users } from 'lucide-react';
+import { Search, Trash2, Plus, Clock, Calendar, Upload, Users, Edit2 } from 'lucide-react';
 import { Person, P1Vacation, P1Absence } from '../../types';
-import { differenceInDays, parseISO, startOfDay, endOfMonth, format } from 'date-fns';
+import { differenceInDays, parseISO, startOfDay, format } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { cn } from '../../lib/utils';
+import { PersonnelModal } from './personnel/PersonnelModal';
+import { resolvePersonReadiness } from '../../logic/personnelStatus';
 
 interface PersonnelViewProps {
     filteredPersonnel: Person[];
     searchTerm: string;
     setSearchTerm: (term: string) => void;
-    handleAddPerson: () => void;
+    handleAddPerson: (data: Partial<Person>) => Promise<void>;
     handleUpdatePerson: (id: string, field: string, value: string) => void;
+    handleSavePerson: (id: string, data: Partial<Person>) => Promise<void>;
     handleDeletePerson: (id: string) => void;
     vacations: P1Vacation[];
     absences: P1Absence[];
@@ -28,6 +31,7 @@ export const PersonnelView = ({
     setSearchTerm,
     handleAddPerson,
     handleUpdatePerson,
+    handleSavePerson,
     handleDeletePerson,
     vacations,
     absences,
@@ -35,48 +39,14 @@ export const PersonnelView = ({
     personnelAssignments = {},
     onImportCSV,
 }: PersonnelViewProps) => {
-    const { roles } = useAuth();
-    const canEdit = roles.is_master || roles.module_p1;
+    const { canEditTab } = useAuth();
+    const canEdit = canEditTab('p1-peculio');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+    const [modalOpen, setModalOpen] = useState(false);
+    const [editingPerson, setEditingPerson] = useState<Person | null>(null);
 
-    const getStatusForPerson = (personId: string) => {
-        const [year, month] = currentMonth.split('-').map(Number);
-        const hasVacation = vacations.some(
-            (v) => v.personnel_id === personId && v.month === month && v.year === year
-        );
-        if (hasVacation) {
-            return { type: 'FÉRIAS', category: 'FERIAS' as const, badgeClass: 'bg-amber-500/15 text-amber-500 border-amber-500/25' };
-        }
-
-        const firstDayOfMonth = parseISO(`${currentMonth}-01`);
-        const monthStart = startOfDay(firstDayOfMonth);
-        const monthEnd = endOfMonth(firstDayOfMonth);
-
-        const activeAbsence = absences.find((a) => {
-            if (a.personnel_id !== personId) return false;
-            const start = parseISO(a.start_date);
-            const end = a.end_date ? parseISO(a.end_date) : null;
-            return (
-                start.getTime() <= monthEnd.getTime() &&
-                (end ? end.getTime() >= monthStart.getTime() : true)
-            );
-        });
-
-        if (activeAbsence) {
-            return {
-                type: activeAbsence.type,
-                category: 'AFASTADO' as const,
-                badgeClass: 'bg-rose-500/15 text-rose-500 border-rose-500/25',
-                details: activeAbsence,
-            };
-        }
-
-        return {
-            type: 'ATIVO',
-            category: 'ATIVO' as const,
-            badgeClass: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25',
-        };
-    };
+    const getStatusForPerson = (person: Person) =>
+        resolvePersonReadiness(person, vacations, absences, currentMonth);
 
     const calculateRemainingDays = (endDate: string | null) => {
         if (!endDate) return null;
@@ -91,7 +61,7 @@ export const PersonnelView = ({
     const counts = useMemo(() => {
         const c = { ALL: filteredPersonnel.length, ATIVO: 0, FERIAS: 0, AFASTADO: 0 };
         filteredPersonnel.forEach((p) => {
-            const s = getStatusForPerson(p.id);
+            const s = getStatusForPerson(p);
             c[s.category]++;
         });
         return c;
@@ -99,7 +69,7 @@ export const PersonnelView = ({
 
     const visibleList = useMemo(() => {
         if (statusFilter === 'ALL') return filteredPersonnel;
-        return filteredPersonnel.filter((p) => getStatusForPerson(p.id).category === statusFilter);
+        return filteredPersonnel.filter((p) => getStatusForPerson(p).category === statusFilter);
     }, [filteredPersonnel, statusFilter, vacations, absences, currentMonth]);
 
     return (
@@ -122,7 +92,13 @@ export const PersonnelView = ({
                             </button>
                         )}
                         {canEdit && (
-                            <button onClick={handleAddPerson} className="btn-primary">
+                            <button
+                                onClick={() => {
+                                    setEditingPerson(null);
+                                    setModalOpen(true);
+                                }}
+                                className="btn-primary"
+                            >
                                 <Plus size={16} />
                                 Cadastrar Policial
                             </button>
@@ -189,7 +165,7 @@ export const PersonnelView = ({
                                 <th className="px-4 py-3 w-32">Situação</th>
                                 <th className="px-4 py-3">Detalhes / Observações</th>
                                 <th className="px-4 py-3 w-44">Escala Ordinária</th>
-                                <th className="px-3 py-3 w-12 text-center"></th>
+                                <th className="px-3 py-3 w-24 text-center">Ações</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border/60">
@@ -201,7 +177,7 @@ export const PersonnelView = ({
                                 </tr>
                             ) : (
                                 visibleList.map((p) => {
-                                    const status = getStatusForPerson(p.id);
+                                    const status = getStatusForPerson(p);
                                     const daysLeft =
                                         status.type !== 'ATIVO' && status.details?.end_date
                                             ? calculateRemainingDays(status.details.end_date)
@@ -209,7 +185,7 @@ export const PersonnelView = ({
 
                                     return (
                                         <tr
-                                            key={p.id}
+                                            key={`${p.id}-${p.rank}-${p.id_number}-${p.war_name}-${p.full_name || ''}-${p.role || ''}-${p.status_obs || ''}`}
                                             className="hover:bg-surface-hover/60 transition-colors group"
                                         >
                                             <td className="p-1.5 border-r border-border/40">
@@ -253,35 +229,45 @@ export const PersonnelView = ({
                                             </td>
                                             <td className="px-4 py-2.5 border-r border-border/40 text-xs text-secondary">
                                                 {status.type === 'FÉRIAS' && (
-                                                    <div className="flex items-center gap-2">
-                                                        <Clock size={13} className="text-amber-500" />
-                                                        <span>Escala de Férias Anual</span>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <div className="flex items-center gap-2">
+                                                            <Clock size={13} className="text-amber-500 shrink-0" />
+                                                            <span>{status.obsText || 'Escala de Férias Anual'}</span>
+                                                        </div>
                                                     </div>
                                                 )}
                                                 {status.type !== 'FÉRIAS' && status.type !== 'ATIVO' && (
                                                     <div className="flex flex-col gap-0.5">
                                                         <span className="font-medium text-foreground">
-                                                            {status.details?.observations || 'Afastamento registrado'}
+                                                            {status.details?.observations || status.obsText || 'Afastamento registrado'}
                                                         </span>
-                                                        <div className="flex items-center gap-2 text-[11px]">
-                                                            <span className="flex items-center gap-1">
-                                                                <Calendar size={11} />
-                                                                {status.details?.start_date
-                                                                    ? format(parseISO(status.details.start_date), 'dd/MM/yyyy')
-                                                                    : '-'}
-                                                                {status.details?.end_date &&
-                                                                    ` até ${format(parseISO(status.details.end_date), 'dd/MM/yyyy')}`}
-                                                            </span>
-                                                            {daysLeft !== null && (
-                                                                <span className="text-amber-500 font-semibold">
-                                                                    ({daysLeft}d p/ retorno)
+                                                        {status.details && (
+                                                            <div className="flex items-center gap-2 text-[11px]">
+                                                                <span className="flex items-center gap-1">
+                                                                    <Calendar size={11} />
+                                                                    {status.details?.start_date
+                                                                        ? format(parseISO(status.details.start_date), 'dd/MM/yyyy')
+                                                                        : '-'}
+                                                                    {status.details?.end_date &&
+                                                                        ` até ${format(parseISO(status.details.end_date), 'dd/MM/yyyy')}`}
                                                                 </span>
-                                                            )}
-                                                        </div>
+                                                                {daysLeft !== null && (
+                                                                    <span className="text-amber-500 font-semibold">
+                                                                        ({daysLeft}d p/ retorno)
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 )}
                                                 {status.type === 'ATIVO' && (
-                                                    <span className="text-secondary/60">Pronto para o serviço</span>
+                                                    status.obsText ? (
+                                                        <span className="font-medium text-amber-500">
+                                                            {status.obsText}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-secondary/60">Pronto para o serviço</span>
+                                                    )
                                                 )}
                                             </td>
                                             <td className="px-4 py-2.5 border-r border-border/40 text-xs">
@@ -295,13 +281,27 @@ export const PersonnelView = ({
                                             </td>
                                             <td className="px-2 py-2 text-center">
                                                 {canEdit && (
-                                                    <button
-                                                        onClick={() => handleDeletePerson(p.id)}
-                                                        className="p-1.5 rounded-lg text-danger opacity-0 group-hover:opacity-100 hover:bg-danger/10 transition-all cursor-pointer"
-                                                        title="Mover para a Lixeira"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button
+                                                            onClick={() => {
+                                                                setEditingPerson(p);
+                                                                setModalOpen(true);
+                                                            }}
+                                                            className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                                                            title="Editar Policial"
+                                                            aria-label={`Editar ${p.war_name}`}
+                                                        >
+                                                            <Edit2 size={14} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDeletePerson(p.id)}
+                                                            className="p-1.5 rounded-lg text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                                                            title="Mover para a Lixeira"
+                                                            aria-label={`Excluir ${p.war_name}`}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
                                                 )}
                                             </td>
                                         </tr>
@@ -312,6 +312,22 @@ export const PersonnelView = ({
                     </table>
                 </div>
             </div>
+
+            <PersonnelModal
+                isOpen={modalOpen}
+                person={editingPerson}
+                onClose={() => {
+                    setModalOpen(false);
+                    setEditingPerson(null);
+                }}
+                onSubmit={async (data) => {
+                    if (editingPerson) {
+                        await handleSavePerson(editingPerson.id, data);
+                    } else {
+                        await handleAddPerson(data);
+                    }
+                }}
+            />
         </div>
     );
 };

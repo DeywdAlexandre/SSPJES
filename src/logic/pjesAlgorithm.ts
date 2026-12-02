@@ -111,6 +111,11 @@ export const runPjesGenerator = async (
         personNightShiftCounts[p.id] = 0;
     });
 
+    const extractPersonId = (key: string) => {
+        const lastDash = key.lastIndexOf('-');
+        return lastDash > 0 ? key.slice(0, lastDash) : key;
+    };
+
     // Se estivermos em modo PJES, contamos escalas PJES já existentes
     if (generatorMode === 'PJES') {
         const shiftTypeMap = new Map<string, ShiftType>();
@@ -118,7 +123,7 @@ export const runPjesGenerator = async (
 
         for (const [key, abbrev] of Object.entries(schedules)) {
             if (!abbrev) continue;
-            const [pId] = key.split('-');
+            const pId = extractPersonId(key);
             const stFound = shiftTypeMap.get(abbrev);
             if (personShiftCounts[pId] !== undefined) {
                 personShiftCounts[pId] += getShiftWeight(stFound);
@@ -131,7 +136,7 @@ export const runPjesGenerator = async (
         // Se estivermos em modo DIARIAS, contamos diárias já existentes
         for (const [key, typeId] of Object.entries(diariaSchedules)) {
             if (!typeId) continue;
-            const [pId] = key.split('-');
+            const pId = extractPersonId(key);
             if (personShiftCounts[pId] !== undefined) {
                 personShiftCounts[pId] += 1; // Diária sempre 1
             }
@@ -186,6 +191,12 @@ export const runPjesGenerator = async (
                     for (const p of personnel) {
                         const vol = volunteers[p.id];
                         if (!vol) continue;
+
+                        const obsNorm = (p.status_obs || '')
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .toUpperCase();
+                        if (obsNorm.includes('INDISPONIVEL')) continue;
 
                         // Isolação de Voluntariado
                         if (generatorMode === 'PJES' && !vol.is_volunteer) continue;

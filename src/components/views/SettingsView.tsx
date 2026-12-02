@@ -1,10 +1,24 @@
-import React, { useState } from 'react';
-import { Save, Upload, ShieldCheck, AlertTriangle, RefreshCw, Cloud, Sun, Moon, Settings } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+    Save,
+    Upload,
+    ShieldCheck,
+    AlertTriangle,
+    RefreshCw,
+    Cloud,
+    Sun,
+    Moon,
+    Settings,
+    DatabaseBackup,
+} from 'lucide-react';
 import { backupDatabase, restoreDatabase } from '../../utils/backupService';
 import { RobotHeuristicsSettings } from '../RobotHeuristicsSettings';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { cn } from '../../lib/utils';
+import { firebaseProjectId, isFirebaseConfigured } from '../../lib/firebase';
+import { getLocalStorageSummary, migrateLocalStorageToFirestore } from '../../services';
 
 interface SettingsViewProps {
     onRestoreComplete: () => void;
@@ -12,8 +26,13 @@ interface SettingsViewProps {
 
 export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
     const { theme, setTheme } = useTheme();
+    const { roles, canEditTab } = useAuth();
+    const canEdit = canEditTab('settings');
     const [status, setStatus] = useState<'idle' | 'working' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
+    const [migratingLocal, setMigratingLocal] = useState(false);
+
+    const localSummary = useMemo(() => getLocalStorageSummary(), [status]);
 
     const handleBackup = async () => {
         setStatus('working');
@@ -35,7 +54,9 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
     const handleRestore = async () => {
         if (
             !confirm(
-                'ATENÇÃO: Restaurar um backup substituirá os dados atuais no navegador. Esta ação não pode ser desfeita. Deseja continuar?'
+                `ATENÇÃO: Restaurar um backup gravará os dados do arquivo no ${
+                    isFirebaseConfigured ? 'Cloud Firestore (9ª CIPM)' : 'navegador atual'
+                }. Deseja continuar?`
             )
         ) {
             return;
@@ -55,6 +76,39 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
         } catch (error: any) {
             setStatus('error');
             setMessage(`Falha na restauração: ${error.message}`);
+        }
+    };
+
+    const handleMigrateLocalToCloud = async () => {
+        if (localSummary.totalRecords === 0) {
+            setStatus('error');
+            setMessage('Nenhum dado local encontrado no navegador para enviar.');
+            return;
+        }
+
+        if (
+            !confirm(
+                `Deseja enviar ${localSummary.totalRecords} registro(s) salvos localmente neste navegador para o Cloud Firestore (${firebaseProjectId})?`
+            )
+        ) {
+            return;
+        }
+
+        setMigratingLocal(true);
+        setStatus('working');
+        setMessage('Enviando dados locais do navegador para o Cloud Firestore...');
+        try {
+            const { migratedCount } = await migrateLocalStorageToFirestore();
+            setStatus('success');
+            setMessage(
+                `Migração concluída com sucesso!\n${migratedCount} registro(s) sincronizados com o projeto ${firebaseProjectId}.`
+            );
+            onRestoreComplete();
+        } catch (error: any) {
+            setStatus('error');
+            setMessage(`Falha na migração para o Firebase: ${error.message}`);
+        } finally {
+            setMigratingLocal(false);
         }
     };
 
@@ -124,18 +178,76 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
                             <Cloud size={20} />
                         </div>
                         <div>
-                            <h2 className="text-base font-bold text-foreground">Modo Web — Armazenamento Local</h2>
+                            <h2 className="text-base font-bold text-foreground">
+                                {isFirebaseConfigured
+                                    ? `Conectado ao Firebase — Projeto ${firebaseProjectId}`
+                                    : 'Modo Web — Armazenamento Local'}
+                            </h2>
                             <p className="text-xs text-secondary">
-                                Pronto para conectar Firebase Auth + Cloud Firestore
+                                {isFirebaseConfigured
+                                    ? 'Firebase Authentication + Cloud Firestore ativos em southamerica-east1 (9ª CIPM)'
+                                    : 'Pronto para conectar Firebase Auth + Cloud Firestore'}
                             </p>
                         </div>
                     </div>
-                    <span className="badge-pill bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 uppercase">
-                        Web Ready
+                    <span
+                        className={cn(
+                            'badge-pill uppercase border',
+                            isFirebaseConfigured
+                                ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25'
+                                : 'bg-amber-500/15 text-amber-500 border-amber-500/25'
+                        )}
+                    >
+                        {isFirebaseConfigured ? 'Cloud Ativo' : 'Modo Local'}
                     </span>
                 </div>
-                <div className="p-5 text-sm text-secondary leading-relaxed">
-                    Os dados desta sessão estão sendo persistidos localmente no navegador (<code className="font-mono text-primary">localStorage</code>) pela camada modular em <code className="font-mono text-primary">src/services/</code>. Consulte <code className="font-mono text-primary">docs/DATABASE_FIREBASE.md</code> para conectar ao Firebase.
+                <div className="p-5 text-sm text-secondary leading-relaxed space-y-4">
+                    {isFirebaseConfigured ? (
+                        <p>
+                            Todos os módulos (Efetivo, Escalas PJES, Diárias, P1/BI e Frota SS-TRANS) estão
+                            sincronizados com o banco em nuvem <code className="font-mono text-primary">{firebaseProjectId}</code>.
+                        </p>
+                    ) : (
+                        <p>
+                            Os dados desta sessão estão sendo persistidos localmente no navegador (<code className="font-mono text-primary">localStorage</code>) pela camada modular em <code className="font-mono text-primary">src/services/</code>. Consulte <code className="font-mono text-primary">docs/DATABASE_FIREBASE.md</code> para conectar ao Firebase.
+                        </p>
+                    )}
+
+                    {isFirebaseConfigured && roles.is_master && (
+                        <div className="p-4 rounded-xl bg-elevated border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                                    <DatabaseBackup size={17} className="text-primary" />
+                                    <span>Enviar Dados Locais do Navegador para o Firebase</span>
+                                </div>
+                                <p className="text-xs text-secondary">
+                                    {localSummary.totalRecords > 0 ? (
+                                        <>
+                                            Detectados <strong>{localSummary.totalRecords}</strong> registro(s) locais:{' '}
+                                            {localSummary.personnelCount} policial(is), {localSummary.schedulesCount} plantão(ões) PJES,{' '}
+                                            {localSummary.diariasCount} diária(s), {localSummary.rostersCount} escala(s) ordinária(s),{' '}
+                                            {localSummary.boletinsCount} BI(s) e {localSummary.vehiclesCount} viatura(s).
+                                        </>
+                                    ) : (
+                                        'Nenhum dado operacional pendente encontrado no armazenamento local deste navegador.'
+                                    )}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleMigrateLocalToCloud}
+                                disabled={migratingLocal || localSummary.totalRecords === 0}
+                                className="btn-primary shrink-0 px-4 py-2 text-xs disabled:opacity-50"
+                            >
+                                {migratingLocal ? (
+                                    <RefreshCw size={15} className="animate-spin" />
+                                ) : (
+                                    <Cloud size={15} />
+                                )}
+                                {migratingLocal ? 'Enviando...' : 'Migrar para Nuvem'}
+                            </button>
+                        </div>
+                    )}
                 </div>
             </section>
 
@@ -145,47 +257,57 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
             </section>
 
             {/* Backup e Restauração */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="card-panel p-6 space-y-4">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-primary/10 rounded-xl text-primary">
-                            <Save size={20} />
+            {canEdit && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="card-panel p-6 space-y-4">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 bg-primary/10 rounded-xl text-primary">
+                                <Save size={20} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-foreground">Exportar Backup JSON</h3>
+                                <p className="text-xs text-secondary">
+                                    {isFirebaseConfigured
+                                        ? 'Baixa cópia completa das coleções do Cloud Firestore'
+                                        : 'Baixa todos os dados atuais em um arquivo único'}
+                                </p>
+                            </div>
                         </div>
-                        <div>
-                            <h3 className="text-base font-bold text-foreground">Exportar Backup JSON</h3>
-                            <p className="text-xs text-secondary">Baixa todos os dados atuais em um arquivo único</p>
-                        </div>
+                        <button
+                            onClick={handleBackup}
+                            disabled={status === 'working'}
+                            className="btn-secondary w-full py-2.5"
+                        >
+                            {status === 'working' ? <RefreshCw className="animate-spin" size={16} /> : <Save size={16} />}
+                            Baixar Backup (.json)
+                        </button>
                     </div>
-                    <button
-                        onClick={handleBackup}
-                        disabled={status === 'working'}
-                        className="btn-secondary w-full py-2.5"
-                    >
-                        {status === 'working' ? <RefreshCw className="animate-spin" size={16} /> : <Save size={16} />}
-                        Baixar Backup (.json)
-                    </button>
-                </div>
 
-                <div className="card-panel p-6 space-y-4">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-rose-500/10 rounded-xl text-rose-500">
-                            <Upload size={20} />
+                    <div className="card-panel p-6 space-y-4">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 bg-rose-500/10 rounded-xl text-rose-500">
+                                <Upload size={20} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-foreground">Restaurar Backup JSON</h3>
+                                <p className="text-xs text-secondary">
+                                    {isFirebaseConfigured
+                                        ? 'Importa um backup JSON diretamente para o Cloud Firestore'
+                                        : 'Substitui os dados atuais pelos do arquivo importado'}
+                                </p>
+                            </div>
                         </div>
-                        <div>
-                            <h3 className="text-base font-bold text-foreground">Restaurar Backup JSON</h3>
-                            <p className="text-xs text-secondary">Substitui os dados atuais pelos do arquivo importado</p>
-                        </div>
+                        <button
+                            onClick={handleRestore}
+                            disabled={status === 'working'}
+                            className="btn-secondary w-full py-2.5 hover:border-rose-500/40"
+                        >
+                            {status === 'working' ? <RefreshCw className="animate-spin" size={16} /> : <Upload size={16} />}
+                            Importar Arquivo (.json)
+                        </button>
                     </div>
-                    <button
-                        onClick={handleRestore}
-                        disabled={status === 'working'}
-                        className="btn-secondary w-full py-2.5 hover:border-rose-500/40"
-                    >
-                        {status === 'working' ? <RefreshCw className="animate-spin" size={16} /> : <Upload size={16} />}
-                        Importar Arquivo (.json)
-                    </button>
                 </div>
-            </div>
+            )}
 
             {/* Status Feedback */}
             {status !== 'idle' && (
@@ -199,25 +321,14 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
                             : 'bg-blue-500/10 border-blue-500/25 text-blue-500'
                     )}
                 >
-                    <div className="mt-0.5">
-                        {status === 'success' ? (
-                            <ShieldCheck size={20} />
-                        ) : status === 'error' ? (
-                            <AlertTriangle size={20} />
-                        ) : (
-                            <RefreshCw className="animate-spin" size={20} />
-                        )}
-                    </div>
-                    <div>
-                        <h4 className="font-bold text-foreground text-sm">
-                            {status === 'success'
-                                ? 'Operação Concluída'
-                                : status === 'error'
-                                ? 'Erro na Operação'
-                                : 'Processando...'}
-                        </h4>
-                        <p className="text-xs whitespace-pre-wrap leading-relaxed mt-0.5">{message}</p>
-                    </div>
+                    {status === 'success' ? (
+                        <ShieldCheck size={22} className="shrink-0" />
+                    ) : status === 'error' ? (
+                        <AlertTriangle size={22} className="shrink-0" />
+                    ) : (
+                        <RefreshCw size={22} className="animate-spin shrink-0" />
+                    )}
+                    <div className="whitespace-pre-line text-sm font-medium">{message}</div>
                 </div>
             )}
         </div>

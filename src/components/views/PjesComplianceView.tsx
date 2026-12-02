@@ -3,6 +3,8 @@ import { ShiftType, DiariaType, ScheduleMap } from '../../types';
 import { cn } from '../../lib/utils';
 import { TrendingUp, Target, BarChart3, Shield, Coins } from 'lucide-react';
 import { getShiftWeight, getExpectedQuota } from '../../logic/quotaService';
+import { PageHeader } from '../ui/PageHeader';
+import { StatCard } from '../ui/StatCard';
 
 interface PjesComplianceViewProps {
     shiftTypes: ShiftType[];
@@ -86,96 +88,101 @@ export const PjesComplianceView = ({
         };
     }, [pjesCompliance, diariaCompliance]);
 
-    const TableSection = ({ title, icon: Icon, data, colorClass, typeLabel }: {
+    const TableSection = ({ title, icon: Icon, data, colorClass, badgeBgClass, typeLabel }: {
         title: string,
         icon: any,
         data: any[],
         colorClass: string,
+        badgeBgClass: string,
         typeLabel: string
     }) => (
-        <div className="space-y-4">
-            <div className="flex items-center gap-2 px-2">
+        <div className="space-y-3">
+            <div className="flex items-center gap-2.5 px-1">
                 <Icon size={18} className={colorClass} />
                 <h3 className="font-bold text-foreground uppercase tracking-wider text-sm">{title}</h3>
-                <div className="h-px bg-border flex-1 ml-2 opacity-30" />
+                <div className="h-px bg-border flex-1 ml-2" />
             </div>
 
-            <div className="bg-background border border-border rounded-xl overflow-hidden shadow-2xl">
-                <table className="w-full text-sm border-collapse">
-                    <thead className="bg-sidebar text-secondary uppercase text-[10px] font-bold tracking-widest">
-                        <tr>
-                            <th className="px-4 py-3 text-left border-b border-border">Modalidade</th>
-                            <th className="px-4 py-3 text-center border-b border-border">Peso ({typeLabel}/Dia)</th>
-                            <th className="px-4 py-3 text-center border-b border-border">Meta Planejada</th>
-                            <th className="px-4 py-3 text-center border-b border-border">Total Efetivado</th>
-                            <th className="px-4 py-3 text-center border-b border-border">Diferença (Saldo)</th>
-                            <th className="px-4 py-3 text-center border-b border-border w-48">Status / Progresso</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/20">
-                        {data.map((item: any) => (
-                            <tr key={item.id} className="hover:bg-surface-hover transition-colors group">
-                                <td className="px-4 py-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className={cn("w-8 h-8 rounded flex items-center justify-center font-bold text-xs bg-opacity-10", colorClass.replace('text-', 'bg-').replace('text-', 'text-'))}>
-                                            <span className={colorClass}>{item.abbreviation}</span>
-                                        </div>
-                                        <div>
-                                            <p className="font-bold text-foreground group-hover:text-primary transition-colors">{item.name}</p>
-                                            <p className="text-[10px] text-secondary uppercase tracking-tighter opacity-70">ID: {item.id}</p>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="px-4 py-4 text-center">
-                                    <span className={cn(
-                                        "px-2 py-1 rounded text-[10px] font-bold bg-opacity-20",
-                                        getShiftWeight(item) === 2 ? "bg-purple-500 text-purple-400" : "bg-blue-500 text-blue-400"
-                                    )}>
-                                        {getShiftWeight(item)} {typeLabel.toUpperCase()}
-                                    </span>
-                                </td>
-                                <td className="px-4 py-4 text-center font-bold text-secondary">
-                                    {item.target > 0 ? item.target : <span className="opacity-20 italic">Não definida</span>}
-                                </td>
-                                <td className="px-4 py-4 text-center font-bold text-foreground">
-                                    {item.effectiveCotas}
-                                </td>
-                                <td className={cn(
-                                    "px-4 py-4 text-center font-black text-base",
-                                    item.diff === 0 ? "text-success" : item.diff > 0 ? "text-primary" : "text-danger"
-                                )}>
-                                    {item.diff > 0 ? `+${item.diff}` : item.diff}
-                                </td>
-                                <td className="px-4 py-4 min-w-[180px]">
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between text-[10px] font-bold uppercase">
-                                            <span className={cn(
-                                                item.status === 'success' ? "text-success" : item.status === 'exceeded' ? "text-primary" : "text-warning"
-                                            )}>
-                                                {item.status === 'success' ? 'Meta Atingida' : item.status === 'exceeded' ? 'Meta Excedida' : 'Pendente'}
-                                            </span>
-                                            <span className="text-secondary">{Math.round(item.percent)}%</span>
-                                        </div>
-                                        <div className="w-full bg-[#333] h-1.5 rounded-full overflow-hidden">
-                                            <div
-                                                className={cn(
-                                                    "h-full transition-all duration-500",
-                                                    item.status === 'success' ? "bg-success shadow-[0_0_8px_rgba(34,197,94,0.4)]" :
-                                                        item.status === 'exceeded' ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.4)]" : "bg-warning shadow-[0_0_8px_rgba(234,179,8,0.4)]"
-                                                )}
-                                                style={{ width: `${Math.min(100, item.percent)}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </td>
+            <div className="card-panel overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm border-collapse min-w-[680px]">
+                        <thead className="bg-elevated text-secondary uppercase text-[10px] font-bold tracking-widest">
+                            <tr>
+                                <th className="px-4 py-3 text-left border-b border-border">Modalidade</th>
+                                <th className="px-4 py-3 text-center border-b border-border">Peso ({typeLabel}/Dia)</th>
+                                <th className="px-4 py-3 text-center border-b border-border">Meta Planejada</th>
+                                <th className="px-4 py-3 text-center border-b border-border">Total Efetivado</th>
+                                <th className="px-4 py-3 text-center border-b border-border">Diferença (Saldo)</th>
+                                <th className="px-4 py-3 text-center border-b border-border w-48">Status / Progresso</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                            {data.map((item: any) => (
+                                <tr key={item.id} className="hover:bg-surface-hover transition-colors group">
+                                    <td className="px-4 py-3.5">
+                                        <div className="flex items-center gap-3">
+                                            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs shrink-0", badgeBgClass)}>
+                                                {item.abbreviation}
+                                            </div>
+                                            <div>
+                                                <p className="font-bold text-foreground group-hover:text-primary transition-colors">{item.name}</p>
+                                                <p className="text-[10px] text-secondary uppercase tracking-tight">ID: {item.id}</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-3.5 text-center">
+                                        <span className={cn(
+                                            "px-2.5 py-1 rounded-md text-[10px] font-bold inline-block",
+                                            getShiftWeight(item) === 2
+                                                ? "bg-purple-500/15 text-purple-500 border border-purple-500/25"
+                                                : "bg-blue-500/15 text-blue-500 border border-blue-500/25"
+                                        )}>
+                                            {getShiftWeight(item)} {typeLabel.toUpperCase()}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-3.5 text-center font-bold font-mono tabular-nums text-secondary">
+                                        {item.target > 0 ? item.target : <span className="text-secondary/60 italic font-sans font-normal text-xs">Não definida</span>}
+                                    </td>
+                                    <td className="px-4 py-3.5 text-center font-bold font-mono tabular-nums text-foreground">
+                                        {item.effectiveCotas}
+                                    </td>
+                                    <td className={cn(
+                                        "px-4 py-3.5 text-center font-black font-mono tabular-nums text-base",
+                                        item.diff === 0 ? "text-success" : item.diff > 0 ? "text-primary" : "text-danger"
+                                    )}>
+                                        {item.diff > 0 ? `+${item.diff}` : item.diff}
+                                    </td>
+                                    <td className="px-4 py-3.5 min-w-[180px]">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between text-[10px] font-bold uppercase">
+                                                <span className={cn(
+                                                    item.status === 'success' ? "text-success" : item.status === 'exceeded' ? "text-primary" : "text-warning"
+                                                )}>
+                                                    {item.status === 'success' ? 'Meta Atingida' : item.status === 'exceeded' ? 'Meta Excedida' : 'Pendente'}
+                                                </span>
+                                                <span className="text-secondary font-mono tabular-nums">{Math.round(item.percent)}%</span>
+                                            </div>
+                                            <div className="w-full bg-surface-hover border border-border/60 h-2 rounded-full overflow-hidden">
+                                                <div
+                                                    className={cn(
+                                                        "h-full transition-all duration-500 rounded-full",
+                                                        item.status === 'success' ? "bg-success" :
+                                                            item.status === 'exceeded' ? "bg-primary" : "bg-warning"
+                                                    )}
+                                                    style={{ width: `${Math.min(100, item.percent)}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
                 {data.length === 0 && (
                     <div className="p-12 text-center text-secondary">
-                        <BarChart3 className="mx-auto mb-4 opacity-10" size={48} />
-                        <p>Nenhuma modalidade disponível para esta categoria.</p>
+                        <BarChart3 className="mx-auto mb-3 opacity-30" size={40} />
+                        <p className="text-sm">Nenhuma modalidade disponível para esta categoria.</p>
                     </div>
                 )}
             </div>
@@ -183,41 +190,38 @@ export const PjesComplianceView = ({
     );
 
     return (
-        <div className="space-y-8 animate-fade-in p-2 pb-10">
-            <div>
-                <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Conferência de Cotas</h2>
-                <p className="text-secondary text-sm">Validando o efetivo planejado vs. escalado para <span className="text-primary font-bold uppercase">{monthLabel}</span></p>
-            </div>
+        <div className="space-y-6 animate-fade-in pb-10">
+            <PageHeader
+                icon={<BarChart3 size={22} />}
+                title="Conferência de Cotas"
+                subtitle={
+                    <>
+                        Validando o efetivo planejado vs. escalado para{' '}
+                        <span className="text-primary font-semibold uppercase">{monthLabel}</span>
+                    </>
+                }
+            />
 
             {/* Cards de Resumo */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-sidebar border border-border/50 p-4 rounded-xl shadow-lg flex items-center gap-4 hover:border-primary/50 transition-colors">
-                    <div className="p-3 bg-primary/10 rounded-lg text-primary">
-                        <Target size={24} />
-                    </div>
-                    <div>
-                        <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Geral Planejado</p>
-                        <p className="text-2xl font-black text-foreground">{globalStats.totalTarget}</p>
-                    </div>
-                </div>
-                <div className="bg-sidebar border border-border/50 p-4 rounded-xl shadow-lg flex items-center gap-4 hover:border-success/50 transition-colors">
-                    <div className="p-3 bg-success/10 rounded-lg text-success">
-                        <TrendingUp size={24} />
-                    </div>
-                    <div>
-                        <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Geral Efetivado</p>
-                        <p className="text-2xl font-black text-foreground">{globalStats.totalEffective}</p>
-                    </div>
-                </div>
-                <div className="bg-sidebar border border-border/50 p-4 rounded-xl shadow-lg flex items-center gap-4 hover:border-purple-500/50 transition-colors">
-                    <div className="p-3 bg-purple-500/10 rounded-lg text-purple-400">
-                        <BarChart3 size={24} />
-                    </div>
-                    <div>
-                        <p className="text-[10px] font-bold text-secondary uppercase tracking-widest text-shadow">Aproveitamento Global</p>
-                        <p className="text-2xl font-black text-foreground">{globalStats.percent.toFixed(1)}%</p>
-                    </div>
-                </div>
+                <StatCard
+                    icon={<Target size={20} />}
+                    label="Geral Planejado"
+                    value={globalStats.totalTarget}
+                    tone="blue"
+                />
+                <StatCard
+                    icon={<TrendingUp size={20} />}
+                    label="Geral Efetivado"
+                    value={globalStats.totalEffective}
+                    tone="emerald"
+                />
+                <StatCard
+                    icon={<BarChart3 size={20} />}
+                    label="Aproveitamento Global"
+                    value={`${globalStats.percent.toFixed(1)}%`}
+                    tone="purple"
+                />
             </div>
 
             <TableSection
@@ -225,6 +229,7 @@ export const PjesComplianceView = ({
                 icon={Shield}
                 data={pjesCompliance}
                 colorClass="text-primary"
+                badgeBgClass="bg-primary/15 text-primary border border-primary/20"
                 typeLabel="Cotas"
             />
 
@@ -233,6 +238,7 @@ export const PjesComplianceView = ({
                 icon={Coins}
                 data={diariaCompliance}
                 colorClass="text-amber-500"
+                badgeBgClass="bg-amber-500/15 text-amber-500 border border-amber-500/20"
                 typeLabel="Diárias"
             />
         </div>

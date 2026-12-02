@@ -69,34 +69,34 @@ export const PjesScaleOutputView = ({
 
     // Consolidar dados da escala por dia usando a lógica centralizada
     const dailyAssignments = useMemo(() => {
-        return generateDailyAssignments(schedules, internalPersonnelMap, activeShiftType, ome, isDiaria);
-    }, [schedules, internalPersonnelMap, activeShiftType, ome, isDiaria]);
+        return generateDailyAssignments(schedules, internalPersonnelMap, activeShiftType, ome, isDiaria, daysInMonth);
+    }, [schedules, internalPersonnelMap, activeShiftType, ome, isDiaria, daysInMonth]);
 
     const totalCotas = dailyAssignments.reduce((acc, curr) => acc + (Number(curr.cotas) || 0), 0);
 
     return (
-        <div className="space-y-6 animate-fade-in p-4 bg-white text-black min-h-screen">
+        <div className="space-y-6 animate-fade-in pb-10">
             {/* Header de Controle (Não impresso) */}
-            <header className="flex items-center justify-between border-b pb-4 mb-4 print:hidden px-4 py-2 bg-gray-100 rounded-lg no-print">
-                <div className="flex gap-6 items-center">
-                    <div className="flex flex-col">
-                        <label className="text-[10px] font-bold text-gray-500 uppercase">Título da Escala</label>
+            <header className="card-panel p-4 flex flex-wrap items-center justify-between gap-4 no-print">
+                <div className="flex flex-wrap gap-4 items-center">
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[11px] font-bold text-secondary uppercase tracking-wider">Título da Escala</label>
                         <input
                             value={local}
                             onChange={e => setLocal(e.target.value.toUpperCase())}
-                            className="bg-white border border-gray-300 px-2 py-1 rounded text-sm font-bold w-64"
+                            className="input-field font-bold w-full sm:w-64"
                         />
                     </div>
-                    <div className="flex flex-col">
-                        <label className="text-[10px] font-bold text-gray-500 uppercase">OME</label>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[11px] font-bold text-secondary uppercase tracking-wider">OME</label>
                         <input
                             value={ome}
                             onChange={e => setOme(e.target.value.toUpperCase())}
-                            className="bg-white border border-gray-300 px-2 py-1 rounded text-sm font-bold w-32"
+                            className="input-field font-bold w-full sm:w-32"
                         />
                     </div>
                 </div>
-                <div className="flex gap-4">
+                <div className="flex flex-wrap gap-3">
                     <button
                         onClick={() => {
                             console.log('Baixar Excel clicked');
@@ -114,30 +114,31 @@ export const PjesScaleOutputView = ({
                                 alert('Erro ao gerar Excel. Verifique o console.');
                             }
                         }}
-                        className="flex items-center gap-2 bg-[#217346] text-white px-4 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition-all shadow-md group border border-[#1e613c]"
+                        className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
                     >
-                        <FileSpreadsheet size={16} className="group-hover:scale-110 transition-transform" />
-                        BAIXAR EXCEL
+                        <FileSpreadsheet size={16} />
+                        Baixar Excel
                     </button>
                     <button
                         onClick={handleCopyForSEI}
-                        className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition-all shadow-md group"
+                        className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
                     >
-                        <Copy size={16} className="group-hover:scale-110 transition-transform" />
-                        COPIAR P/ SEI
+                        <Copy size={16} />
+                        Copiar p/ SEI
                     </button>
                     <button
                         onClick={() => window.print()}
-                        className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition-all shadow-md group"
+                        className="btn-primary"
                     >
-                        <Printer size={16} className="group-hover:scale-110 transition-transform" />
-                        IMPRIMIR ESCALA
+                        <Printer size={16} />
+                        Imprimir PDF
                     </button>
                 </div>
             </header>
 
             {/* Modelo de Escala (O que será impresso) */}
-            <div id="pjes-scale-output" className="printable-content max-w-4xl mx-auto border-2 border-black p-1 shadow-xl print:shadow-none print:border-none bg-white">
+            <div className="overflow-x-auto pb-4">
+                <div id="pjes-scale-output" className="printable-content max-w-4xl mx-auto border-2 border-black p-1 shadow-xl print:shadow-none print:border-none bg-white text-black">
                 {/* Título Principal */}
                 <div className="bg-[#c6efce] border border-black p-2 text-center font-bold text-sm uppercase mb-[-1px]">
                     ESCALA {local} - {ome} – {monthLabel}
@@ -190,6 +191,7 @@ export const PjesScaleOutputView = ({
                         </tr>
                     </tbody>
                 </table>
+                </div>
             </div>
 
             {/* Estilo para Impressão */}

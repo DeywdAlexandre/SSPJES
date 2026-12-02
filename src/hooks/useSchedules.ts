@@ -2,17 +2,20 @@ import { useState, useEffect, useRef } from 'react';
 import { scheduleService } from '../services';
 import { ScheduleMap } from '../types';
 
-export const useSchedules = (activeTab: string, currentMonth: string) => {
+export const useSchedules = (activeTab: string, currentMonth: string, enabled = true) => {
     const [schedules, setSchedules] = useState<ScheduleMap>({});
     const isMounted = useRef(true);
 
     useEffect(() => {
         isMounted.current = true;
-        loadSchedules();
         return () => { isMounted.current = false; };
     }, []);
 
     const loadSchedules = async (retries = 5) => {
+        if (!enabled) {
+            setSchedules({});
+            return;
+        }
         try {
             const result = await scheduleService.getByMonth(currentMonth);
             const scheduleMap: ScheduleMap = {};
@@ -37,7 +40,14 @@ export const useSchedules = (activeTab: string, currentMonth: string) => {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
             await scheduleService.updateOrCreate(personnelId, dateIso, value);
             if (!value) await new Promise(r => setTimeout(r, 50));
-            setSchedules(prev => ({ ...prev, [`${personnelId}-${day}`]: value.toUpperCase() }));
+            setSchedules(prev => {
+                const next = { ...prev };
+                const key = `${personnelId}-${day}`;
+                const clean = (value || '').trim().toUpperCase();
+                if (!clean) delete next[key];
+                else next[key] = clean;
+                return next;
+            });
         } catch (err) {
             console.error("Erro ao salvar escala:", err);
         }
@@ -70,7 +80,7 @@ export const useSchedules = (activeTab: string, currentMonth: string) => {
 
     useEffect(() => {
         loadSchedules();
-    }, [currentMonth]);
+    }, [currentMonth, enabled]);
 
     return {
         schedules,

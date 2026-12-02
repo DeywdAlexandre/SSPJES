@@ -1,5 +1,7 @@
 import React from 'react';
-import { FileText } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { getFirstAllowedTab } from '../lib/permissions';
 import { DashboardView } from "./views/DashboardView";
 import { PersonnelView } from "./views/PersonnelView";
 import { P1DashboardView } from "./views/P1DashboardView";
@@ -51,6 +53,7 @@ interface ViewRouterProps {
     handleNavigate: (tab: string, subTab?: string) => void;
     handleUpdatePerson: any;
     handleAddPerson: any;
+    handleSavePerson: any;
     handleDeletePerson: any;
     handleAddVacation: any;
     handleRemoveVacation: any;
@@ -100,6 +103,7 @@ export const ViewRouter = ({
     handleNavigate,
     handleUpdatePerson,
     handleAddPerson,
+    handleSavePerson,
     handleDeletePerson,
     handleAddVacation,
     handleRemoveVacation,
@@ -120,11 +124,46 @@ export const ViewRouter = ({
     diariaSchedules,
     handleClearMonth
 }: ViewRouterProps) => {
-    const { tabs, activeTabId } = useTabs();
+    const { tabs, activeTabId, openTab, setActiveTab } = useTabs();
+    const { user, canViewTabType } = useAuth();
     const activeTabObj = tabs.find(t => t.id === activeTabId);
 
     // Switch between new tab system and legacy state for migration
     const currentViewType = activeTabObj?.type || legacyActiveTab;
+
+    if (!canViewTabType(currentViewType)) {
+        const firstAllowed = getFirstAllowedTab(user);
+        return (
+            <div className="flex items-center justify-center min-h-[420px] p-6">
+                <div className="card-panel max-w-md w-full p-8 text-center space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-danger/10 text-danger border border-danger/25 flex items-center justify-center mx-auto">
+                        <Lock size={26} />
+                    </div>
+                    <h2 className="text-xl font-bold text-foreground">Acesso Restrito</h2>
+                    <p className="text-sm text-secondary leading-relaxed">
+                        Seu perfil não possui permissão para visualizar esta aba. Solicite a liberação ao Administrador Master.
+                    </p>
+                    {firstAllowed && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab(null);
+                                handleNavigate(firstAllowed.tabType);
+                                openTab({
+                                    id: firstAllowed.id,
+                                    type: firstAllowed.tabType as any,
+                                    title: firstAllowed.title,
+                                });
+                            }}
+                            className="btn-primary px-5 py-2.5 text-sm mx-auto"
+                        >
+                            Ir para {firstAllowed.title}
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
     switch (currentViewType) {
         case "dashboard":
@@ -170,6 +209,7 @@ export const ViewRouter = ({
                     setSearchTerm={setSearchTerm}
                     handleAddPerson={handleAddPerson}
                     handleUpdatePerson={handleUpdatePerson}
+                    handleSavePerson={handleSavePerson}
                     handleDeletePerson={handleDeletePerson}
                     vacations={vacations}
                     absences={absences}
@@ -223,13 +263,15 @@ export const ViewRouter = ({
             );
 
         case "fleet":
-            return <SSTransFleetView />;
+            return <SSTransFleetView personnel={personnel} />;
 
         case "pjes-grade":
         case "pjes":
             return (
                 <PjesGradeView
                     personnel={personnel}
+                    vacations={vacations}
+                    absences={absences}
                     schedules={schedules}
                     shiftTypes={shiftTypes}
                     loading={loading}
@@ -262,6 +304,9 @@ export const ViewRouter = ({
                 <PjesModalitiesView
                     shiftTypes={shiftTypes}
                     onUpdateRules={handleUpdateShiftRules}
+                    onDeleteShiftType={handleDeleteShiftType}
+                    setEditingShift={setEditingShift}
+                    setShowShiftModal={setShowShiftModal}
                     diariaData={diariaData}
                 />
             );

@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
     P1_BOLETINS: 'pmpe_web_p1_boletins',
     P1_BOLETIN_SECTIONS: 'pmpe_web_p1_boletin_sections',
     VEHICLES: 'pmpe_web_vehicles',
+    RENTAL_COMPANIES: 'pmpe_web_rental_companies',
     VEHICLE_LOGS: 'pmpe_web_vehicle_logs',
     MAINTENANCE_NOTES: 'pmpe_web_maintenance_notes',
     ROBOT_SETTINGS: 'pmpe_web_robot_settings',
@@ -131,6 +132,42 @@ export function writeStore<T>(key: string, data: T): void {
     } catch (err) {
         console.error(`Erro ao salvar chave ${key}:`, err);
         throw err;
+    }
+}
+
+export function recordAuditLog(
+    collectionName: string,
+    recordId: string,
+    action: 'create' | 'update' | 'delete',
+    oldData: any,
+    newData: any
+): void {
+    if (typeof window === 'undefined') return;
+    try {
+        let adminName = 'Sistema Local';
+        let adminId = 'web_master';
+        const sessionRaw = localStorage.getItem('pmpe_web_session');
+        if (sessionRaw && sessionRaw !== 'null') {
+            const session = JSON.parse(sessionRaw);
+            adminName = session?.name || session?.email || adminName;
+            adminId = session?.id || adminId;
+        }
+
+        const logs = readStore<any[]>(STORAGE_KEYS.AUDIT_LOGS, []);
+        logs.unshift({
+            id: generateId('aud'),
+            collection_name: collectionName,
+            record_id: String(recordId),
+            action,
+            old_data: oldData ?? null,
+            new_data: newData ?? null,
+            admin_id: adminId,
+            expand: { admin_id: { name: adminName } },
+            created: new Date().toISOString(),
+        });
+        writeStore(STORAGE_KEYS.AUDIT_LOGS, logs.slice(0, 200));
+    } catch (err) {
+        console.error('Erro ao gravar log de auditoria:', err);
     }
 }
 
