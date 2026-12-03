@@ -1,4 +1,20 @@
-import { Person, ShiftType, ScheduleMap, DiariaType, RobotWeights, SchedulingRules } from "../types";
+import {
+    Person,
+    ShiftType,
+    ScheduleMap,
+    DiariaType,
+    RobotWeights,
+    SchedulingRules,
+    P1Vacation,
+    P1Absence,
+    MonthlyRoster,
+    ScheduleBlock,
+    normalizeDriverRequirement,
+    normalizeServiceTitle,
+    normalizeTargetGroup,
+    normalizeTargetGroupMode,
+    normalizeTargetServiceTitles,
+} from "../types";
 import { checkShiftConflict } from "./conflictService";
 
 const DEFAULT_WEIGHTS: RobotWeights = {
@@ -45,8 +61,12 @@ export const runPjesGenerator = async (
     diariaSchedules: Record<string, string> = {},
     diariaTypes: DiariaType[] = [],
     personnelAssignments: Record<string, string> = {},
-    generatorMode: 'PJES' | 'DIARIAS' = 'PJES'
-): Promise<{ schedule: ScheduleMap, stats: { unfilled: number, details: string[] } }> => {
+    generatorMode: 'PJES' | 'DIARIAS' = 'PJES',
+    vacations: P1Vacation[] = [],
+    absences: P1Absence[] = [],
+    activeRoster: MonthlyRoster | null = null,
+    scheduleBlocks: Record<string, ScheduleBlock> = {}
+): Promise<{ schedule: ScheduleMap, stats: { unfilled: number, details: string[], diagnostics: string[] } }> => {
     const weights = rules.weights || DEFAULT_WEIGHTS;
 
     const [year, month] = currentMonth.split('-').map(Number);
@@ -56,21 +76,69 @@ export const runPjesGenerator = async (
     // Para simplificar a unificação, o gerador retorna um ScheduleMap de strings. No caso de DIARIAS, a string é o ID do tipo.
     const resultSchedules: ScheduleMap = generatorMode === 'PJES' ? { ...schedules } : { ...diariaSchedules as any };
 
-    const stats = { unfilled: 0, details: [] as string[] };
+    const stats = { unfilled: 0, details: [] as string[], diagnostics: [] as string[] };
 
-    // Helper para extrair palavras-chave de uma string (Cidades/Unidades)
+    const STOPWORDS = new Set([
+        'PARA', 'COMO', 'COM', 'FORUM', 'EXTRA', 'MINISTERIO',
+        'PUBLICO', 'POLICIA', 'EXP', 'OPER', 'OFIC'
+    ]);
+
+    // Helper para extrair palavras-chave normalizadas (sem acentos, hífen ou colchetes)
     const getKeywords = (str: string) => {
         if (!str) return [];
-        return str.toUpperCase()
-            .replace(/[.,/()]/g, ' ')
+        return str
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, ' ')
             .split(' ')
-            .filter(w => w.length > 3 && !['PARA', 'COMO', 'COM', 'FÓRUM', 'FORUM', 'EXTRA', 'MINISTÉRIO', 'PÚBLICO', 'GT', 'POLÍCIA', 'POLICIA'].includes(w));
+            .filter(w => w.length > 3 && !STOPWORDS.has(w));
     };
 
     const modalityKeywords = selectedModes.reduce((acc, st) => {
         acc[st.id.toString()] = getKeywords(st.name);
         return acc;
     }, {} as Record<string, string[]>);
+
+    const allSelectedKeywords = Array.from(
+        new Set(Object.values(modalityKeywords).flat())
+    );
+
+    const extractIsoDate = (raw?: string | null): string | null => {
+        if (!raw) return null;
+        const trimmed = String(raw).trim().slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+    };
+
+    const blockedMonthReasonByPerson: Record<string, string> = {};
+    const absencesByPerson: Record<string, Array<{ start: string; end: string | null; type: string }>> = {};
+
+    for (const a of absences) {
+        const start = extractIsoDate(a.start_date);
+        if (!start) continue;
+        const end = extractIsoDate(a.end_date);
+        if (!absencesByPerson[a.personnel_id]) absencesByPerson[a.personnel_id] = [];
+        absencesByPerson[a.personnel_id].push({ start, end, type: a.type });
+    }
+
+    for (const p of personnel) {
+        const hasVacation = vacations.some(
+            v => v.personnel_id === p.id && v.month === month && v.year === year
+        );
+        if (hasVacation) {
+            blockedMonthReasonByPerson[p.id] = 'Férias no mês';
+            continue;
+        }
+        const obsNorm = (p.status_obs || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase();
+        if (obsNorm.includes('INDISPONIVEL')) {
+            blockedMonthReasonByPerson[p.id] = obsNorm.includes('FERIAS')
+                ? 'Férias (observação do efetivo)'
+                : 'Marcado como INDISPONÍVEL no efetivo';
+        }
+    }
 
     // Helper de Conversão de Hora
     const timeToMin = (str: string) => {
@@ -143,9 +211,96 @@ export const runPjesGenerator = async (
         }
     }
 
+    interface VolDiag {
+        blockedMonthReason?: string;
+        absenceDays: number;
+        manualBlockedDays: number;
+        groupBlockedDays: number;
+        conflictDays: number;
+        sampleConflictReason?: string;
+        driverBlockedDays: number;
+        eligibleDays: number;
+        bestLossGap: number | null;
+        hadLocationMatch: boolean;
+    }
+
+    // Mapeia grupos (EXPEDIENTE / OPERACIONAL / OFICIAIS) e títulos de serviços da escala ordinária
+    const personGroupsMap = new Map<string, Set<string>>();
+    const personServiceTitlesMap = new Map<string, Set<string>>();
+
+    const addGroup = (pid: string, grp: string) => {
+        if (!personGroupsMap.has(pid)) personGroupsMap.set(pid, new Set());
+        personGroupsMap.get(pid)!.add(grp);
+    };
+
+    if (activeRoster) {
+        for (const service of activeRoster.services) {
+            const normTitle = normalizeServiceTitle(service.title);
+            for (const line of service.roster_lines) {
+                for (const assign of line.assignments) {
+                    const pid = assign.personnel_id;
+                    if (!pid) continue;
+                    addGroup(pid, service.type);
+                    if (normTitle) {
+                        if (!personServiceTitlesMap.has(pid)) personServiceTitlesMap.set(pid, new Set());
+                        personServiceTitlesMap.get(pid)!.add(normTitle);
+                    }
+                }
+            }
+        }
+    }
+
+    for (const p of personnel) {
+        if (Object.keys(ordinaryOfficeServices[p.id] || {}).length > 0) {
+            addGroup(p.id, 'EXPEDIENTE');
+        }
+        if ((ordinaryOperationalDays[p.id]?.length || 0) > 0) {
+            addGroup(p.id, 'OPERACIONAL');
+        }
+    }
+
+    const matchesModalityTarget = (personId: string, modality: ShiftType | DiariaType): boolean => {
+        const mode = normalizeTargetGroupMode(modality.target_group_mode);
+        if (mode === 'NONE') return true;
+        const group = normalizeTargetGroup(modality.target_group);
+        if (group !== 'ALL') {
+            if (!personGroupsMap.get(personId)?.has(group)) return false;
+        }
+        const titles = normalizeTargetServiceTitles(modality.target_service_titles);
+        if (titles.length > 0) {
+            const pTitles = personServiceTitlesMap.get(personId);
+            if (!pTitles || !titles.some((t) => pTitles.has(t))) return false;
+        }
+        return true;
+    };
+
+    const diagMap: Record<string, VolDiag> = {};
+    for (const p of personnel) {
+        const vol = volunteers[p.id];
+        if (!vol) continue;
+        const isVolInMode = generatorMode === 'PJES' ? !!vol.is_volunteer : !!(vol as any).is_diaria_volunteer;
+        const myLimit = generatorMode === 'DIARIAS' ? Number((vol as any).diaria_quota_limit || 0) : Number(vol.quota_limit || 0);
+        if (!isVolInMode || myLimit <= 0) continue;
+
+        diagMap[p.id] = {
+            blockedMonthReason: blockedMonthReasonByPerson[p.id],
+            absenceDays: 0,
+            manualBlockedDays: 0,
+            groupBlockedDays: 0,
+            conflictDays: 0,
+            driverBlockedDays: 0,
+            eligibleDays: 0,
+            bestLossGap: null,
+            hadLocationMatch: false,
+        };
+    }
+
+    const seenDiagSlot = new Set<string>();
+
     for (let day = 1; day <= daysInMonth; day++) {
         const date = new Date(year, month - 1, day);
         const weekday = date.getDay();
+        const dateIso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
         for (const modality of selectedModes) {
             // Regras de dias (máscara ou específicos)
@@ -158,7 +313,8 @@ export const runPjesGenerator = async (
             }
 
             const targetCount = (modality as any).personnel_count || 1;
-            const requiresDriver = (modality as any).requires_driver === 1;
+            const driverMode = normalizeDriverRequirement((modality as any).requires_driver);
+            const targetGroupMode = normalizeTargetGroupMode(modality.target_group_mode);
 
             let currentFilled = 0;
             let hasDriver = false;
@@ -192,12 +348,6 @@ export const runPjesGenerator = async (
                         const vol = volunteers[p.id];
                         if (!vol) continue;
 
-                        const obsNorm = (p.status_obs || '')
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '')
-                            .toUpperCase();
-                        if (obsNorm.includes('INDISPONIVEL')) continue;
-
                         // Isolação de Voluntariado
                         if (generatorMode === 'PJES' && !vol.is_volunteer) continue;
                         if (generatorMode === 'DIARIAS' && !(vol as any).is_diaria_volunteer) continue;
@@ -206,7 +356,36 @@ export const runPjesGenerator = async (
                         const weight = getShiftWeight(modality);
                         if (personShiftCounts[p.id] + weight > myLimit) continue;
 
+                        const diag = diagMap[p.id];
+                        const diagKey = `${p.id}-${day}-${modality.id}`;
+                        const shouldTrack = isStrict && diag && !seenDiagSlot.has(diagKey);
+                        if (shouldTrack) seenDiagSlot.add(diagKey);
+
+                        if (blockedMonthReasonByPerson[p.id]) continue;
+
+                        // Verifica afastamento exatamente no dia da escala (suporta afastamento parcial no mês)
+                        const hasAbsenceOnDay = absencesByPerson[p.id]?.some(
+                            a => dateIso >= a.start && (a.end === null || dateIso <= a.end)
+                        );
+                        if (hasAbsenceOnDay) {
+                            if (shouldTrack) diag.absenceDays++;
+                            continue;
+                        }
+
                         const key = `${p.id}-${day}`;
+                        // Bloqueio manual explícito ('X' / futura permuta)
+                        const manualBlock = scheduleBlocks[key];
+                        if (manualBlock && manualBlock.reason !== 'PERMUTA_SAI') {
+                            if (shouldTrack) diag.manualBlockedDays++;
+                            continue;
+                        }
+
+                        // Restrição exclusiva por grupo/serviço da escala ordinária
+                        if (targetGroupMode === 'EXCLUSIVE' && !matchesModalityTarget(p.id, modality)) {
+                            if (shouldTrack) diag.groupBlockedDays++;
+                            continue;
+                        }
+
                         // No modo PJES, não escala onde já tem PJES. No modo DIARIAS, não escala onde já tem DIARIA.
                         if (resultSchedules[key]) continue;
 
@@ -223,9 +402,16 @@ export const runPjesGenerator = async (
                             shiftTypes,
                             diariaTypes,
                             ordinaryOperationalDays,
-                            ordinaryOfficeServices
+                            ordinaryOfficeServices,
+                            scheduleBlocks
                         );
-                        if (conflict.hasConflict) continue;
+                        if (conflict.hasConflict) {
+                            if (shouldTrack) {
+                                diag.conflictDays++;
+                                if (!diag.sampleConflictReason) diag.sampleConflictReason = conflict.reason;
+                            }
+                            continue;
+                        }
 
                         if (isStrict) {
                             // Espaçamento Inteligente
@@ -242,9 +428,17 @@ export const runPjesGenerator = async (
                             }
                         }
 
-                        const needsDriverNow = requiresDriver && !hasDriver;
-                        if (slotsToFill === 1 && needsDriverNow && p.is_driver !== 1) continue;
+                        if (driverMode === 2 && p.is_driver !== 1) {
+                            if (shouldTrack) diag.driverBlockedDays++;
+                            continue;
+                        }
+                        const needsDriverNow = driverMode === 1 && !hasDriver;
+                        if (slotsToFill === 1 && needsDriverNow && p.is_driver !== 1) {
+                            if (shouldTrack) diag.driverBlockedDays++;
+                            continue;
+                        }
 
+                        if (shouldTrack) diag.eligibleDays++;
                         list.push(p);
                     }
                     return list;
@@ -254,11 +448,20 @@ export const runPjesGenerator = async (
 
                 if (candidates.length === 0) {
                     candidates = findCandidates(false);
-                    if (candidates.length > 0) attemptType = 'relaxed';
+                    if (candidates.length > 0) {
+                        attemptType = 'relaxed';
+                        for (const c of candidates) {
+                            const diag = diagMap[c.id];
+                            if (diag && diag.eligibleDays === 0) diag.eligibleDays++;
+                        }
+                    }
                 }
 
                 if (candidates.length === 0) {
-                    let reason = "Falta de voluntários disponíveis";
+                    const needsDriverOnly = driverMode === 2 || (driverMode === 1 && !hasDriver && slotsToFill === 1);
+                    const reason = needsDriverOnly
+                        ? "Falta de motoristas voluntários disponíveis"
+                        : "Falta de voluntários disponíveis";
                     stats.unfilled++;
                     stats.details.push(`Dia ${day} - ${modality.name}: ${reason} (Vaga ${targetCount - slotsToFill + 1}/${targetCount})`);
                     break;
@@ -266,6 +469,7 @@ export const runPjesGenerator = async (
 
                 let bestCandidate: Person | null = null;
                 let bestScore = -Infinity;
+                const candidateScores: Array<{ id: string; score: number; hasCityMatch: boolean }> = [];
 
                 for (const cand of candidates) {
                     let score = 0;
@@ -305,11 +509,11 @@ export const runPjesGenerator = async (
 
                     // H3: Motorista (Desempate / Equilíbrio)
                     if (cand.is_driver === 1) {
-                        if (requiresDriver) {
+                        if (driverMode === 1 && !hasDriver) {
                             score += weights.driver_required;
-                        } else if (rules.force_driver_balance) {
+                        } else if (driverMode !== 2 && rules.force_driver_balance) {
                             score += weights.driver_preservation;
-                        } else {
+                        } else if (driverMode === 0) {
                             score += 10;
                         }
                     }
@@ -329,12 +533,20 @@ export const runPjesGenerator = async (
 
                     // H4: Prioridade de Localidade (Cidade) - PESO MUITO ALTO
                     const myUnit = personnelAssignments[cand.id] || "";
+                    let hasCityMatch = false;
                     if (myUnit) {
                         const myKeywords = getKeywords(myUnit);
                         const keywordsList = modalityKeywords[modality.id.toString()] || [];
-                        const hasCityMatch = myKeywords.some(kw => keywordsList.includes(kw));
+                        hasCityMatch = myKeywords.some(kw => keywordsList.includes(kw));
                         if (hasCityMatch) score += weights.location_match;
                     }
+
+                    // H6: Prioridade de Grupo / Serviço da Escala Ordinária
+                    if (targetGroupMode === 'PRIORITY' && matchesModalityTarget(cand.id, modality)) {
+                        score += 2000;
+                    }
+
+                    candidateScores.push({ id: cand.id, score, hasCityMatch });
 
                     if (score > bestScore) {
                         bestScore = score;
@@ -343,6 +555,17 @@ export const runPjesGenerator = async (
                 }
 
                 if (bestCandidate) {
+                    for (const cs of candidateScores) {
+                        if (cs.id === bestCandidate.id) continue;
+                        const diag = diagMap[cs.id];
+                        if (!diag) continue;
+                        if (cs.hasCityMatch) diag.hadLocationMatch = true;
+                        const gap = bestScore - cs.score;
+                        if (diag.bestLossGap === null || gap < diag.bestLossGap) {
+                            diag.bestLossGap = gap;
+                        }
+                    }
+
                     const key = `${bestCandidate.id}-${day}`;
                     if (generatorMode === 'PJES') {
                         resultSchedules[key] = (modality as ShiftType).abbreviation;
@@ -362,6 +585,40 @@ export const runPjesGenerator = async (
                     slotsToFill--;
                 }
             }
+        }
+    }
+
+    // Diagnóstico explicativo para voluntários habilitados com cota > 0 que terminaram zerados
+    const keywordsPreview = allSelectedKeywords.length > 0 ? allSelectedKeywords.join(', ') : 'nenhuma palavra-chave';
+    for (const p of personnel) {
+        const diag = diagMap[p.id];
+        if (!diag || personShiftCounts[p.id] > 0) continue;
+
+        if (diag.blockedMonthReason) {
+            stats.diagnostics.push(`⚠️ ${p.rank} ${p.war_name}: bloqueado o mês inteiro (${diag.blockedMonthReason}).`);
+        } else if (diag.eligibleDays === 0) {
+            const reasons: string[] = [];
+            if (diag.absenceDays > 0) reasons.push(`${diag.absenceDays} oportunidade(s) em afastamento`);
+            if (diag.manualBlockedDays > 0) reasons.push(`${diag.manualBlockedDays} dia(s) com bloqueio manual (X)`);
+            if (diag.groupBlockedDays > 0) reasons.push(`${diag.groupBlockedDays} vaga(s) restrita(s) por grupo/serviço exclusivo`);
+            if (diag.conflictDays > 0) {
+                reasons.push(
+                    `${diag.conflictDays} conflito(s) de horário` +
+                    (diag.sampleConflictReason ? ` (ex: ${diag.sampleConflictReason})` : '')
+                );
+            }
+            if (diag.driverBlockedDays > 0) reasons.push(`${diag.driverBlockedDays} vaga(s) restrita(s) a motorista`);
+            const summary = reasons.length > 0 ? reasons.join('; ') : 'sem vagas compatíveis nos dias ativos';
+            stats.diagnostics.push(`⚠️ ${p.rank} ${p.war_name}: 0 dias elegíveis (${summary}).`);
+        } else {
+            const myUnit = (personnelAssignments[p.id] || '').trim();
+            const locationNote = diag.hadLocationMatch
+                ? 'com casamento de localidade'
+                : `sem casamento de localidade com ${keywordsPreview}`;
+            const gapNote = diag.bestLossGap !== null ? `; menor diferença: ${Math.round(diag.bestLossGap)} pts` : '';
+            stats.diagnostics.push(
+                `⚠️ ${p.rank} ${p.war_name}: elegível em ${diag.eligibleDays} oportunidade(s), mas superado na pontuação (lotação: '${myUnit || 'sem escala ordinária'}' — ${locationNote}${gapNote}).`
+            );
         }
     }
 

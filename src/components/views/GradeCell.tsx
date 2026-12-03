@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { cn } from '../../lib/utils';
 import { checkShiftConflict } from '../../logic/conflictService';
 import { useAuth } from '../../context/AuthContext';
+import { ScheduleBlock } from '../../types';
 
 interface GradeCellProps {
     personId: string;
@@ -18,9 +19,12 @@ interface GradeCellProps {
     ordinaryOperationalDays: Record<string, number[]>;
     ordinaryOfficeServices: Record<string, Record<number, { start: number, end: number }>>;
     diariaSchedules: Record<string, string>;
+    manualBlock?: ScheduleBlock | null;
+    scheduleBlocks?: Record<string, ScheduleBlock>;
     viewMode: 'PJES' | 'DIARIAS' | 'AMBOS';
     onUpdatePJES: (val: string) => void;
     onUpdateDiaria: (typeId: string | null) => void;
+    onToggleBlock?: (shouldBlock: boolean) => void;
 }
 
 export const GradeCell = ({
@@ -38,9 +42,12 @@ export const GradeCell = ({
     ordinaryOperationalDays,
     ordinaryOfficeServices,
     diariaSchedules,
+    manualBlock = null,
+    scheduleBlocks,
     viewMode,
     onUpdatePJES,
-    onUpdateDiaria
+    onUpdateDiaria,
+    onToggleBlock
 }: GradeCellProps) => {
     const [localValue, setLocalValue] = useState(value);
     const { canEditTab } = useAuth();
@@ -71,7 +78,7 @@ export const GradeCell = ({
             const conflict = checkShiftConflict(
                 personId, day, st.start_time, st.end_time,
                 tempSchedules, diariaSchedules, shiftTypes, diariaTypes,
-                ordinaryOperationalDays, ordinaryOfficeServices
+                ordinaryOperationalDays, ordinaryOfficeServices, scheduleBlocks
             );
 
             if (conflict.hasConflict) {
@@ -98,7 +105,7 @@ export const GradeCell = ({
             const conflict = checkShiftConflict(
                 personId, day, dt.start_time || "00:00", dt.end_time || "23:59",
                 pjesSchedules, tempDiarias, shiftTypes, diariaTypes,
-                ordinaryOperationalDays, ordinaryOfficeServices
+                ordinaryOperationalDays, ordinaryOfficeServices, scheduleBlocks
             );
 
             if (conflict.hasConflict) {
@@ -112,22 +119,31 @@ export const GradeCell = ({
     };
 
     const handleBlur = (newVal: string) => {
+        const cleanVal = newVal.trim().toUpperCase();
+        if (cleanVal === 'X') {
+            if (canEdit && onToggleBlock) {
+                onToggleBlock(true);
+            }
+            setLocalValue('');
+            return;
+        }
+
         if (viewMode === 'DIARIAS') {
-            if (!newVal) {
+            if (!cleanVal) {
                 handleDiariaUpdate(null);
             } else {
-                const dt = diariaTypes.find(t => t.abbreviation === newVal);
+                const dt = diariaTypes.find(t => t.abbreviation === cleanVal);
                 if (dt) {
                     handleDiariaUpdate(dt.id);
                 } else {
-                    alert(`Modalidade de diária não encontrada: ${newVal}`);
+                    alert(`Modalidade de diária não encontrada: ${cleanVal}`);
                     const prevDt = diariaTypes.find(t => t.id === diariaTypeId);
                     setLocalValue(prevDt?.abbreviation || '');
                 }
             }
         } else {
-            // PJES or AMBOS (Amboso keeps PJES priority for manual text input)
-            handlePJESUpdate(newVal);
+            // PJES or AMBOS (Ambos keeps PJES priority for manual text input)
+            handlePJESUpdate(cleanVal);
         }
     };
 
@@ -137,7 +153,33 @@ export const GradeCell = ({
                 "p-0 border-r border-border/30 relative w-8 h-8 select-none cursor-not-allowed italic bg-surface-hover/50",
                 isWeekend && "bg-warning/10"
             )}>
-                <div className="w-full h-full flex items-center justify-center text-secondary/50 font-bold text-xs">
+                <div
+                    className="w-full h-full flex items-center justify-center text-secondary/50 font-bold text-xs"
+                    title="Escala Ordinária (24h)"
+                >
+                    X
+                </div>
+            </td>
+        );
+    }
+
+    if (manualBlock && manualBlock.reason !== 'PERMUTA_SAI') {
+        const blockTitle = `${manualBlock.note || 'Dia bloqueado manualmente (X - Não escalar)'}${canEdit ? ' · Clique ou botão direito para liberar' : ''}`;
+        return (
+            <td
+                onClick={() => canEdit && onToggleBlock?.(false)}
+                onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (canEdit) onToggleBlock?.(false);
+                }}
+                title={blockTitle}
+                className={cn(
+                    "p-0 border-r border-border/30 relative w-8 h-8 select-none bg-rose-500/12 transition-colors",
+                    isWeekend && "bg-rose-500/15",
+                    canEdit ? "cursor-pointer hover:bg-rose-500/22" : "cursor-default"
+                )}
+            >
+                <div className="w-full h-full flex items-center justify-center text-rose-500 font-extrabold text-xs">
                     X
                 </div>
             </td>
@@ -147,12 +189,19 @@ export const GradeCell = ({
     const currentDiaria = diariaTypes.find(dt => dt.id === diariaTypeId);
 
     return (
-        <td className={cn(
-            "p-0 border-r border-border/30 relative group/cell h-8",
-            isWeekend && "bg-warning/5",
-            officeService && "bg-primary/5",
-            isHighlighted && "bg-primary/25 ring-1 ring-inset ring-primary z-10"
-        )}>
+        <td
+            onContextMenu={(e) => {
+                if (!canEdit || !onToggleBlock) return;
+                e.preventDefault();
+                onToggleBlock(true);
+            }}
+            className={cn(
+                "p-0 border-r border-border/30 relative group/cell h-8",
+                isWeekend && "bg-warning/5",
+                officeService && "bg-primary/5",
+                isHighlighted && "bg-primary/25 ring-1 ring-inset ring-primary z-10"
+            )}
+        >
             {officeService && (
                 <div
                     className="absolute top-0.5 right-0.5 text-[8px] font-bold text-primary/50 select-none pointer-events-none"

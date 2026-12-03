@@ -10,6 +10,7 @@ import { useOrdinarySchedules } from "./hooks/useOrdinarySchedules";
 import { useNavigationState } from "./hooks/useNavigationState";
 import { useDiariaData } from "./hooks/useDiariaData";
 import { useDiariaSchedules } from "./hooks/useDiariaSchedules";
+import { useScheduleBlocks } from "./hooks/useScheduleBlocks";
 import { TabProvider } from "./context/TabContext";
 import { importPersonnelFromCSV } from "./utils/importService";
 import { useAuth } from "./context/AuthContext";
@@ -85,6 +86,7 @@ function AppInner() {
 
   const diariaData = useDiariaData(domainReads.canReadDiariaTypes);
   const diariaSchedules = useDiariaSchedules(nav.currentMonth, domainReads.canReadDiariaSchedules);
+  const scheduleBlockMethods = useScheduleBlocks(nav.currentMonth, domainReads.canReadScheduleBlocks);
 
 
 
@@ -209,6 +211,7 @@ function AppInner() {
           rosterMethods={rosterMethods}
           diariaData={diariaData}
           diariaSchedules={diariaSchedules}
+          scheduleBlockMethods={scheduleBlockMethods}
           handleClearMonth={handleClearMonth}
         />
       </SidebarLayout>

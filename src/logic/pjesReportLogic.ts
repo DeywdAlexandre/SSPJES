@@ -1,4 +1,4 @@
-import { Person, ShiftType, DiariaType, ScheduleMap, getRankWeight } from '../types';
+import { Person, ShiftType, DiariaType, ScheduleMap, getRankWeight, normalizeDriverRequirement } from '../types';
 import { timeToMin } from './quotaService';
 
 export interface DailyAssignment {
@@ -60,10 +60,10 @@ export const generateDailyAssignments = (
             });
 
         // 3. Logica de Funções (Role Inference)
+        const driverMode = normalizeDriverRequirement(activeShiftType.requires_driver);
         let driverId: string | null = null;
-        const requiresDriver = activeShiftType.requires_driver === 1 || Boolean(activeShiftType.requires_driver);
 
-        if (requiresDriver) {
+        if (driverMode === 1) {
             const drivers = peopleInDay.filter(p => p.is_driver === 1 || Boolean(p.is_driver));
             if (drivers.length > 0) {
                 // Prioriza o mais moderno entre os motoristas para dirigir, deixando o mais antigo como CMT
@@ -72,9 +72,11 @@ export const generateDailyAssignments = (
         }
 
         // 4. Mapear para o formato da Tabela
-        const dayAssignments = peopleInDay.map((p) => {
+        const dayAssignments = peopleInDay.map((p, idx) => {
             let funcao = 'P.O';
-            if (requiresDriver) {
+            if (driverMode === 2) {
+                funcao = peopleInDay.length > 1 && idx === 0 ? 'CMT.' : 'MOT.';
+            } else if (driverMode === 1) {
                 if (p.id === driverId) {
                     funcao = 'MOT.';
                 } else {

@@ -72,6 +72,7 @@ interface ViewRouterProps {
     rosterMethods: any;
     diariaData: any;
     diariaSchedules: any;
+    scheduleBlockMethods?: any;
     handleClearMonth: any;
 }
 
@@ -122,6 +123,7 @@ export const ViewRouter = ({
     rosterMethods,
     diariaData,
     diariaSchedules,
+    scheduleBlockMethods,
     handleClearMonth
 }: ViewRouterProps) => {
     const { tabs, activeTabId, openTab, setActiveTab } = useTabs();
@@ -279,6 +281,8 @@ export const ViewRouter = ({
                     ordinaryOperationalDays={ordinaryOperationalDays}
                     ordinaryOfficeServices={ordinaryOfficeServices}
                     personnelAssignments={personnelAssignments}
+                    activeRoster={activeRoster}
+                    scheduleBlockMethods={scheduleBlockMethods}
                     handleUpdateSchedule={handleUpdateSchedule}
                     handleDeleteShiftType={handleDeleteShiftType}
                     setEditingShift={setEditingShift}
@@ -303,6 +307,7 @@ export const ViewRouter = ({
             return (
                 <PjesModalitiesView
                     shiftTypes={shiftTypes}
+                    activeRoster={activeRoster}
                     onUpdateRules={handleUpdateShiftRules}
                     onDeleteShiftType={handleDeleteShiftType}
                     setEditingShift={setEditingShift}

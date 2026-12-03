@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ShiftType } from '../../types';
-import { Bot, Play, X, AlertTriangle, Calendar, CheckCircle, Loader2 } from 'lucide-react';
+import { Bot, Play, X, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 interface PjesGeneratorModalProps {
@@ -10,7 +11,7 @@ interface PjesGeneratorModalProps {
     diariaTypes: any[];
     currentMonth: string;
     generatorMode: 'PJES' | 'DIARIAS';
-    onGenerate: (selectedIds: string[]) => Promise<void>;
+    onGenerate: (selectedIds: string[]) => Promise<string[] | void>;
 }
 
 export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, currentMonth, generatorMode, onGenerate }: PjesGeneratorModalProps) => {
@@ -42,24 +43,36 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
     const handleRun = async () => {
         setStep('generating');
         setIsGenerating(true);
-        setLogs(prev => [...prev, "Iniciando algoritmo...", "Carregando regras..."]);
+        setLogs(['Iniciando algoritmo...', 'Carregando regras...']);
 
-        // Simulação visual enquanto não conectamos o algoritmo real
         setTimeout(async () => {
             try {
-                setLogs(prev => [...prev, "Analizando voluntários...", "Aplicando nivelamento..."]);
-                await onGenerate(selectedIds);
-                setLogs(prev => [...prev, "Concluído!"]);
+                setLogs(prev => [...prev, 'Analisando voluntários...', 'Aplicando nivelamento...']);
+                const extraLogs = await onGenerate(selectedIds);
+                if (Array.isArray(extraLogs) && extraLogs.length > 0) {
+                    setLogs(prev => [...prev, ...extraLogs, 'Concluído!']);
+                } else {
+                    setLogs(prev => [...prev, 'Concluído!']);
+                }
                 setStep('done');
             } catch (error) {
-                setLogs(prev => [...prev, `Erro: ${error}`]);
+                setLogs(prev => [...prev, `❌ Erro: ${error}`]);
+                setStep('done');
             } finally {
                 setIsGenerating(false);
             }
-        }, 1000);
+        }, 600);
     };
 
-    return (
+    const getLogColor = (log: string) => {
+        if (log.includes('Erro') || log.includes('❌')) return '#fb7185';
+        if (log.includes('⚠️')) return '#fbbf24';
+        if (log.includes('📋')) return '#a78bfa';
+        if (log.includes('Concluído') || log.includes('✅')) return '#34d399';
+        return '#93c5fd';
+    };
+
+    return createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in">
             <div className="card-panel bg-sidebar border border-border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
@@ -191,13 +204,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                                         <div
                                             key={i}
                                             className="flex gap-2"
-                                            style={{
-                                                color: log.includes("Erro")
-                                                    ? '#fb7185'
-                                                    : log.includes("Concluído")
-                                                        ? '#34d399'
-                                                        : '#93c5fd'
-                                            }}
+                                            style={{ color: getLogColor(log) }}
                                         >
                                             <span className="opacity-50">[{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]</span>
                                             <span className="opacity-60">#</span>
@@ -244,6 +251,7 @@ export const PjesGeneratorModal = ({ isOpen, onClose, shiftTypes, diariaTypes, c
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };

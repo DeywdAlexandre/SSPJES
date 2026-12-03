@@ -11,6 +11,7 @@ export const STORAGE_KEYS = {
     PJES_VOLUNTEERS: 'pmpe_web_pjes_volunteers',
     DIARIA_TYPES: 'pmpe_web_diaria_types',
     DIARIA_SCHEDULES: 'pmpe_web_diaria_schedules',
+    SCHEDULE_BLOCKS: 'pmpe_web_schedule_blocks',
     P1_VACATIONS: 'pmpe_web_p1_vacations',
     P1_ABSENCES: 'pmpe_web_p1_absences',
     P1_SERVICE_BLOCKS: 'pmpe_web_p1_service_blocks',

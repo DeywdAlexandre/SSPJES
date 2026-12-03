@@ -310,6 +310,7 @@ export interface DomainReadFlags {
     canReadSchedules: boolean;
     canReadDiariaTypes: boolean;
     canReadDiariaSchedules: boolean;
+    canReadScheduleBlocks: boolean;
 }
 
 /**
@@ -368,6 +369,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
             'p1-peculio',
             'p1-roster',
             'pjes-grade',
+            'pjes-modalities',
             'boletim',
             'p1-public-scales',
             'general-reports',
@@ -408,6 +410,11 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
             'pjes-outputs',
             'financial',
             'general-reports',
+        ]),
+        canReadScheduleBlocks: any([
+            'force-map',
+            'pjes-grade',
+            'pjes-compliance',
         ]),
     };
 }

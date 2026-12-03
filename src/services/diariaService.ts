@@ -10,6 +10,12 @@ import {
     where,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
+import {
+    normalizeDriverRequirement,
+    normalizeTargetGroup,
+    normalizeTargetGroupMode,
+    normalizeTargetServiceTitles,
+} from '../types';
 import { commitInChunks } from './firestoreAudit';
 import { scheduleService, shiftTypeService } from './pjesService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
@@ -23,10 +29,13 @@ const mapDiariaType = (r: any) => ({
     end_time: r.end_time || '23:59',
     value: Number(r.value) || 180,
     personnel_count: Number(r.personnel_count) || 1,
-    requires_driver: r.requires_driver ? 1 : 0,
+    requires_driver: normalizeDriverRequirement(r.requires_driver),
     days_mask: r.days_mask || '0,1,2,3,4,5,6',
     specific_days: r.specific_days || '',
     custom_quota_limit: Number(r.custom_quota_limit) || 0,
+    target_group_mode: normalizeTargetGroupMode(r.target_group_mode),
+    target_group: normalizeTargetGroup(r.target_group),
+    target_service_titles: normalizeTargetServiceTitles(r.target_service_titles),
 });
 
 /**
@@ -54,10 +63,13 @@ export const diariaTypeService = {
             end_time: data.end_time || '23:59',
             value: Number(data.value) || 180,
             personnel_count: Number(data.personnel_count) || 1,
-            requires_driver: data.requires_driver ? 1 : 0,
+            requires_driver: normalizeDriverRequirement(data.requires_driver),
             days_mask: data.days_mask || '0,1,2,3,4,5,6',
             specific_days: data.specific_days || '',
             custom_quota_limit: Number(data.custom_quota_limit) || 0,
+            target_group_mode: normalizeTargetGroupMode(data.target_group_mode),
+            target_group: normalizeTargetGroup(data.target_group),
+            target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
         };
 
         if (isFirebaseConfigured) {
@@ -81,7 +93,7 @@ export const diariaTypeService = {
             if (!snap.exists()) return null;
             const patch = stripUndefined({ ...data }) as Record<string, any>;
             delete patch.id;
-            if (patch.requires_driver !== undefined) patch.requires_driver = patch.requires_driver ? 1 : 0;
+            if (patch.requires_driver !== undefined) patch.requires_driver = normalizeDriverRequirement(patch.requires_driver);
             if (patch.personnel_count !== undefined) {
                 patch.personnel_count = Math.max(0, Math.min(200, Math.trunc(Number(patch.personnel_count) || 0)));
             }
@@ -89,6 +101,15 @@ export const diariaTypeService = {
                 patch.custom_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.custom_quota_limit) || 0)));
             }
             if (patch.value !== undefined) patch.value = Math.max(0, Number(patch.value) || 0);
+            if (patch.target_group_mode !== undefined) {
+                patch.target_group_mode = normalizeTargetGroupMode(patch.target_group_mode);
+            }
+            if (patch.target_group !== undefined) {
+                patch.target_group = normalizeTargetGroup(patch.target_group);
+            }
+            if (patch.target_service_titles !== undefined) {
+                patch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
+            }
             await updateDoc(ref, patch);
             return { id: snap.id, ...snap.data(), ...patch };
         }

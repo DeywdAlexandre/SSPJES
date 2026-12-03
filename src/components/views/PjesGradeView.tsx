@@ -2,7 +2,17 @@ import { Trash2, RotateCcw, Bot, CalendarRange } from 'lucide-react';
 import { PjesGeneratorModal } from './PjesGeneratorModal';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { settingsService, volunteerService } from '../../services';
-import { Person, ShiftType, ScheduleMap, P1Vacation, P1Absence, getRankWeight } from '../../types';
+import {
+    Person,
+    ShiftType,
+    ScheduleMap,
+    P1Vacation,
+    P1Absence,
+    MonthlyRoster,
+    ScheduleBlock,
+    ScheduleBlockReason,
+    getRankWeight,
+} from '../../types';
 import { cn } from '../../lib/utils';
 import { useState, useEffect, useMemo } from 'react';
 import { DiariaSummary } from './DiariaSummary';
@@ -11,7 +21,16 @@ import { DiariaTypeModal } from '../DiariaTypeModal';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { PjesTotalsSection } from './pjes/PjesTotalsSection';
+import { ClearGradeModal } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
+
+interface ScheduleBlockMethods {
+    blocks: Record<string, ScheduleBlock>;
+    blocksCount: number;
+    setBlock: (personnelId: string, day: number, reason?: ScheduleBlockReason, note?: string | null) => Promise<void>;
+    removeBlock: (personnelId: string, day: number) => Promise<void>;
+    clearMonthBlocks: () => Promise<void>;
+}
 
 interface PjesGradeViewProps {
     personnel: Person[];
@@ -24,6 +43,8 @@ interface PjesGradeViewProps {
     ordinaryOperationalDays: Record<string, number[]>;
     ordinaryOfficeServices: Record<string, Record<number, { start: number; end: number }>>;
     personnelAssignments: Record<string, string>;
+    activeRoster?: MonthlyRoster | null;
+    scheduleBlockMethods?: ScheduleBlockMethods;
     handleUpdateSchedule: (personnelId: string, day: number, value: string) => Promise<void>;
     handleDeleteShiftType: (id: string) => void;
     setEditingShift: (st: ShiftType | null) => void;
@@ -53,6 +74,8 @@ export const PjesGradeView = ({
     ordinaryOperationalDays,
     ordinaryOfficeServices,
     personnelAssignments,
+    activeRoster = null,
+    scheduleBlockMethods,
     handleUpdateSchedule,
     handleDeleteShiftType,
     setEditingShift,
@@ -65,13 +88,16 @@ export const PjesGradeView = ({
     const [monthlyVolunteers, setMonthlyVolunteers] = useState<Record<string, MonthlyVolunteer>>({});
     const [loading, setLoading] = useState(true);
     const [showGenerator, setShowGenerator] = useState(false);
+    const [showClearModal, setShowClearModal] = useState(false);
     const [highlightAbbrev, setHighlightAbbrev] = useState<string>('');
     const [showDiariaModal, setShowDiariaModal] = useState(false);
     const [editingDiaria, setEditingDiaria] = useState<any>(null);
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-grade');
+    const scheduleBlocks = scheduleBlockMethods?.blocks || {};
+    const blocksCount = scheduleBlockMethods?.blocksCount || 0;
 
-    const handleRunGenerator = async (selectedIds: string[]) => {
+    const handleRunGenerator = async (selectedIds: string[]): Promise<string[]> => {
         setLoading(true);
         try {
             const settings = await settingsService.getAll();
@@ -88,20 +114,14 @@ export const PjesGradeView = ({
 
             const generatorMode = viewMode === 'DIARIAS' ? 'DIARIAS' : 'PJES';
 
-            // Executar Algoritmo
+            // Executar Algoritmo (passa todo o efetivo; férias/indisponibilidade e afastamentos por dia são checados dentro do algoritmo)
             const selectedModalities = generatorMode === 'DIARIAS'
                 ? diariaData.diariaTypes.filter((dt: any) => selectedIds.includes(dt.id))
                 : shiftTypes.filter(st => selectedIds.includes(st.id));
 
-            // Filtrar apenas policiais aptos no mês (não em férias/afastados/indisponíveis)
-            const eligiblePersonnel = personnel.filter((p) => {
-                const status = resolvePersonReadiness(p, vacations, absences, currentMonth);
-                return status.category === 'ATIVO';
-            });
-
             const { schedule: newSchedules, stats } = await runPjesGenerator(
                 currentMonth,
-                eligiblePersonnel,
+                personnel,
                 monthlyVolunteers as any,
                 shiftTypes,
                 selectedModalities,
@@ -112,7 +132,11 @@ export const PjesGradeView = ({
                 diariaSchedules.diarias,
                 diariaData.diariaTypes,
                 personnelAssignments,
-                generatorMode
+                generatorMode,
+                vacations,
+                absences,
+                activeRoster,
+                scheduleBlocks
             );
 
             // Diff e Update
@@ -144,67 +168,77 @@ export const PjesGradeView = ({
 
             await Promise.all(updates);
 
-            let message = `Geração concluída (${generatorMode})!\n\n`;
-            message += `${changesCount} escalas definidas/alteradas no total.`;
+            const resultLogs: string[] = [
+                `✅ Geração (${generatorMode}): ${changesCount} escala(s) definida(s)/alterada(s).`,
+            ];
 
             if (stats.unfilled > 0) {
-                message += `\n\nATENÇÃO: ${stats.unfilled} vagas ficaram vazias por falta de pessoal compatível.\n`;
+                resultLogs.push(`⚠️ ${stats.unfilled} vaga(s) ficaram vazias por falta de pessoal compatível:`);
+                stats.details.slice(0, 5).forEach((detail) => resultLogs.push(`⚠️ ${detail}`));
+                if (stats.details.length > 5) {
+                    resultLogs.push(`⚠️ ... e mais ${stats.details.length - 5} vaga(s) não preenchida(s).`);
+                }
             }
 
-            alert(message);
+            if (stats.diagnostics.length > 0) {
+                resultLogs.push(`📋 Diagnóstico de voluntários sem escala (${stats.diagnostics.length}):`);
+                resultLogs.push(...stats.diagnostics);
+            }
+
+            return resultLogs;
         } catch (error) {
             console.error(error);
-            alert('Erro ao executar robô: ' + error);
             throw error;
         } finally {
             setLoading(false);
-            setShowGenerator(false);
         }
     };
 
-    const handleClearSchedule = async () => {
-        console.log('🔴 [DEBUG] handleClearSchedule CHAMADO!');
-        console.log('🔴 [DEBUG] viewMode atual:', viewMode);
-
-        // Tauri retorna uma Promise do confirm, então precisamos fazer await
-        const userConfirmed = await window.confirm(
-            '⚠️ TEM CERTEZA?\n\nIsso apagará TODA a grade do mês atual.\n\nEssa ação não pode ser desfeita e removerá todos os lançamentos manuais e automáticos do mês.'
-        );
-
-        console.log('🔴 [DEBUG] Resultado do confirm:', userConfirmed);
-
-        if (!userConfirmed) {
-            console.log('🔴 [DEBUG] Usuário cancelou a confirmação');
-            return;
-        }
-
-        console.log('🔴 [DEBUG] Confirmação aceita, iniciando limpeza...');
-        setLoading(true);
-
+    const handleToggleBlock = async (personnelId: string, day: number, shouldBlock: boolean) => {
+        if (!canEdit || !scheduleBlockMethods) return;
         try {
-            // Limpar baseado no modo de visualização
-            if (viewMode === 'PJES') {
-                console.log('🔴 [DEBUG] Limpando apenas PJES...');
-                await handleClearMonth();
-            } else if (viewMode === 'DIARIAS') {
-                console.log('🔴 [DEBUG] Limpando apenas DIARIAS...');
-                await diariaSchedules.handleClearDiarias();
+            if (shouldBlock) {
+                const key = `${personnelId}-${day}`;
+                const cleanupTasks: Promise<void>[] = [];
+                if (schedules[key]) {
+                    cleanupTasks.push(handleUpdateSchedule(personnelId, day, ''));
+                }
+                if (diariaSchedules.diarias[key]) {
+                    cleanupTasks.push(diariaSchedules.handleUpdateDiaria(personnelId, day, null));
+                }
+                if (cleanupTasks.length > 0) {
+                    await Promise.all(cleanupTasks);
+                }
+                await scheduleBlockMethods.setBlock(personnelId, day, 'BLOQUEIO_MANUAL', null);
             } else {
-                // AMBOS
-                console.log('🔴 [DEBUG] Limpando PJES e DIARIAS...');
-                await Promise.all([
-                    handleClearMonth(),
-                    diariaSchedules.handleClearDiarias(),
-                ]);
+                await scheduleBlockMethods.removeBlock(personnelId, day);
             }
+        } catch (err) {
+            console.error('Erro ao atualizar bloqueio na grade:', err);
+            alert('Erro ao atualizar bloqueio (X): ' + err);
+        }
+    };
 
-            console.log('🔴 [DEBUG] Limpeza concluída com sucesso!');
-            alert('✅ Grade limpa com sucesso!');
+    const handleConfirmClear = async (clearManualBlocks: boolean) => {
+        setLoading(true);
+        try {
+            const tasks: Promise<void>[] = [];
+            if (viewMode === 'PJES') {
+                tasks.push(handleClearMonth());
+            } else if (viewMode === 'DIARIAS') {
+                tasks.push(diariaSchedules.handleClearDiarias());
+            } else {
+                tasks.push(handleClearMonth(), diariaSchedules.handleClearDiarias());
+            }
+            if (clearManualBlocks && scheduleBlockMethods) {
+                tasks.push(scheduleBlockMethods.clearMonthBlocks());
+            }
+            await Promise.all(tasks);
         } catch (e) {
-            console.error('🔴 [DEBUG] ERRO ao limpar grade:', e);
+            console.error('❌ Erro ao limpar grade:', e);
             alert('❌ Erro ao limpar grade: ' + e);
+            throw e;
         } finally {
-            console.log('🔴 [DEBUG] Finalizando, setLoading(false)');
             setLoading(false);
         }
     };
@@ -386,7 +420,7 @@ export const PjesGradeView = ({
                         {canEdit && (
                             <>
                                 <button
-                                    onClick={handleClearSchedule}
+                                    onClick={() => setShowClearModal(true)}
                                     className="btn-secondary text-danger border-danger/25 bg-danger/10 hover:bg-danger hover:text-white text-xs py-2 px-3"
                                     title="Zerar Grade do Mês"
                                 >
@@ -489,6 +523,7 @@ export const PjesGradeView = ({
 
                                     const quotaLimit = isDiariaMode ? vol?.diaria_quota_limit : vol?.quota_limit;
                                     const remaining = (quotaLimit || 0) - scheduledCount;
+                                    const readiness = resolvePersonReadiness(p, vacations, absences, currentMonth);
 
                                     return (
                                         <tr key={p.id} className="hover:bg-surface-hover group transition-colors">
@@ -501,8 +536,21 @@ export const PjesGradeView = ({
                                             <td className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-24 xl:z-30 text-secondary font-mono text-[10px] group-hover:bg-surface-hover">
                                                 {p.id_number}
                                             </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 xl:left-48 z-30 font-semibold text-foreground truncate group-hover:bg-surface-hover">
-                                                {p.war_name}
+                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 xl:left-48 z-30 font-semibold text-foreground group-hover:bg-surface-hover">
+                                                <div className="flex items-center justify-between gap-1 min-w-0">
+                                                    <span className="truncate">{p.war_name}</span>
+                                                    {readiness.category !== 'ATIVO' && (
+                                                        <span
+                                                            className={cn(
+                                                                'px-1.5 py-0.2 rounded-full border text-[9px] font-bold uppercase shrink-0',
+                                                                readiness.badgeClass
+                                                            )}
+                                                            title={readiness.obsText || readiness.type}
+                                                        >
+                                                            {readiness.type}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className={cn(
                                                 'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[352px] xl:z-30 text-center group-hover:bg-surface-hover font-bold font-mono',
@@ -545,6 +593,8 @@ export const PjesGradeView = ({
                                                         ordinaryOperationalDays={ordinaryOperationalDays}
                                                         ordinaryOfficeServices={ordinaryOfficeServices}
                                                         diariaSchedules={diariaSchedules.diarias}
+                                                        manualBlock={scheduleBlocks[`${p.id}-${day}`] || null}
+                                                        scheduleBlocks={scheduleBlocks}
                                                         viewMode={viewMode}
                                                         onUpdatePJES={(val) => {
                                                             if (val && !shiftTypes.some(st => st.abbreviation === val)) {
@@ -554,6 +604,7 @@ export const PjesGradeView = ({
                                                             }
                                                         }}
                                                         onUpdateDiaria={(typeId) => diariaSchedules.handleUpdateDiaria(p.id, day, typeId)}
+                                                        onToggleBlock={(shouldBlock) => handleToggleBlock(p.id, day, shouldBlock)}
                                                     />
                                                 );
                                             })}
@@ -627,12 +678,14 @@ export const PjesGradeView = ({
             />
 
             <datalist id="pjes-codes">
+                <option value="X">Não escalar / Bloquear dia</option>
                 {shiftTypes.map(st => (
                     <option key={st.id} value={st.abbreviation}>{st.name}</option>
                 ))}
             </datalist>
 
             <datalist id="diaria-codes">
+                <option value="X">Não escalar / Bloquear dia</option>
                 {diariaData.diariaTypes.map((dt: any) => (
                     <option key={dt.id} value={dt.abbreviation}>{dt.name}</option>
                 ))}
@@ -646,6 +699,14 @@ export const PjesGradeView = ({
                 currentMonth={currentMonth}
                 generatorMode={viewMode === 'DIARIAS' ? 'DIARIAS' : 'PJES'}
                 onGenerate={handleRunGenerator}
+            />
+
+            <ClearGradeModal
+                isOpen={showClearModal}
+                viewMode={viewMode}
+                blocksCount={blocksCount}
+                onClose={() => setShowClearModal(false)}
+                onConfirm={handleConfirmClear}
             />
         </div>
     );

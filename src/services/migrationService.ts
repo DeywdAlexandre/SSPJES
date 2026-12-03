@@ -1,5 +1,6 @@
 import { collection, doc, getDocs } from 'firebase/firestore';
 import { isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
+import { normalizeDriverRequirement } from '../types';
 import { BatchOperation, commitInChunks } from './firestoreAudit';
 import { STORAGE_KEYS } from './storage';
 
@@ -158,7 +159,7 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
             end_time: String(r.end_time || '19:00').slice(0, 10) || '19:00',
             color: String(r.color || '#4ec9b0').slice(0, 20) || '#4ec9b0',
             personnel_count: clampInt(r.personnel_count, 0, 200, 1),
-            requires_driver: r.requires_driver ? 1 : 0,
+            requires_driver: normalizeDriverRequirement(r.requires_driver),
             days_mask: String(r.days_mask || '0,1,2,3,4,5,6').slice(0, 30),
             specific_days: String(r.specific_days || '').slice(0, 120),
             custom_quota_limit: clampInt(r.custom_quota_limit, 0, 100, 0),
@@ -174,7 +175,7 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
             end_time: String(r.end_time || '23:59').slice(0, 10),
             value: Math.max(0, Math.min(100000, Number(r.value) || 180)),
             personnel_count: clampInt(r.personnel_count, 0, 200, 1),
-            requires_driver: r.requires_driver ? 1 : 0,
+            requires_driver: normalizeDriverRequirement(r.requires_driver),
             days_mask: String(r.days_mask || '0,1,2,3,4,5,6').slice(0, 30),
             specific_days: String(r.specific_days || '').slice(0, 120),
             custom_quota_limit: clampInt(r.custom_quota_limit, 0, 100, 0),

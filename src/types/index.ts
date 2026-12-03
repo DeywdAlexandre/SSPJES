@@ -38,6 +38,72 @@ export interface P1Absence {
     observations: string | null;
 }
 
+export type DriverRequirement = 0 | 1 | 2;
+
+/**
+ * Normaliza a exigência de motorista de uma modalidade:
+ * 0 = não obrigatório, 1 = pelo menos 1 motorista, 2 = todos motoristas.
+ */
+export function normalizeDriverRequirement(value: unknown): DriverRequirement {
+    if (value === 2 || value === '2') return 2;
+    if (value === 1 || value === '1' || value === true) return 1;
+    return 0;
+}
+
+export type TargetGroupMode = 'NONE' | 'PRIORITY' | 'EXCLUSIVE';
+export type TargetGroup = 'ALL' | 'EXPEDIENTE' | 'OPERACIONAL' | 'OFICIAIS';
+
+export function normalizeTargetGroupMode(value: unknown): TargetGroupMode {
+    if (value === 'PRIORITY' || value === 'EXCLUSIVE') return value;
+    return 'NONE';
+}
+
+export function normalizeTargetGroup(value: unknown): TargetGroup {
+    if (value === 'EXPEDIENTE' || value === 'OPERACIONAL' || value === 'OFICIAIS') return value;
+    return 'ALL';
+}
+
+/** Normaliza título de serviço da escala ordinária para comparação consistente entre meses. */
+export function normalizeServiceTitle(title: string): string {
+    return (title || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .trim()
+        .replace(/\s+/g, ' ');
+}
+
+export function normalizeTargetServiceTitles(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+        const clean = normalizeServiceTitle(String(item || ''));
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        unique.push(clean);
+        if (unique.length >= 30) break;
+    }
+    return unique;
+}
+
+export type ScheduleBlockReason =
+    | 'BLOQUEIO_MANUAL'
+    | 'PERMUTA_ENTRA'
+    | 'PERMUTA_SAI'
+    | 'INDISPONIVEL_PM';
+
+export type ScheduleBlockSource = 'ADMIN' | 'PM_SELF';
+
+export interface ScheduleBlock {
+    id: string;
+    personnel_id: string;
+    date_iso: string;
+    reason: ScheduleBlockReason;
+    source: ScheduleBlockSource;
+    note?: string | null;
+}
+
 export interface ShiftType {
     id: string;
     name: string;
@@ -47,10 +113,17 @@ export interface ShiftType {
     color: string;
     // Robot Rules
     personnel_count?: number; // Qtd de PMs por turno
-    requires_driver?: number; // 0 ou 1
+    /** 0 = não obrigatório, 1 = pelo menos 1 motorista, 2 = todos motoristas */
+    requires_driver?: DriverRequirement | number;
     days_mask?: string; // "1,2,3,4,5"
     specific_days?: string | null; // "1,15,30"
     custom_quota_limit?: number;
+    /** Regra de grupo-alvo da modalidade: NONE | PRIORITY | EXCLUSIVE */
+    target_group_mode?: TargetGroupMode;
+    /** Grupo-alvo da escala ordinária: ALL | EXPEDIENTE | OPERACIONAL | OFICIAIS */
+    target_group?: TargetGroup;
+    /** Lista opcional de títulos de serviços ordinários normalizados (vazio = global no grupo) */
+    target_service_titles?: string[];
 }
 
 export interface ShiftTarget {
@@ -68,10 +141,17 @@ export interface DiariaType {
     end_time?: string;
     // Robot Rules (Same structure as ShiftType)
     personnel_count?: number;
-    requires_driver?: number;
+    /** 0 = não obrigatório, 1 = pelo menos 1 motorista, 2 = todos motoristas */
+    requires_driver?: DriverRequirement | number;
     days_mask?: string;
     specific_days?: string | null;
     custom_quota_limit?: number;
+    /** Regra de grupo-alvo da modalidade: NONE | PRIORITY | EXCLUSIVE */
+    target_group_mode?: TargetGroupMode;
+    /** Grupo-alvo da escala ordinária: ALL | EXPEDIENTE | OPERACIONAL | OFICIAIS */
+    target_group?: TargetGroup;
+    /** Lista opcional de títulos de serviços ordinários normalizados (vazio = global no grupo) */
+    target_service_titles?: string[];
 }
 
 export interface DiariaSchedule {

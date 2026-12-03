@@ -1,4 +1,4 @@
-import { ShiftType, DiariaType } from "../types";
+import { ShiftType, DiariaType, ScheduleBlock } from "../types";
 
 // Helper to convert time "HH:mm" or "HHhmm" to minutes from start of day
 export const timeToMin = (str: string) => {
@@ -38,8 +38,20 @@ export const checkShiftConflict = (
     shiftTypes: ShiftType[],
     diariaTypes: DiariaType[],
     ordinaryOperationalDays: Record<string, number[]>,
-    ordinaryOfficeServices: Record<string, Record<number, { start: number, end: number }>>
+    ordinaryOfficeServices: Record<string, Record<number, { start: number, end: number }>>,
+    scheduleBlocks?: Record<string, ScheduleBlock>
 ): ConflictResult => {
+
+    // 0. Check Manual Block ('X' / futura autodeclaração de bloqueio)
+    const manualBlock = scheduleBlocks?.[`${personId}-${day}`];
+    if (manualBlock && manualBlock.reason !== 'PERMUTA_SAI') {
+        return {
+            hasConflict: true,
+            reason: manualBlock.note
+                ? `Dia bloqueado manualmente (${manualBlock.note})`
+                : 'Dia bloqueado manualmente (X - Não escalar)',
+        };
+    }
 
     const start = timeToMin(targetStartTime);
     let end = timeToMin(targetEndTime);

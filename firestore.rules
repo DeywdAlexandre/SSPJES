@@ -57,10 +57,17 @@ rules_version = '2';
 //
 // Collection: shift_types/{id}
 // Fields: name, abbreviation, start_time, end_time, color, personnel_count,
-//   requires_driver (0|1), days_mask, specific_days, custom_quota_limit
+//   requires_driver (0|1|2), days_mask, specific_days, custom_quota_limit,
+//   target_group_mode ('NONE'|'PRIORITY'|'EXCLUSIVE'),
+//   target_group ('ALL'|'EXPEDIENTE'|'OPERACIONAL'|'OFICIAIS'),
+//   target_service_titles (list <= 30)
 //
 // Collection: schedules/{id}
 // Fields: personnel, date_iso (YYYY-MM-DD), shift_code
+//
+// Collection: schedule_blocks/{id}
+// Fields: personnel_id, date_iso (YYYY-MM-DD), reason ('BLOQUEIO_MANUAL'|'PERMUTA_ENTRA'|'PERMUTA_SAI'|'INDISPONIVEL_PM'),
+//   source ('ADMIN'|'PM_SELF'), note, created_at, updated_at
 //
 // Collection: pjes_volunteers/{id}
 // Fields: personnel, month_iso (YYYY-MM), is_volunteer (0|1), quota_limit,
@@ -68,7 +75,10 @@ rules_version = '2';
 //
 // Collection: diaria_types/{id}
 // Fields: name, abbreviation, color, start_time, end_time, value,
-//   personnel_count, requires_driver (0|1), days_mask, specific_days, custom_quota_limit
+//   personnel_count, requires_driver (0|1|2), days_mask, specific_days, custom_quota_limit,
+//   target_group_mode ('NONE'|'PRIORITY'|'EXCLUSIVE'),
+//   target_group ('ALL'|'EXPEDIENTE'|'OPERACIONAL'|'OFICIAIS'),
+//   target_service_titles (list <= 30)
 //
 // Collection: diaria_schedules/{id}
 // Fields: personnel, date_iso (YYYY-MM-DD), diaria_type
@@ -392,7 +402,7 @@ service cloud.firestore {
 
     function isValidShiftType(data) {
       return hasRequiredFields(data, ['name', 'abbreviation', 'start_time', 'end_time', 'color']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'start_time', 'end_time', 'color', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'start_time', 'end_time', 'color', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'name', 1, 100) &&
         isValidString(data, 'abbreviation', 1, 20) &&
@@ -400,10 +410,13 @@ service cloud.firestore {
         isValidString(data, 'end_time', 1, 10) &&
         isValidString(data, 'color', 1, 20) &&
         isValidOptionalInt(data, 'personnel_count', 0, 200) &&
-        isValidOptionalFlag01(data, 'requires_driver') &&
+        isValidOptionalInt(data, 'requires_driver', 0, 2) &&
         isValidNullableString(data, 'days_mask', 0, 30) &&
         isValidNullableString(data, 'specific_days', 0, 120) &&
         isValidOptionalInt(data, 'custom_quota_limit', 0, 100) &&
+        (!('target_group_mode' in data) || data.target_group_mode == null || (data.target_group_mode is string && data.target_group_mode in ['NONE', 'PRIORITY', 'EXCLUSIVE'])) &&
+        (!('target_group' in data) || data.target_group == null || (data.target_group is string && data.target_group in ['ALL', 'EXPEDIENTE', 'OPERACIONAL', 'OFICIAIS'])) &&
+        (!('target_service_titles' in data) || data.target_service_titles == null || (data.target_service_titles is list && data.target_service_titles.size() <= 30)) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
@@ -415,6 +428,19 @@ service cloud.firestore {
         isValidString(data, 'personnel', 1, 128) &&
         isValidDateIso(data.date_iso) &&
         isValidString(data, 'shift_code', 1, 20) &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidScheduleBlock(data) {
+      return hasRequiredFields(data, ['personnel_id', 'date_iso', 'reason', 'source']) &&
+        hasOnlyAllowedFields(data, ['id', 'personnel_id', 'date_iso', 'reason', 'source', 'note', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'personnel_id', 1, 128) &&
+        isValidDateIso(data.date_iso) &&
+        data.reason is string && data.reason in ['BLOQUEIO_MANUAL', 'PERMUTA_ENTRA', 'PERMUTA_SAI', 'INDISPONIVEL_PM'] &&
+        data.source is string && data.source in ['ADMIN', 'PM_SELF'] &&
+        isValidNullableString(data, 'note', 0, 300) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
@@ -434,7 +460,7 @@ service cloud.firestore {
 
     function isValidDiariaType(data) {
       return hasRequiredFields(data, ['name', 'abbreviation', 'color']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'color', 'start_time', 'end_time', 'value', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'color', 'start_time', 'end_time', 'value', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'name', 1, 100) &&
         isValidString(data, 'abbreviation', 1, 20) &&
@@ -443,10 +469,13 @@ service cloud.firestore {
         isValidNullableString(data, 'end_time', 0, 10) &&
         isValidOptionalNumber(data, 'value', 0, 100000) &&
         isValidOptionalInt(data, 'personnel_count', 0, 200) &&
-        isValidOptionalFlag01(data, 'requires_driver') &&
+        isValidOptionalInt(data, 'requires_driver', 0, 2) &&
         isValidNullableString(data, 'days_mask', 0, 30) &&
         isValidNullableString(data, 'specific_days', 0, 120) &&
         isValidOptionalInt(data, 'custom_quota_limit', 0, 100) &&
+        (!('target_group_mode' in data) || data.target_group_mode == null || (data.target_group_mode is string && data.target_group_mode in ['NONE', 'PRIORITY', 'EXCLUSIVE'])) &&
+        (!('target_group' in data) || data.target_group == null || (data.target_group is string && data.target_group in ['ALL', 'EXPEDIENTE', 'OPERACIONAL', 'OFICIAIS'])) &&
+        (!('target_service_titles' in data) || data.target_service_titles == null || (data.target_service_titles is list && data.target_service_titles.size() <= 30)) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
@@ -664,6 +693,7 @@ service cloud.firestore {
         canViewTab('p1-peculio') ||
         canViewTab('p1-roster') ||
         canViewTab('pjes-grade') ||
+        canViewTab('pjes-modalities') ||
         canViewTab('boletim') ||
         canViewTab('p1-public-scales') ||
         canViewTab('general-reports') ||
@@ -716,6 +746,16 @@ service cloud.firestore {
         hasLegacyModule('module_pjes');
       allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
         isValidSchedule(request.resource.data);
+      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    match /schedule_blocks/{id} {
+      allow read: if canViewTab('pjes-grade') ||
+        canViewTab('force-map') ||
+        canViewTab('pjes-compliance') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+        isValidScheduleBlock(request.resource.data);
       allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
     }
 

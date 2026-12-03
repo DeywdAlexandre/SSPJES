@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { ShiftType, DiariaType } from '../../types';
+import { ShiftType, DiariaType, MonthlyRoster, DriverRequirement, normalizeDriverRequirement } from '../../types';
 import { Shield, Truck, Calendar, Settings, ChevronRight, Check, Coins, Plus, Pencil, Trash2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { DiariaTypeModal } from '../DiariaTypeModal';
+import { ModalityTargetGroupCard } from './pjes/ModalityTargetGroupCard';
 
 interface PjesModalitiesViewProps {
     shiftTypes: ShiftType[];
+    activeRoster?: MonthlyRoster | null;
     onUpdateRules: (id: string, updates: Partial<ShiftType>) => Promise<void>;
     onDeleteShiftType: (id: string) => Promise<void> | void;
     setEditingShift: (st: ShiftType | null) => void;
@@ -23,6 +25,7 @@ interface PjesModalitiesViewProps {
 
 export const PjesModalitiesView = ({
     shiftTypes,
+    activeRoster = null,
     onUpdateRules,
     onDeleteShiftType,
     setEditingShift,
@@ -489,42 +492,101 @@ export const PjesModalitiesView = ({
                                         </div>
                                     </section>
 
-                                    {/* 3. Motorista / Especialidade */}
+                                    {/* 3. Exigência de Motorista */}
                                     <section className="space-y-3">
                                         <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">
                                             <Truck size={16} className={cn(isDiaria ? "text-amber-500" : "text-primary")} />
-                                            Motorista Obrigatório?
+                                            Exigência de Motorista
                                         </div>
-                                        <div
-                                            className={cn(
-                                                "p-4 bg-elevated/60 rounded-xl border border-border min-h-[120px] flex items-center transition-colors",
-                                                canEdit ? "cursor-pointer hover:bg-surface-hover" : "opacity-60 cursor-not-allowed"
-                                            )}
-                                            onClick={() => handleUpdate({ requires_driver: selectedType.requires_driver === 1 ? 0 : 1 })}
-                                        >
-                                            <div className={cn(
-                                                "w-6 h-6 rounded border mr-4 flex items-center justify-center transition-colors shrink-0",
-                                                selectedType.requires_driver
-                                                    ? (isDiaria ? "bg-amber-500 border-amber-500 text-white" : "bg-primary border-primary text-white")
-                                                    : "border-secondary bg-surface"
-                                            )}>
-                                                {selectedType.requires_driver === 1 && <Check size={14} />}
-                                            </div>
-                                            <div className="flex-1">
-                                                <span className={cn("block text-sm font-bold", selectedType.requires_driver ? "text-foreground" : "text-secondary")}>
-                                                    {selectedType.requires_driver ? "Sim, Obrigatório" : "Não Necessário"}
-                                                </span>
-                                                <span className="text-xs text-secondary">
-                                                    {selectedType.requires_driver
-                                                        ? "Sistema exigirá motorista para preencher a vaga."
-                                                        : "Qualquer policial pode preencher."}
-                                                </span>
-                                            </div>
-                                        </div>
+                                        {(() => {
+                                            const currentDriverMode = normalizeDriverRequirement(selectedType.requires_driver);
+                                            const driverOptions: Array<{
+                                                value: DriverRequirement;
+                                                title: string;
+                                                description: string;
+                                            }> = [
+                                                {
+                                                    value: 0,
+                                                    title: 'Não obrigatório',
+                                                    description: 'Qualquer policial pode preencher.',
+                                                },
+                                                {
+                                                    value: 1,
+                                                    title: 'Pelo menos 1 motorista',
+                                                    description: 'Viatura (4 rodas): garante 1 motorista; demais vagas livres.',
+                                                },
+                                                {
+                                                    value: 2,
+                                                    title: 'Todos motoristas',
+                                                    description: 'Motos / equipes técnicas: todos os integrantes precisam ser motoristas.',
+                                                },
+                                            ];
+
+                                            return (
+                                                <div className="p-2.5 bg-elevated/60 rounded-xl border border-border space-y-1.5">
+                                                    {driverOptions.map((opt) => {
+                                                        const isSelected = currentDriverMode === opt.value;
+                                                        return (
+                                                            <button
+                                                                key={opt.value}
+                                                                type="button"
+                                                                disabled={!canEdit}
+                                                                onClick={() => handleUpdate({ requires_driver: opt.value })}
+                                                                className={cn(
+                                                                    "w-full text-left px-3 py-2.5 rounded-lg border flex items-start gap-3 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed",
+                                                                    isSelected
+                                                                        ? isDiaria
+                                                                            ? "bg-amber-500/12 border-amber-500/60"
+                                                                            : "bg-primary/12 border-primary/60"
+                                                                        : "bg-surface/60 border-border hover:bg-surface-hover"
+                                                                )}
+                                                            >
+                                                                <span
+                                                                    className={cn(
+                                                                        "mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors",
+                                                                        isSelected
+                                                                            ? isDiaria
+                                                                                ? "bg-amber-500 border-amber-500 text-white"
+                                                                                : "bg-primary border-primary text-white"
+                                                                            : "border-secondary bg-surface"
+                                                                    )}
+                                                                >
+                                                                    {isSelected && <Check size={10} />}
+                                                                </span>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <span
+                                                                        className={cn(
+                                                                            "block text-xs font-bold leading-tight",
+                                                                            isSelected ? "text-foreground" : "text-secondary"
+                                                                        )}
+                                                                    >
+                                                                        {opt.title}
+                                                                    </span>
+                                                                    <span className="block text-[11px] text-secondary mt-0.5 leading-snug">
+                                                                        {opt.description}
+                                                                    </span>
+                                                                </div>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            );
+                                        })()}
                                     </section>
                                 </div>
 
-                                {/* 4. Teto Mensal de Diárias / Cotas */}
+                                {/* 4. Público-Alvo / Grupo da Escala */}
+                                <ModalityTargetGroupCard
+                                    targetGroupMode={selectedType.target_group_mode}
+                                    targetGroup={selectedType.target_group}
+                                    targetServiceTitles={selectedType.target_service_titles}
+                                    activeRoster={activeRoster}
+                                    isDiaria={Boolean(isDiaria)}
+                                    canEdit={canEdit}
+                                    onChange={(updates) => handleUpdate(updates)}
+                                />
+
+                                {/* 5. Teto Mensal de Diárias / Cotas */}
                                 <section className="space-y-3">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-sm font-bold text-foreground uppercase tracking-wider">

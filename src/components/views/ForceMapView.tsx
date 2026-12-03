@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Person, ShiftType, MonthlyRoster, DiariaType, getRankWeight } from '../../types';
+import { Person, ShiftType, MonthlyRoster, DiariaType, getRankWeight, normalizeDriverRequirement } from '../../types';
 import { Users, Briefcase, ChevronLeft, ChevronRight, Shield, ShieldAlert, MapPin } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -138,16 +138,36 @@ export const ForceMapView = ({
                 return String(a.name).localeCompare(String(b.name));
             });
 
-            const hasDriver = sortedMembers.some((m) => m.role === 'MOTORISTA');
-            if (!hasDriver) return { ...group, members: sortedMembers };
+            const driverMode = normalizeDriverRequirement(group.driverMode);
+            if (driverMode === 0) {
+                return {
+                    ...group,
+                    members: sortedMembers.map((m) => ({ ...m, role: 'VOLUNTÁRIO' })),
+                };
+            }
+
+            if (driverMode === 2) {
+                const withMotoRoles = sortedMembers.map((m, idx) => ({
+                    ...m,
+                    role: sortedMembers.length > 1 && idx === 0 ? 'COMANDANTE' : 'MOTORISTA',
+                }));
+                return { ...group, members: withMotoRoles };
+            }
+
+            // driverMode === 1: 1 motorista (mais moderno entre os habilitados), restante CMT / PATRULHEIRO
+            const drivers = sortedMembers.filter((m) => m.is_driver === 1 || Boolean(m.is_driver));
+            const designatedDriverId = drivers.length > 0 ? drivers[drivers.length - 1].id : null;
 
             let cmtAssigned = false;
             const withCmt = sortedMembers.map((m) => {
-                if (m.role === 'PATRULHEIRO' && !cmtAssigned) {
+                if (designatedDriverId && m.id === designatedDriverId) {
+                    return { ...m, role: 'MOTORISTA' };
+                }
+                if (designatedDriverId && !cmtAssigned) {
                     cmtAssigned = true;
                     return { ...m, role: 'COMANDANTE' };
                 }
-                return m;
+                return { ...m, role: 'PATRULHEIRO' };
             });
             return { ...group, members: withCmt };
         };
@@ -183,22 +203,18 @@ export const ForceMapView = ({
                         name: key,
                         type: 'PJES',
                         time: `${entry.shiftType.start_time} - ${entry.shiftType.end_time}`,
+                        driverMode: normalizeDriverRequirement(entry.shiftType.requires_driver),
                         members: [],
                     };
                 }
 
                 const p = getPersonnelById(entry.personnelId);
                 if (p) {
-                    let role = 'VOLUNTÁRIO';
-                    if (entry.shiftType.requires_driver === 1 || Boolean(entry.shiftType.requires_driver)) {
-                        role = (p.is_driver === 1 || Boolean(p.is_driver)) ? 'MOTORISTA' : 'PATRULHEIRO';
-                    }
-
                     acc[key].members.push({
                         id: p.id,
                         name: p.war_name,
                         rank: p.rank,
-                        role,
+                        role: 'VOLUNTÁRIO',
                         is_driver: p.is_driver,
                     });
                 }
@@ -233,20 +249,23 @@ export const ForceMapView = ({
                 ? `${entry.diariaType.start_time} - ${entry.diariaType.end_time}`
                 : 'Variável';
 
-            if (!acc[key]) acc[key] = { name: key, type: 'DIÁRIA', time: typeTime, members: [] };
+            if (!acc[key]) {
+                acc[key] = {
+                    name: key,
+                    type: 'DIÁRIA',
+                    time: typeTime,
+                    driverMode: normalizeDriverRequirement(entry.diariaType.requires_driver),
+                    members: [],
+                };
+            }
 
             const p = getPersonnelById(entry.personnelId);
             if (p) {
-                let role = 'VOLUNTÁRIO';
-                if (entry.diariaType.requires_driver === 1 || Boolean(entry.diariaType.requires_driver)) {
-                    role = (p.is_driver === 1 || Boolean(p.is_driver)) ? 'MOTORISTA' : 'PATRULHEIRO';
-                }
-
                 acc[key].members.push({
                     id: p.id,
                     name: p.war_name,
                     rank: p.rank,
-                    role,
+                    role: 'VOLUNTÁRIO',
                     is_driver: p.is_driver
                 });
             }
