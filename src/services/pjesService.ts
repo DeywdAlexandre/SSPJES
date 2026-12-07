@@ -304,9 +304,9 @@ export const volunteerService = {
             personnel: personnelId,
             month_iso: monthIso,
             is_volunteer: data.is_volunteer ? 1 : 0,
-            quota_limit: Number(data.quota_limit) || 0,
+            quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(data.quota_limit) || 0))),
             is_diaria_volunteer: data.is_diaria_volunteer ? 1 : 0,
-            diaria_quota_limit: Number(data.diaria_quota_limit) || 0,
+            diaria_quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(data.diaria_quota_limit) || 0))),
         };
 
         if (isFirebaseConfigured) {
@@ -331,5 +331,51 @@ export const volunteerService = {
         records.push(created);
         writeStore(STORAGE_KEYS.PJES_VOLUNTEERS, records);
         return created;
+    },
+
+    async upsertBatch(
+        monthIso: string,
+        items: Array<{
+            personnelId: string;
+            is_volunteer: boolean | number;
+            quota_limit: number;
+            is_diaria_volunteer: boolean | number;
+            diaria_quota_limit: number;
+        }>
+    ) {
+        if (items.length === 0) return;
+
+        const sanitized = items.map((item) => ({
+            personnel: String(item.personnelId),
+            month_iso: monthIso,
+            is_volunteer: item.is_volunteer ? 1 : 0,
+            quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(item.quota_limit) || 0))),
+            is_diaria_volunteer: item.is_diaria_volunteer ? 1 : 0,
+            diaria_quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(item.diaria_quota_limit) || 0))),
+        }));
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            await commitInChunks(
+                sanitized.map((payload) => (batch) => {
+                    const docId = `${monthIso}_${payload.personnel}`;
+                    batch.set(doc(firestore, 'pjes_volunteers', docId), payload, { merge: true });
+                })
+            );
+            return;
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.PJES_VOLUNTEERS, []);
+        for (const payload of sanitized) {
+            const idx = records.findIndex(
+                (r) => String(r.personnel) === String(payload.personnel) && r.month_iso === monthIso
+            );
+            if (idx !== -1) {
+                records[idx] = { ...records[idx], ...payload };
+            } else {
+                records.push({ id: generateId('vol'), ...payload });
+            }
+        }
+        writeStore(STORAGE_KEYS.PJES_VOLUNTEERS, records);
     },
 };

@@ -12,6 +12,8 @@ export const STORAGE_KEYS = {
     DIARIA_TYPES: 'pmpe_web_diaria_types',
     DIARIA_SCHEDULES: 'pmpe_web_diaria_schedules',
     SCHEDULE_BLOCKS: 'pmpe_web_schedule_blocks',
+    PERMUTA_CAMPAIGNS: 'pmpe_web_permuta_campaigns',
+    PERMUTA_SUBMISSIONS: 'pmpe_web_permuta_submissions',
     P1_VACATIONS: 'pmpe_web_p1_vacations',
     P1_ABSENCES: 'pmpe_web_p1_absences',
     P1_SERVICE_BLOCKS: 'pmpe_web_p1_service_blocks',

@@ -1,12 +1,13 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, ShieldCheck, ShieldAlert, Shield, Save, RotateCcw } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { Search, ShieldCheck, ShieldAlert, Shield, Save, RotateCcw, FileUp, CheckCircle2, X } from 'lucide-react';
 import { Person, P1Vacation, P1Absence, getRankWeight } from '../../types';
 import { volunteerService } from '../../services';
-import { parseISO, isWithinInterval, startOfMonth, endOfMonth, format } from 'date-fns';
+import { parseISO, startOfMonth, endOfMonth, format } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
+import { AptitudeSummary, PjesPdfImportModal } from './pjes/PjesPdfImportModal';
 
 interface VolData {
     personnel_id: string;
@@ -33,6 +34,8 @@ export const PjesVolunteersView = ({
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [importModalOpen, setImportModalOpen] = useState(false);
+    const [importFeedback, setImportFeedback] = useState<string | null>(null);
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-volunteers');
 
@@ -44,9 +47,9 @@ export const PjesVolunteersView = ({
             results.forEach(r => {
                 map[r.personnel] = {
                     personnel_id: r.personnel,
-                    is_volunteer: r.is_volunteer,
+                    is_volunteer: Boolean(r.is_volunteer),
                     quota_limit: r.quota_limit,
-                    is_diaria_volunteer: r.is_diaria_volunteer,
+                    is_diaria_volunteer: Boolean(r.is_diaria_volunteer),
                     diaria_quota_limit: r.diaria_quota_limit || 0
                 };
             });
@@ -59,21 +62,21 @@ export const PjesVolunteersView = ({
     };
 
     useEffect(() => {
+        setImportFeedback(null);
         loadData();
     }, [currentMonth]);
 
     const handleSave = async () => {
         setSaving(true);
         try {
-            for (const id of Object.keys(volData)) {
-                const item = volData[id];
-                await volunteerService.upsert(id, currentMonth, {
-                    is_volunteer: item.is_volunteer,
-                    quota_limit: item.quota_limit,
-                    is_diaria_volunteer: item.is_diaria_volunteer,
-                    diaria_quota_limit: item.diaria_quota_limit
-                });
-            }
+            const items = Object.keys(volData).map(id => ({
+                personnelId: id,
+                is_volunteer: volData[id].is_volunteer,
+                quota_limit: volData[id].quota_limit,
+                is_diaria_volunteer: volData[id].is_diaria_volunteer,
+                diaria_quota_limit: volData[id].diaria_quota_limit
+            }));
+            await volunteerService.upsertBatch(currentMonth, items);
             alert("Dados salvos com sucesso!");
         } catch (err) {
             alert("Erro ao salvar: " + err);
@@ -82,7 +85,7 @@ export const PjesVolunteersView = ({
         }
     };
 
-    const getAptitude = (p: Person) => {
+    const getAptitude = useCallback((p: Person): AptitudeSummary & { icon: React.ReactNode } => {
         const [year, month] = currentMonth.split('-').map(Number);
         const monthStart = startOfMonth(new Date(year, month - 1, 1));
         const monthEnd = endOfMonth(monthStart);
@@ -141,6 +144,81 @@ export const PjesVolunteersView = ({
         }
 
         return { status: 'APTO', label: 'APTO', color: 'text-success', icon: <ShieldCheck size={14} /> };
+    }, [currentMonth, vacations, absences]);
+
+    const handleConfirmPdfImport = async ({
+        mode,
+        entries,
+    }: {
+        mode: 'replace' | 'merge';
+        entries: Array<{ personnelId: string; quotaLimit: number }>;
+    }) => {
+        const selectedMap = new Map(entries.map((e) => [e.personnelId, e.quotaLimit]));
+        const nextVolData: Record<string, VolData> = { ...volData };
+        const itemsToPersist: Array<{
+            personnelId: string;
+            is_volunteer: boolean;
+            quota_limit: number;
+            is_diaria_volunteer: boolean;
+            diaria_quota_limit: number;
+        }> = [];
+
+        let unmarkedCount = 0;
+
+        if (mode === 'replace') {
+            for (const [id, existing] of Object.entries(volData)) {
+                if (existing.is_volunteer && !selectedMap.has(id)) {
+                    const updated: VolData = {
+                        ...existing,
+                        is_volunteer: false,
+                    };
+                    nextVolData[id] = updated;
+                    itemsToPersist.push({
+                        personnelId: id,
+                        is_volunteer: false,
+                        quota_limit: updated.quota_limit,
+                        is_diaria_volunteer: updated.is_diaria_volunteer,
+                        diaria_quota_limit: updated.diaria_quota_limit,
+                    });
+                    unmarkedCount++;
+                }
+            }
+        }
+
+        for (const [personnelId, quotaLimit] of selectedMap.entries()) {
+            const existing = nextVolData[personnelId] || {
+                personnel_id: personnelId,
+                is_volunteer: false,
+                quota_limit: quotaLimit,
+                is_diaria_volunteer: false,
+                diaria_quota_limit: 0,
+            };
+            const updated: VolData = {
+                ...existing,
+                personnel_id: personnelId,
+                is_volunteer: true,
+                quota_limit: quotaLimit,
+                is_diaria_volunteer: existing.is_diaria_volunteer,
+                diaria_quota_limit: existing.diaria_quota_limit,
+            };
+            nextVolData[personnelId] = updated;
+            itemsToPersist.push({
+                personnelId,
+                is_volunteer: true,
+                quota_limit: updated.quota_limit,
+                is_diaria_volunteer: updated.is_diaria_volunteer,
+                diaria_quota_limit: updated.diaria_quota_limit,
+            });
+        }
+
+        await volunteerService.upsertBatch(currentMonth, itemsToPersist);
+        setVolData(nextVolData);
+
+        const summaryParts = [`${entries.length} voluntário(s) PJES importado(s) e salvo(s)`];
+        if (unmarkedCount > 0) {
+            summaryParts.push(`${unmarkedCount} anterior(es) desmarcado(s)`);
+        }
+        setImportFeedback(`${summaryParts.join(' • ')} (Diárias preservadas).`);
     };
 
     const filteredPersonnel = useMemo(() => {
@@ -173,18 +251,44 @@ export const PjesVolunteersView = ({
                             />
                         </div>
                         {canEdit && (
-                            <button
-                                onClick={handleSave}
-                                disabled={saving}
-                                className="btn-primary px-5"
-                            >
-                                {saving ? <RotateCcw size={16} className="animate-spin" /> : <Save size={16} />}
-                                {saving ? 'Salvando...' : 'Salvar Seleção'}
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setImportModalOpen(true)}
+                                    className="px-4 py-2 rounded-lg text-xs font-bold border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 transition-colors flex items-center gap-2"
+                                >
+                                    <FileUp size={16} />
+                                    Importar PDF (SEI)
+                                </button>
+                                <button
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                    className="btn-primary px-5"
+                                >
+                                    {saving ? <RotateCcw size={16} className="animate-spin" /> : <Save size={16} />}
+                                    {saving ? 'Salvando...' : 'Salvar Seleção'}
+                                </button>
+                            </>
                         )}
                     </>
                 }
             />
+
+            {importFeedback && (
+                <div className="px-4 py-3 rounded-xl bg-success/10 border border-success/30 text-success text-xs font-semibold flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <CheckCircle2 size={16} className="shrink-0" />
+                        <span>{importFeedback}</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setImportFeedback(null)}
+                        className="p-1 rounded hover:bg-success/15 transition-colors"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+            )}
 
             <div className="card-panel flex-1 overflow-hidden flex flex-col">
                 <div className="overflow-x-auto overflow-y-auto flex-1">
@@ -296,6 +400,16 @@ export const PjesVolunteersView = ({
                     </table>
                 </div>
             </div>
+
+            <PjesPdfImportModal
+                isOpen={importModalOpen}
+                onClose={() => setImportModalOpen(false)}
+                personnel={personnel}
+                currentMonth={currentMonth}
+                existingVolData={volData}
+                getAptitude={getAptitude}
+                onConfirmImport={handleConfirmPdfImport}
+            />
         </div>
     );
 };

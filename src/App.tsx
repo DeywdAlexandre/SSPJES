@@ -15,6 +15,7 @@ import { TabProvider } from "./context/TabContext";
 import { importPersonnelFromCSV } from "./utils/importService";
 import { useAuth } from "./context/AuthContext";
 import { LoginScreen } from "./components/LoginScreen";
+import { PublicPermutaPage } from "./components/public/PublicPermutaPage";
 import { getFirstAllowedTab } from "./lib/permissions";
 
 function AppInner() {
@@ -231,7 +232,13 @@ function AppInner() {
 
 const AppWrapper = () => {
   const { user, isLoading } = useAuth();
-  
+
+  if (typeof window !== 'undefined') {
+    const permutaMatch = window.location.pathname.match(/^\/permutas\/([a-zA-Z0-9-]+)\/?$/);
+    if (permutaMatch) {
+      return <PublicPermutaPage token={permutaMatch[1]} />;
+    }
+  }
 
   // Modo SQLite Local: Sincronizacao remota desativada
 

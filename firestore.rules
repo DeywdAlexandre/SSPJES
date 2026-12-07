@@ -83,6 +83,15 @@ rules_version = '2';
 // Collection: diaria_schedules/{id}
 // Fields: personnel, date_iso (YYYY-MM-DD), diaria_type
 //
+// Collection: permuta_campaigns/{token}
+// Fields: id, month_iso (YYYY-MM), status ('OPEN'|'CLOSED'), volunteer_ids (list <= 300),
+//   volunteers (list <= 300), created_at, updated_at
+//
+// Subcollection: permuta_campaigns/{token}/submissions/{personnelId}
+// Fields: id, campaign_token, personnel_id, rank, war_name, permuta_days (list <= 31),
+//   no_permutas (bool), submitted_at, applied_at, applied_days (list <= 31),
+//   updated_by_admin (bool), updated_at
+//
 // Collection: rental_companies/{id}
 // Fields: name, phone, contract_info, is_active (bool)
 //
@@ -491,6 +500,49 @@ service cloud.firestore {
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
 
+    function isValidPermutaCampaign(data, token) {
+      return token.matches('^[a-zA-Z0-9-]{6,40}$') &&
+        hasRequiredFields(data, ['month_iso', 'status', 'volunteer_ids', 'volunteers']) &&
+        hasOnlyAllowedFields(data, ['id', 'month_iso', 'status', 'volunteer_ids', 'volunteers', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidMonthIso(data.month_iso) &&
+        data.status is string && data.status in ['OPEN', 'CLOSED'] &&
+        data.volunteer_ids is list && data.volunteer_ids.size() <= 300 &&
+        data.volunteers is list && data.volunteers.size() <= 300 &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isValidPermutaSubmission(data, token, personnelId) {
+      return hasRequiredFields(data, ['campaign_token', 'personnel_id', 'rank', 'war_name', 'permuta_days', 'no_permutas', 'submitted_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'campaign_token', 'personnel_id', 'rank', 'war_name', 'permuta_days', 'no_permutas', 'submitted_at', 'applied_at', 'applied_days', 'updated_by_admin', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        data.campaign_token is string && data.campaign_token == token &&
+        data.personnel_id is string && data.personnel_id == personnelId &&
+        isValidString(data, 'rank', 1, 30) &&
+        isValidString(data, 'war_name', 1, 80) &&
+        data.permuta_days is list && data.permuta_days.size() <= 31 &&
+        data.no_permutas is bool &&
+        (data.submitted_at is timestamp || (data.submitted_at is string && data.submitted_at.size() <= 40)) &&
+        isValidOptionalTimestampOrStr(data, 'applied_at') &&
+        (!('applied_days' in data) || data.applied_days == null || (data.applied_days is list && data.applied_days.size() <= 31)) &&
+        (!('updated_by_admin' in data) || data.updated_by_admin is bool) &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
+    function isPermutaAdmin() {
+      return canEditTab('pjes-permutas') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    function isValidPublicPermutaWrite(token, personnelId, data) {
+      return exists(/databases/$(database)/documents/permuta_campaigns/$(token)) &&
+        get(/databases/$(database)/documents/permuta_campaigns/$(token)).data.status == 'OPEN' &&
+        personnelId in get(/databases/$(database)/documents/permuta_campaigns/$(token)).data.volunteer_ids &&
+        (!('applied_at' in data) || data.applied_at == null) &&
+        (!('applied_days' in data) || data.applied_days == null || data.applied_days.size() == 0) &&
+        (!('updated_by_admin' in data) || data.updated_by_admin == false);
+    }
+
     function isValidRentalCompany(data) {
       return hasRequiredFields(data, ['name', 'is_active']) &&
         hasOnlyAllowedFields(data, ['id', 'name', 'phone', 'contract_info', 'is_active', 'created_at', 'updated_at']) &&
@@ -635,6 +687,7 @@ service cloud.firestore {
         canViewTab('p1-roster') ||
         canViewTab('pjes-grade') ||
         canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('pjes-compliance') ||
         canViewTab('pjes-outputs') ||
         canViewTab('boletim') ||
@@ -694,6 +747,7 @@ service cloud.firestore {
         canViewTab('p1-roster') ||
         canViewTab('pjes-grade') ||
         canViewTab('pjes-modalities') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('boletim') ||
         canViewTab('p1-public-scales') ||
         canViewTab('general-reports') ||
@@ -739,6 +793,7 @@ service cloud.firestore {
     match /schedules/{id} {
       allow read: if canViewTab('force-map') ||
         canViewTab('pjes-grade') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('pjes-compliance') ||
         canViewTab('pjes-outputs') ||
         canViewTab('financial') ||
@@ -746,22 +801,24 @@ service cloud.firestore {
         hasLegacyModule('module_pjes');
       allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
         isValidSchedule(request.resource.data);
-      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+      allow delete: if canEditTab('pjes-grade') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes');
     }
 
     match /schedule_blocks/{id} {
       allow read: if canViewTab('pjes-grade') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('force-map') ||
         canViewTab('pjes-compliance') ||
         hasLegacyModule('module_pjes');
-      allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+      allow create, update: if (canEditTab('pjes-grade') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes')) &&
         isValidScheduleBlock(request.resource.data);
-      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+      allow delete: if canEditTab('pjes-grade') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes');
     }
 
     match /pjes_volunteers/{id} {
       allow read: if canViewTab('pjes-grade') ||
         canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('pjes-compliance') ||
         hasLegacyModule('module_pjes');
       allow create, update: if (canEditTab('pjes-volunteers') || hasLegacyModule('module_pjes')) &&
@@ -787,6 +844,7 @@ service cloud.firestore {
     match /diaria_schedules/{id} {
       allow read: if canViewTab('force-map') ||
         canViewTab('pjes-grade') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('pjes-compliance') ||
         canViewTab('pjes-outputs') ||
         canViewTab('financial') ||
@@ -794,7 +852,23 @@ service cloud.firestore {
         hasLegacyModule('module_pjes');
       allow create, update: if (canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
         isValidDiariaSchedule(request.resource.data);
-      allow delete: if canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+      allow delete: if canEditTab('pjes-grade') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes');
+    }
+
+    match /permuta_campaigns/{token} {
+      allow get: if true;
+      allow list: if canViewTab('pjes-permutas') || canViewTab('pjes-grade') || hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-permutas') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes')) &&
+        isValidPermutaCampaign(request.resource.data, token);
+      allow delete: if canEditTab('pjes-permutas') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
+    }
+
+    match /permuta_campaigns/{token}/submissions/{personnelId} {
+      allow get: if true;
+      allow list: if canViewTab('pjes-permutas') || canViewTab('pjes-grade') || hasLegacyModule('module_pjes');
+      allow create, update: if isValidPermutaSubmission(request.resource.data, token, personnelId) &&
+        (isPermutaAdmin() || isValidPublicPermutaWrite(token, personnelId, request.resource.data));
+      allow delete: if isPermutaAdmin();
     }
 
     // Módulo SS-TRANS — Frota, Locadoras, Deslocamentos e Manutenção

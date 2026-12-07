@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { scheduleBlockService } from '../services';
-import { ScheduleBlock, ScheduleBlockReason } from '../types';
+import { ScheduleBlock, ScheduleBlockReason, ScheduleBlockSource } from '../types';
 
 export const useScheduleBlocks = (currentMonth: string, enabled = true) => {
     const [blocks, setBlocks] = useState<Record<string, ScheduleBlock>>({});
@@ -39,10 +39,11 @@ export const useScheduleBlocks = (currentMonth: string, enabled = true) => {
             personnelId: string,
             day: number,
             reason: ScheduleBlockReason = 'BLOQUEIO_MANUAL',
-            note: string | null = null
+            note: string | null = null,
+            source: ScheduleBlockSource = 'ADMIN'
         ) => {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
-            const saved = await scheduleBlockService.setBlock(personnelId, dateIso, reason, 'ADMIN', note);
+            const saved = await scheduleBlockService.setBlock(personnelId, dateIso, reason, source, note);
             setBlocks((prev) => ({
                 ...prev,
                 [`${personnelId}-${day}`]: saved,

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
     LayoutDashboard,
+    LayoutGrid,
     Users,
     Calendar,
     FileText,
@@ -17,6 +18,7 @@ import {
     UserMinus,
     CalendarRange,
     UserCheck,
+    ArrowLeftRight,
     Sliders,
     Bot,
     CheckCircle2,
@@ -36,6 +38,7 @@ import { useAuth } from '../../context/AuthContext';
 
 const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
     LayoutDashboard,
+    LayoutGrid,
     Users,
     Calendar,
     FileText,
@@ -52,6 +55,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
     UserMinus,
     CalendarRange,
     UserCheck,
+    ArrowLeftRight,
     Sliders,
     Bot,
     CheckCircle2,

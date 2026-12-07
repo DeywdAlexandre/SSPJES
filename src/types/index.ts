@@ -229,7 +229,9 @@ export type TabType =
     | 'dashboard'
     | 'system-alerts'
     | 'pjes-grade'
+    | 'pjes-central'
     | 'pjes-volunteers'
+    | 'pjes-permutas'
     | 'pjes-modalities'
     | 'pjes-rules'
     | 'pjes-compliance'
@@ -294,4 +296,5 @@ export interface SchedulingRules {
 }
 
 export * from './fleet';
+export * from './permuta';
 

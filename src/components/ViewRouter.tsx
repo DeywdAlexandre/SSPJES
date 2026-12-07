@@ -6,7 +6,9 @@ import { DashboardView } from "./views/DashboardView";
 import { PersonnelView } from "./views/PersonnelView";
 import { P1DashboardView } from "./views/P1DashboardView";
 import { PjesGradeView } from "./views/PjesGradeView";
+import { PjesCentralView } from "./views/PjesCentralView";
 import { PjesVolunteersView } from "./views/PjesVolunteersView";
+import { PjesPermutasView } from "./views/PjesPermutasView";
 import { PjesModalitiesView } from "./views/PjesModalitiesView";
 import { PjesSchedulingRulesView } from "./views/PjesSchedulingRulesView";
 import { PjesScaleOutputView } from "./views/PjesScaleOutputView";
@@ -293,6 +295,28 @@ export const ViewRouter = ({
                 />
             );
 
+        case "pjes-central":
+            return (
+                <PjesCentralView
+                    personnel={personnel}
+                    vacations={vacations}
+                    absences={absences}
+                    schedules={schedules}
+                    shiftTypes={shiftTypes}
+                    loading={loading}
+                    currentMonth={currentMonth}
+                    ordinaryOperationalDays={ordinaryOperationalDays}
+                    ordinaryOfficeServices={ordinaryOfficeServices}
+                    personnelAssignments={personnelAssignments}
+                    activeRoster={activeRoster}
+                    scheduleBlockMethods={scheduleBlockMethods}
+                    handleUpdateSchedule={handleUpdateSchedule}
+                    diariaData={diariaData}
+                    diariaSchedules={diariaSchedules}
+                    handleClearMonth={handleClearMonth}
+                />
+            );
+
         case "pjes-volunteers":
             return (
                 <PjesVolunteersView
@@ -300,6 +324,20 @@ export const ViewRouter = ({
                     vacations={vacations}
                     absences={absences}
                     currentMonth={currentMonth}
+                />
+            );
+
+        case "pjes-permutas":
+            return (
+                <PjesPermutasView
+                    personnel={personnel}
+                    currentMonth={currentMonth}
+                    ordinaryOperationalDays={ordinaryOperationalDays}
+                    ordinaryOfficeServices={ordinaryOfficeServices}
+                    schedules={schedules}
+                    diariaSchedules={diariaSchedules}
+                    handleUpdateSchedule={handleUpdateSchedule}
+                    scheduleBlockMethods={scheduleBlockMethods}
                 />
             );
 

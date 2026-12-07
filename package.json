@@ -19,6 +19,7 @@
     "firebase": "^13.4.0",
     "lodash": "^4.17.21",
     "lucide-react": "^0.562.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwind-merge": "^3.4.0"

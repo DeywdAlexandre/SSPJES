@@ -90,11 +90,25 @@ export const NAV_GROUPS: NavGroupConfig[] = [
                 icon: 'CalendarRange',
             },
             {
+                id: 'pjes-central',
+                tabType: 'pjes-central',
+                title: 'Central de Escala',
+                label: 'Central de Escala',
+                icon: 'LayoutGrid',
+            },
+            {
                 id: 'pjes-volunteers',
                 tabType: 'pjes-volunteers',
                 title: 'Voluntários (Aptidão)',
                 label: 'Voluntários & Cotas',
                 icon: 'UserCheck',
+            },
+            {
+                id: 'pjes-permutas',
+                tabType: 'pjes-permutas',
+                title: 'Coleta de Permutas',
+                label: 'Coleta de Permutas',
+                icon: 'ArrowLeftRight',
             },
             {
                 id: 'pjes-modalities',

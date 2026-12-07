@@ -164,7 +164,11 @@ export const GradeCell = ({
     }
 
     if (manualBlock && manualBlock.reason !== 'PERMUTA_SAI') {
-        const blockTitle = `${manualBlock.note || 'Dia bloqueado manualmente (X - Não escalar)'}${canEdit ? ' · Clique ou botão direito para liberar' : ''}`;
+        const defaultReasonText =
+            manualBlock.reason === 'PERMUTA_ENTRA'
+                ? 'Permuta declarada (X)'
+                : 'Dia bloqueado manualmente (X - Não escalar)';
+        const blockTitle = `${manualBlock.note || defaultReasonText}${canEdit ? ' · Clique ou botão direito para liberar' : ''}`;
         return (
             <td
                 onClick={() => canEdit && onToggleBlock?.(false)}

@@ -12,6 +12,7 @@ export type TabPermissionKey =
     | 'p1-roster'
     | 'pjes-grade'
     | 'pjes-volunteers'
+    | 'pjes-permutas'
     | 'pjes-modalities'
     | 'pjes-rules'
     | 'pjes-compliance'
@@ -66,6 +67,12 @@ export const PERMISSION_GROUPS: PermissionGroupMeta[] = [
         items: [
             { key: 'pjes-grade', label: 'Grade PJES & Diárias', supportsEdit: true },
             { key: 'pjes-volunteers', label: 'Voluntários & Cotas', supportsEdit: true },
+            {
+                key: 'pjes-permutas',
+                label: 'Coleta de Permutas',
+                supportsEdit: true,
+                hint: 'Link externo para a tropa informar permutas',
+            },
             { key: 'pjes-modalities', label: 'Modalidades', supportsEdit: true },
             { key: 'pjes-rules', label: 'Regras do Robô', supportsEdit: true },
             { key: 'pjes-compliance', label: 'Conferência de Cotas', supportsEdit: false },
@@ -127,8 +134,10 @@ const TAB_ALIASES: Record<string, TabPermissionKey> = {
     'p1-absences': 'p1-absences',
     'p1-roster': 'p1-roster',
     'pjes-grade': 'pjes-grade',
+    'pjes-central': 'pjes-grade',
     pjes: 'pjes-grade',
     'pjes-volunteers': 'pjes-volunteers',
+    'pjes-permutas': 'pjes-permutas',
     'pjes-modalities': 'pjes-modalities',
     'pjes-rules': 'pjes-rules',
     'pjes-compliance': 'pjes-compliance',
@@ -220,6 +229,7 @@ export function resolveUserPermissions(subject: PermissionSubject | null | undef
         legacy['force-map'] = 'view';
         legacy['pjes-grade'] = 'edit';
         legacy['pjes-volunteers'] = 'edit';
+        legacy['pjes-permutas'] = 'edit';
         legacy['pjes-modalities'] = 'edit';
         legacy['pjes-rules'] = 'edit';
         legacy['pjes-compliance'] = 'view';
@@ -251,6 +261,7 @@ export function deriveLegacyModules(permissions: TabPermissionsMap) {
         module_pjes:
             isPjesEdit('pjes-grade') ||
             isPjesEdit('pjes-volunteers') ||
+            isPjesEdit('pjes-permutas') ||
             isPjesEdit('pjes-modalities') ||
             isPjesEdit('pjes-rules') ||
             isPjesEdit('financial'),
@@ -330,6 +341,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
             'p1-roster',
             'pjes-grade',
             'pjes-volunteers',
+            'pjes-permutas',
             'pjes-compliance',
             'pjes-outputs',
             'boletim',
@@ -369,6 +381,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
             'p1-peculio',
             'p1-roster',
             'pjes-grade',
+            'pjes-permutas',
             'pjes-modalities',
             'boletim',
             'p1-public-scales',
@@ -388,6 +401,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
         canReadSchedules: any([
             'force-map',
             'pjes-grade',
+            'pjes-permutas',
             'pjes-compliance',
             'pjes-outputs',
             'financial',
@@ -406,6 +420,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
         canReadDiariaSchedules: any([
             'force-map',
             'pjes-grade',
+            'pjes-permutas',
             'pjes-compliance',
             'pjes-outputs',
             'financial',
@@ -414,6 +429,7 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
         canReadScheduleBlocks: any([
             'force-map',
             'pjes-grade',
+            'pjes-permutas',
             'pjes-compliance',
         ]),
     };
