@@ -211,9 +211,14 @@ export const scheduleService = {
         return created;
     },
 
-    async clearMonth(monthIso: string) {
+    async clearMonth(monthIso: string, shiftCodes?: string[]) {
         const start = `${monthIso}-01`;
         const end = `${monthIso}-31`;
+        const codeSet = shiftCodes
+            ? new Set(shiftCodes.map(c => (c || '').trim().toUpperCase()).filter(Boolean))
+            : null;
+
+        if (codeSet && codeSet.size === 0) return;
 
         if (isFirebaseConfigured) {
             const firestore = requireDb();
@@ -223,8 +228,14 @@ export const scheduleService = {
                 where('date_iso', '<=', end)
             );
             const snap = await getDocs(q);
+            const docsToDelete = codeSet
+                ? snap.docs.filter((d) =>
+                    codeSet.has(String(d.data().shift_code || '').trim().toUpperCase())
+                )
+                : snap.docs;
+
             await commitInChunks(
-                snap.docs.map((d) => (batch) => {
+                docsToDelete.map((d) => (batch) => {
                     batch.delete(d.ref);
                 })
             );
@@ -232,7 +243,11 @@ export const scheduleService = {
         }
 
         const records = readStore<any[]>(STORAGE_KEYS.SCHEDULES, []);
-        const remaining = records.filter(r => r.date_iso < start || r.date_iso > end);
+        const remaining = records.filter(r => {
+            if (r.date_iso < start || r.date_iso > end) return true;
+            if (!codeSet) return false;
+            return !codeSet.has(String(r.shift_code || '').trim().toUpperCase());
+        });
         writeStore(STORAGE_KEYS.SCHEDULES, remaining);
     },
 };

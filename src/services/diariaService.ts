@@ -225,9 +225,14 @@ export const diariaScheduleService = {
         return created;
     },
 
-    async clearMonth(monthIso: string) {
+    async clearMonth(monthIso: string, diariaTypeIds?: string[]) {
         const start = `${monthIso}-01`;
         const end = `${monthIso}-31`;
+        const typeSet = diariaTypeIds
+            ? new Set(diariaTypeIds.map(id => String(id || '').trim()).filter(Boolean))
+            : null;
+
+        if (typeSet && typeSet.size === 0) return;
 
         if (isFirebaseConfigured) {
             const firestore = requireDb();
@@ -237,8 +242,14 @@ export const diariaScheduleService = {
                 where('date_iso', '<=', end)
             );
             const snap = await getDocs(q);
+            const docsToDelete = typeSet
+                ? snap.docs.filter((d) =>
+                    typeSet.has(String(d.data().diaria_type || '').trim())
+                )
+                : snap.docs;
+
             await commitInChunks(
-                snap.docs.map((d) => (batch) => {
+                docsToDelete.map((d) => (batch) => {
                     batch.delete(d.ref);
                 })
             );
@@ -246,7 +257,11 @@ export const diariaScheduleService = {
         }
 
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_SCHEDULES, []);
-        const remaining = records.filter(r => r.date_iso < start || r.date_iso > end);
+        const remaining = records.filter(r => {
+            if (r.date_iso < start || r.date_iso > end) return true;
+            if (!typeSet) return false;
+            return !typeSet.has(String(r.diaria_type || '').trim());
+        });
         writeStore(STORAGE_KEYS.DIARIA_SCHEDULES, remaining);
     },
 };

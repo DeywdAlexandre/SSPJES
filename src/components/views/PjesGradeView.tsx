@@ -21,7 +21,7 @@ import { DiariaTypeModal } from '../DiariaTypeModal';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { PjesTotalsSection } from './pjes/PjesTotalsSection';
-import { ClearGradeModal } from './pjes/ClearGradeModal';
+import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
 
 interface ScheduleBlockMethods {
@@ -51,7 +51,7 @@ interface PjesGradeViewProps {
     setShowShiftModal: (show: boolean) => void;
     diariaData: any;
     diariaSchedules: any;
-    handleClearMonth: () => Promise<void>;
+    handleClearMonth: (shiftCodes?: string[]) => Promise<void>;
 }
 
 interface MonthlyVolunteer {
@@ -219,18 +219,29 @@ export const PjesGradeView = ({
         }
     };
 
-    const handleConfirmClear = async (clearManualBlocks: boolean) => {
+    const handleConfirmClear = async (selection: ClearGradeSelection) => {
         setLoading(true);
         try {
             const tasks: Promise<void>[] = [];
-            if (viewMode === 'PJES') {
+            if (selection.pjesShiftCodes === 'ALL') {
                 tasks.push(handleClearMonth());
-            } else if (viewMode === 'DIARIAS') {
-                tasks.push(diariaSchedules.handleClearDiarias());
-            } else {
-                tasks.push(handleClearMonth(), diariaSchedules.handleClearDiarias());
+            } else if (
+                Array.isArray(selection.pjesShiftCodes) &&
+                selection.pjesShiftCodes.length > 0
+            ) {
+                tasks.push(handleClearMonth(selection.pjesShiftCodes));
             }
-            if (clearManualBlocks && scheduleBlockMethods) {
+
+            if (selection.diariaTypeIds === 'ALL') {
+                tasks.push(diariaSchedules.handleClearDiarias());
+            } else if (
+                Array.isArray(selection.diariaTypeIds) &&
+                selection.diariaTypeIds.length > 0
+            ) {
+                tasks.push(diariaSchedules.handleClearDiarias(selection.diariaTypeIds));
+            }
+
+            if (selection.clearManualBlocks && scheduleBlockMethods) {
                 tasks.push(scheduleBlockMethods.clearMonthBlocks());
             }
             await Promise.all(tasks);
@@ -703,7 +714,12 @@ export const PjesGradeView = ({
 
             <ClearGradeModal
                 isOpen={showClearModal}
+                currentMonth={currentMonth}
                 viewMode={viewMode}
+                shiftTypes={shiftTypes}
+                diariaTypes={diariaData.diariaTypes}
+                schedules={schedules}
+                diariaSchedules={diariaSchedules.diarias}
                 blocksCount={blocksCount}
                 onClose={() => setShowClearModal(false)}
                 onConfirm={handleConfirmClear}

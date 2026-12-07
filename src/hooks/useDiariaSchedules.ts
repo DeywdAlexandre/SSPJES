@@ -48,10 +48,23 @@ export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
         }
     };
 
-    const handleClearDiarias = async () => {
+    const handleClearDiarias = async (diariaTypeIds?: string[]) => {
         try {
-            await diariaScheduleService.clearMonth(currentMonth);
-            setDiarias({});
+            await diariaScheduleService.clearMonth(currentMonth, diariaTypeIds);
+            if (!diariaTypeIds) {
+                setDiarias({});
+            } else {
+                const typeSet = new Set(diariaTypeIds.map(id => String(id || '').trim()).filter(Boolean));
+                setDiarias(prev => {
+                    const next: Record<string, string> = {};
+                    Object.entries(prev).forEach(([k, val]) => {
+                        if (!typeSet.has(String(val || '').trim())) {
+                            next[k] = val;
+                        }
+                    });
+                    return next;
+                });
+            }
             await loadDiariaSchedules();
         } catch (err) {
             console.error("❌ Erro ao limpar diárias:", err);

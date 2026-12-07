@@ -24,7 +24,7 @@ import {
 } from '../../types';
 import { PageHeader } from '../ui/PageHeader';
 import { PjesGeneratorModal } from './PjesGeneratorModal';
-import { ClearGradeModal } from './pjes/ClearGradeModal';
+import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { CentralDayView } from './pjes/central/CentralDayView';
 import { CentralMatrixView } from './pjes/central/CentralMatrixView';
 import { CentralPersonView } from './pjes/central/CentralPersonView';
@@ -62,9 +62,9 @@ interface PjesCentralViewProps {
     diariaSchedules: {
         diarias: Record<string, string>;
         handleUpdateDiaria: (personnelId: any, day: number, typeId: string | null) => Promise<void>;
-        handleClearDiarias: () => Promise<void>;
+        handleClearDiarias: (diariaTypeIds?: string[]) => Promise<void>;
     };
-    handleClearMonth: () => Promise<void>;
+    handleClearMonth: (shiftCodes?: string[]) => Promise<void>;
 }
 
 type CentralSubView = 'day' | 'matrix' | 'person';
@@ -239,18 +239,29 @@ export const PjesCentralView = ({
         }
     };
 
-    const handleConfirmClear = async (clearManualBlocks: boolean) => {
+    const handleConfirmClear = async (selection: ClearGradeSelection) => {
         setLoading(true);
         try {
             const tasks: Promise<void>[] = [];
-            if (scope === 'PJES') {
+            if (selection.pjesShiftCodes === 'ALL') {
                 tasks.push(handleClearMonth());
-            } else if (scope === 'DIARIAS') {
-                tasks.push(diariaSchedules.handleClearDiarias());
-            } else {
-                tasks.push(handleClearMonth(), diariaSchedules.handleClearDiarias());
+            } else if (
+                Array.isArray(selection.pjesShiftCodes) &&
+                selection.pjesShiftCodes.length > 0
+            ) {
+                tasks.push(handleClearMonth(selection.pjesShiftCodes));
             }
-            if (clearManualBlocks && scheduleBlockMethods) {
+
+            if (selection.diariaTypeIds === 'ALL') {
+                tasks.push(diariaSchedules.handleClearDiarias());
+            } else if (
+                Array.isArray(selection.diariaTypeIds) &&
+                selection.diariaTypeIds.length > 0
+            ) {
+                tasks.push(diariaSchedules.handleClearDiarias(selection.diariaTypeIds));
+            }
+
+            if (selection.clearManualBlocks && scheduleBlockMethods) {
                 tasks.push(scheduleBlockMethods.clearMonthBlocks());
             }
             await Promise.all(tasks);
@@ -587,7 +598,12 @@ export const PjesCentralView = ({
 
             <ClearGradeModal
                 isOpen={showClearModal}
+                currentMonth={currentMonth}
                 viewMode={scope}
+                shiftTypes={shiftTypes}
+                diariaTypes={diariaData.diariaTypes}
+                schedules={schedules}
+                diariaSchedules={diariaSchedules.diarias}
                 blocksCount={blocksCount}
                 onClose={() => setShowClearModal(false)}
                 onConfirm={handleConfirmClear}

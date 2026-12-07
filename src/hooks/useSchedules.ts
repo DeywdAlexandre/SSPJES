@@ -67,10 +67,23 @@ export const useSchedules = (activeTab: string, currentMonth: string, enabled = 
 
 
     // Cleanup logic
-    const handleClearMonth = async () => {
+    const handleClearMonth = async (shiftCodes?: string[]) => {
         try {
-            await scheduleService.clearMonth(currentMonth);
-            setSchedules({});
+            await scheduleService.clearMonth(currentMonth, shiftCodes);
+            if (!shiftCodes) {
+                setSchedules({});
+            } else {
+                const codeSet = new Set(shiftCodes.map(c => (c || '').trim().toUpperCase()).filter(Boolean));
+                setSchedules(prev => {
+                    const next: ScheduleMap = {};
+                    Object.entries(prev).forEach(([k, val]) => {
+                        if (!codeSet.has((val || '').trim().toUpperCase())) {
+                            next[k] = val;
+                        }
+                    });
+                    return next;
+                });
+            }
             await loadSchedules();
         } catch (err) {
             console.error("❌ Erro ao limpar mês:", err);
