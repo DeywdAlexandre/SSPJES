@@ -1,12 +1,11 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Search, ShieldCheck, ShieldAlert, Shield, Save, RotateCcw, FileUp, CheckCircle2, X } from 'lucide-react';
-import { Person, P1Vacation, P1Absence, getRankWeight } from '../../types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, FileUp, RotateCcw, Save, Search, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { P1Absence, P1Vacation, Person, getRankWeight } from '../../types';
 import { volunteerService } from '../../services';
-import { parseISO, startOfMonth, endOfMonth, format } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
-import { resolvePersonReadiness } from '../../logic/personnelStatus';
+import { evaluateMonthlyAptitude } from '../../logic/aptitudeLogic';
 import { AptitudeSummary, PjesPdfImportModal } from './pjes/PjesPdfImportModal';
 
 interface VolData {
@@ -86,64 +85,16 @@ export const PjesVolunteersView = ({
     };
 
     const getAptitude = useCallback((p: Person): AptitudeSummary & { icon: React.ReactNode } => {
-        const [year, month] = currentMonth.split('-').map(Number);
-        const monthStart = startOfMonth(new Date(year, month - 1, 1));
-        const monthEnd = endOfMonth(monthStart);
-
-        // 1. Férias (Mês todo)
-        const hasVacation = vacations.some(v => v.personnel_id === p.id && v.month === month && v.year === year);
-        if (hasVacation) return { status: 'INAPTO', label: 'FÉRIAS', color: 'text-danger', icon: <ShieldAlert size={14} /> };
-
-        // 2. Afastamentos
-        const relevantAbsences = absences.filter(a => {
-            if (a.personnel_id !== p.id) return false;
-            const start = parseISO(a.start_date);
-            const end = a.end_date ? parseISO(a.end_date) : new Date(2100, 0, 1);
-
-            // Verifica se o afastamento sobrepõe o mês
-            return (start <= monthEnd && end >= monthStart);
-        });
-
-        if (relevantAbsences.length > 0) {
-            // Se o afastamento cobrir o mês todo
-            const coversWholeMonth = relevantAbsences.some(a => {
-                const start = parseISO(a.start_date);
-                const end = a.end_date ? parseISO(a.end_date) : new Date(2100, 0, 1);
-                return (start <= monthStart && end >= monthEnd);
-            });
-
-            if (coversWholeMonth) {
-                return { status: 'INAPTO', label: 'AFASTADO', color: 'text-danger', icon: <ShieldAlert size={14} /> };
-            } else {
-                // Parcial - Encontrar a data livre
-                const maxEnd = relevantAbsences.reduce((max, a) => {
-                    const end = a.end_date ? parseISO(a.end_date) : new Date(2100, 0, 1);
-                    return end > max ? end : max;
-                }, new Date(0));
-
-                const nextAvail = new Date(maxEnd);
-                nextAvail.setDate(nextAvail.getDate() + 1);
-
-                if (nextAvail > monthEnd) return { status: 'INAPTO', label: 'AFASTADO', color: 'text-danger', icon: <ShieldAlert size={14} /> };
-
-                return {
-                    status: 'RESTRICAO',
-                    label: `APTO APÓS ${format(nextAvail, 'dd/MM')}`,
-                    color: 'text-warning',
-                    icon: <Shield size={14} />
-                };
-            }
-        }
-
-        const obsStatus = resolvePersonReadiness(p, [], [], currentMonth);
-        if (obsStatus.category === 'FERIAS') {
-            return { status: 'INAPTO', label: 'FÉRIAS (OBS)', color: 'text-danger', icon: <ShieldAlert size={14} /> };
-        }
-        if (obsStatus.category === 'AFASTADO') {
-            return { status: 'INAPTO', label: 'INDISPONÍVEL', color: 'text-danger', icon: <ShieldAlert size={14} /> };
-        }
-
-        return { status: 'APTO', label: 'APTO', color: 'text-success', icon: <ShieldCheck size={14} /> };
+        const res = evaluateMonthlyAptitude(p, vacations, absences, currentMonth);
+        const icon =
+            res.status === 'INAPTO' ? (
+                <ShieldAlert size={14} />
+            ) : res.status === 'RESTRICAO' ? (
+                <Shield size={14} />
+            ) : (
+                <ShieldCheck size={14} />
+            );
+        return { ...res, icon };
     }, [currentMonth, vacations, absences]);
 
     const handleConfirmPdfImport = async ({

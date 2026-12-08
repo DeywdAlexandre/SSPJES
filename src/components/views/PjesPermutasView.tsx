@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+    AlertTriangle,
     ArrowLeftRight,
+    CalendarCheck2,
     Check,
     CheckCheck,
     CheckCircle2,
@@ -9,17 +11,21 @@ import {
     Edit2,
     Lock,
     MessageCircle,
-    Play,
     RefreshCw,
     Search,
+    ShieldAlert,
     Unlock,
     Users,
+    X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { hashMatricula } from '../../lib/permutaCrypto';
 import { cn } from '../../lib/utils';
+import { evaluateMonthlyAptitude } from '../../logic/aptitudeLogic';
 import { permutaService, volunteerService } from '../../services';
 import {
+    P1Absence,
+    P1Vacation,
     PermutaCampaign,
     PermutaCampaignVolunteer,
     PermutaSubmission,
@@ -32,6 +38,7 @@ import {
 } from '../../types';
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
+import { PermutaCampaignConfigBar } from './pjes/PermutaCampaignConfigBar';
 import { PermutaEditModal } from './pjes/PermutaEditModal';
 
 interface ScheduleBlockMethods {
@@ -48,6 +55,8 @@ interface ScheduleBlockMethods {
 
 interface PjesPermutasViewProps {
     personnel: Person[];
+    vacations: P1Vacation[];
+    absences: P1Absence[];
     currentMonth: string;
     ordinaryOperationalDays: Record<string, number[]>;
     ordinaryOfficeServices: Record<string, Record<number, { start: number; end: number }>>;
@@ -60,7 +69,13 @@ interface PjesPermutasViewProps {
     scheduleBlockMethods?: ScheduleBlockMethods;
 }
 
-type FilterMode = 'ALL' | 'PENDING_APPLY' | 'RESPONDED' | 'WAITING' | 'APPLIED';
+type FilterMode =
+    | 'ALL'
+    | 'OPS_VOLUNTEERS'
+    | 'OPS_PENDING'
+    | 'PENDING_APPLY'
+    | 'RESPONDED'
+    | 'WAITING';
 
 const sameDaysArray = (a?: number[] | null, b?: number[] | null): boolean => {
     const arrA = a || [];
@@ -69,8 +84,18 @@ const sameDaysArray = (a?: number[] | null, b?: number[] | null): boolean => {
     return arrA.every((val, idx) => val === arrB[idx]);
 };
 
+const isOpsSubApplied = (sub: PermutaSubmission): boolean => {
+    if (sub.ops_volunteer === null || sub.ops_volunteer === undefined) return false;
+    if (!sub.ops_applied_at) return false;
+    const expectedVol = Boolean(sub.ops_volunteer);
+    const expectedQuota = expectedVol ? Math.max(1, Math.min(31, Number(sub.ops_quota) || 1)) : 0;
+    return sub.ops_applied_volunteer === expectedVol && sub.ops_applied_quota === expectedQuota;
+};
+
 export const PjesPermutasView = ({
     personnel,
+    vacations,
+    absences,
     currentMonth,
     ordinaryOperationalDays,
     ordinaryOfficeServices,
@@ -90,6 +115,25 @@ export const PjesPermutasView = ({
     const [search, setSearch] = useState('');
     const [filterMode, setFilterMode] = useState<FilterMode>('ALL');
     const [editingVol, setEditingVol] = useState<PermutaCampaignVolunteer | null>(null);
+    const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+
+    const [draftCollectOps, setDraftCollectOps] = useState(true);
+    const [draftCollectPermutas, setDraftCollectPermutas] = useState(true);
+    const [draftOpsMaxQuota, setDraftOpsMaxQuota] = useState(12);
+
+    const personnelMap = useMemo(
+        () => new Map(personnel.map((p) => [p.id, p])),
+        [personnel]
+    );
+
+    const monthLabel = useMemo(() => {
+        const [y, m] = currentMonth.split('-').map(Number);
+        if (!y || !m) return currentMonth;
+        return new Date(y, m - 1, 1).toLocaleString('pt-BR', {
+            month: 'long',
+            year: 'numeric',
+        });
+    }, [currentMonth]);
 
     const loadCampaignAndSubmissions = useCallback(async () => {
         setLoading(true);
@@ -97,78 +141,119 @@ export const PjesPermutasView = ({
             const found = await permutaService.getCampaignByMonth(currentMonth);
             setCampaign(found);
             if (found) {
+                setDraftCollectOps(found.collect_ops);
+                setDraftCollectPermutas(found.collect_permutas);
+                setDraftOpsMaxQuota(found.ops_max_quota);
                 const subs = await permutaService.getSubmissionsByCampaign(found.id);
                 setSubmissions(subs);
             } else {
+                setDraftCollectOps(true);
+                setDraftCollectPermutas(true);
+                setDraftOpsMaxQuota(12);
                 setSubmissions([]);
             }
         } catch (err: any) {
-            console.error('Erro ao carregar coleta de permutas:', err);
+            console.error('Erro ao carregar coleta OPS & Permutas:', err);
         } finally {
             setLoading(false);
         }
     }, [currentMonth]);
 
     useEffect(() => {
+        setFeedbackBanner(null);
         loadCampaignAndSubmissions();
     }, [loadCampaignAndSubmissions]);
 
-    const buildVolunteerSnapshots = useCallback(async (): Promise<PermutaCampaignVolunteer[]> => {
-        const monthlyVols = await volunteerService.getByMonth(currentMonth);
-        const volIdSet = new Set(
-            monthlyVols
-                .filter((v) => v.is_volunteer || v.is_diaria_volunteer)
-                .map((v) => String(v.personnel))
-        );
+    const buildVolunteerSnapshots = useCallback(
+        async (
+            collectOpsFlag: boolean,
+            existingSubs: PermutaSubmission[]
+        ): Promise<PermutaCampaignVolunteer[]> => {
+            let activePersonnel: Person[];
 
-        const activePersonnel = personnel.filter((p) => volIdSet.has(p.id));
-        const list = await Promise.all(
-            activePersonnel.map(async (p) => {
-                const hashes = await hashMatricula(p.id_number);
-                const ordinaryDays = [...(ordinaryOperationalDays[p.id] || [])]
-                    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 31)
-                    .sort((a, b) => a - b);
-                const officeDays = Object.keys(ordinaryOfficeServices[p.id] || {})
-                    .map(Number)
-                    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 31)
-                    .sort((a, b) => a - b);
+            if (collectOpsFlag) {
+                activePersonnel = personnel.filter((p) => p.is_active !== false);
+            } else {
+                const monthlyVols = await volunteerService.getByMonth(currentMonth);
+                const volIdSet = new Set(
+                    monthlyVols
+                        .filter((v) => v.is_volunteer || v.is_diaria_volunteer)
+                        .map((v) => String(v.personnel))
+                );
+                for (const s of existingSubs) {
+                    volIdSet.add(s.personnel_id);
+                }
+                activePersonnel = personnel.filter((p) => volIdSet.has(p.id));
+            }
 
-                return {
-                    personnel_id: p.id,
-                    rank: p.rank,
-                    war_name: p.war_name,
-                    id_hash_full: hashes.fullHash,
-                    id_hash_last4: hashes.last4Hash,
-                    ordinary_days: ordinaryDays,
-                    office_days: officeDays,
-                };
-            })
-        );
+            const list = await Promise.all(
+                activePersonnel.map(async (p) => {
+                    const hashes = await hashMatricula(p.id_number);
+                    const ordinaryDays = [...(ordinaryOperationalDays[p.id] || [])]
+                        .filter((d) => Number.isInteger(d) && d >= 1 && d <= 31)
+                        .sort((a, b) => a - b);
+                    const officeDays = Object.keys(ordinaryOfficeServices[p.id] || {})
+                        .map(Number)
+                        .filter((d) => Number.isInteger(d) && d >= 1 && d <= 31)
+                        .sort((a, b) => a - b);
 
-        return list.sort((a, b) => {
-            const wDiff = getRankWeight(a.rank) - getRankWeight(b.rank);
-            if (wDiff !== 0) return wDiff;
-            return a.war_name.localeCompare(b.war_name, 'pt-BR');
-        });
-    }, [currentMonth, personnel, ordinaryOperationalDays, ordinaryOfficeServices]);
+                    return {
+                        personnel_id: p.id,
+                        rank: p.rank,
+                        war_name: p.war_name,
+                        id_hash_full: hashes.fullHash,
+                        id_hash_last4: hashes.last4Hash,
+                        ordinary_days: ordinaryDays,
+                        office_days: officeDays,
+                    };
+                })
+            );
+
+            return list.sort((a, b) => {
+                const wDiff = getRankWeight(a.rank) - getRankWeight(b.rank);
+                if (wDiff !== 0) return wDiff;
+                return a.war_name.localeCompare(b.war_name, 'pt-BR');
+            });
+        },
+        [currentMonth, personnel, ordinaryOperationalDays, ordinaryOfficeServices]
+    );
 
     const handleOpenOrSyncCampaign = async () => {
         if (!canEdit) return;
+        if (!draftCollectOps && !draftCollectPermutas) {
+            alert('Ative pelo menos uma opção: Voluntariado OPS ou Dias de Permuta.');
+            return;
+        }
+
         setBusyAction(true);
         try {
-            const volunteers = await buildVolunteerSnapshots();
+            const volunteers = await buildVolunteerSnapshots(draftCollectOps, submissions);
             if (volunteers.length === 0) {
-                alert('Nenhum voluntário PJES ou Diária habilitado neste mês. Habilite o efetivo em "Voluntários & Cotas" primeiro.');
+                alert(
+                    draftCollectOps
+                        ? 'Nenhum policial ativo encontrado no Pecúlio.'
+                        : 'Nenhum voluntário PJES ou Diária habilitado neste mês. Habilite o efetivo em "Voluntários & Cotas" primeiro ou ative a coleta de OPS.'
+                );
                 return;
             }
             const saved = await permutaService.openOrRefreshCampaign(
                 currentMonth,
                 volunteers,
-                campaign?.id
+                campaign?.id,
+                {
+                    collect_ops: draftCollectOps,
+                    collect_permutas: draftCollectPermutas,
+                    ops_max_quota: draftOpsMaxQuota,
+                }
             );
             setCampaign(saved);
             const subs = await permutaService.getSubmissionsByCampaign(saved.id);
             setSubmissions(subs);
+            setFeedbackBanner(
+                campaign
+                    ? `Configuração e lista atualizadas (${saved.volunteers.length} policiais no link).`
+                    : `Coleta aberta com ${saved.volunteers.length} policiais incluídos no link.`
+            );
         } catch (err: any) {
             alert('Erro ao abrir/atualizar coleta: ' + (err?.message || err));
         } finally {
@@ -208,12 +293,14 @@ export const PjesPermutasView = ({
 
     const handleShareWhatsApp = () => {
         if (!shareUrl || !campaign) return;
-        const [year, month] = campaign.month_iso.split('-').map(Number);
-        const monthName = new Date(year, month - 1, 1).toLocaleString('pt-BR', {
-            month: 'long',
-            year: 'numeric',
-        });
-        const text = `9ª CIPM · Coleta de Permutas (${monthName})\n\nVoluntários ao PJES/Diárias, acessem o link abaixo para informar os dias em que estarão de permuta no mês:\n${shareUrl}`;
+        let text: string;
+        if (campaign.collect_ops && campaign.collect_permutas) {
+            text = `9ª CIPM · Voluntariado OPS & Permutas (${monthLabel})\n\nPoliciais da 9ª CIPM, acessem o link abaixo para informar se são voluntários à OPS (Diárias), definir a quantidade de cotas e marcar eventuais permutas do mês:\n${shareUrl}`;
+        } else if (campaign.collect_ops) {
+            text = `9ª CIPM · Voluntariado OPS / Diárias (${monthLabel})\n\nPoliciais interessados em concorrer à OPS neste mês, acessem o link abaixo para informar seu voluntariado e quantidade de cotas:\n${shareUrl}`;
+        } else {
+            text = `9ª CIPM · Coleta de Permutas (${monthLabel})\n\nVoluntários ao PJES/Diárias, acessem o link abaixo para informar os dias em que estarão de permuta no mês:\n${shareUrl}`;
+        }
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
     };
 
@@ -224,6 +311,13 @@ export const PjesPermutasView = ({
         }
         return map;
     }, [submissions]);
+
+    const hasUnsavedConfig = Boolean(
+        campaign &&
+            (campaign.collect_ops !== draftCollectOps ||
+                campaign.collect_permutas !== draftCollectPermutas ||
+                campaign.ops_max_quota !== draftOpsMaxQuota)
+    );
 
     const rows = useMemo(() => {
         if (!campaign) return [];
@@ -236,39 +330,89 @@ export const PjesPermutasView = ({
             })
             .map((vol) => {
                 const sub = submissionMap.get(vol.personnel_id) || null;
-                const isApplied =
+                const person = personnelMap.get(vol.personnel_id) || null;
+                const aptitude = person
+                    ? evaluateMonthlyAptitude(person, vacations, absences, currentMonth)
+                    : null;
+
+                const isPermutasApplied =
                     Boolean(sub?.applied_at) &&
                     sameDaysArray(sub?.permuta_days, sub?.applied_days);
-                const needsApply = Boolean(sub) && !isApplied;
-                return { vol, sub, isApplied, needsApply };
+                const needsPermutasApply =
+                    Boolean(sub) &&
+                    !isPermutasApplied &&
+                    (campaign.collect_permutas || (sub?.permuta_days.length || 0) > 0);
+
+                const hasOpsAnswer =
+                    sub !== null &&
+                    sub.ops_volunteer !== null &&
+                    sub.ops_volunteer !== undefined;
+                const isOpsApplied = sub ? isOpsSubApplied(sub) : false;
+                const needsOpsApply = hasOpsAnswer && !isOpsApplied;
+
+                return {
+                    vol,
+                    sub,
+                    aptitude,
+                    isPermutasApplied,
+                    needsPermutasApply,
+                    hasOpsAnswer,
+                    isOpsApplied,
+                    needsOpsApply,
+                };
             })
-            .filter(({ vol, sub, isApplied, needsApply }) => {
-                if (q && !`${vol.rank} ${vol.war_name}`.toLowerCase().includes(q)) {
-                    return false;
+            .filter(
+                ({
+                    vol,
+                    sub,
+                    needsPermutasApply,
+                    needsOpsApply,
+                }) => {
+                    if (q && !`${vol.rank} ${vol.war_name}`.toLowerCase().includes(q)) {
+                        return false;
+                    }
+                    if (filterMode === 'OPS_VOLUNTEERS') return sub?.ops_volunteer === true;
+                    if (filterMode === 'OPS_PENDING') return needsOpsApply;
+                    if (filterMode === 'PENDING_APPLY') return needsPermutasApply;
+                    if (filterMode === 'RESPONDED') return Boolean(sub);
+                    if (filterMode === 'WAITING') return !sub;
+                    return true;
                 }
-                if (filterMode === 'PENDING_APPLY') return needsApply;
-                if (filterMode === 'RESPONDED') return Boolean(sub);
-                if (filterMode === 'WAITING') return !sub;
-                if (filterMode === 'APPLIED') return isApplied;
-                return true;
-            });
-    }, [campaign, submissionMap, search, filterMode]);
+            );
+    }, [campaign, submissionMap, personnelMap, vacations, absences, currentMonth, search, filterMode]);
 
     const stats = useMemo(() => {
         const totalVols = campaign?.volunteers.length || 0;
         let responded = 0;
         let pendingApply = 0;
         let totalX = 0;
+        let opsVolunteersCount = 0;
+        let opsTotalQuotas = 0;
+        let opsPendingApply = 0;
 
         for (const vol of campaign?.volunteers || []) {
             const sub = submissionMap.get(vol.personnel_id);
-            if (sub) {
-                responded++;
-                totalX += sub.permuta_days.length;
-                const applied =
-                    Boolean(sub.applied_at) &&
-                    sameDaysArray(sub.permuta_days, sub.applied_days);
-                if (!applied) pendingApply++;
+            if (!sub) continue;
+
+            responded++;
+            totalX += sub.permuta_days.length;
+
+            const permApplied =
+                Boolean(sub.applied_at) && sameDaysArray(sub.permuta_days, sub.applied_days);
+            if (!permApplied && (campaign?.collect_permutas || sub.permuta_days.length > 0)) {
+                pendingApply++;
+            }
+
+            if (sub.ops_volunteer === true) {
+                opsVolunteersCount++;
+                opsTotalQuotas += Math.max(1, Math.min(31, Number(sub.ops_quota) || 1));
+            }
+            if (
+                sub.ops_volunteer !== null &&
+                sub.ops_volunteer !== undefined &&
+                !isOpsSubApplied(sub)
+            ) {
+                opsPendingApply++;
             }
         }
 
@@ -278,6 +422,9 @@ export const PjesPermutasView = ({
             waiting: Math.max(0, totalVols - responded),
             pendingApply,
             totalX,
+            opsVolunteersCount,
+            opsTotalQuotas,
+            opsPendingApply,
         };
     }, [campaign, submissionMap]);
 
@@ -315,7 +462,6 @@ export const PjesPermutasView = ({
                     )
                 );
             } else if (existingBlock && existingBlock.reason === 'PERMUTA_ENTRA') {
-                // Remove apenas antigos bloqueios de permuta desmarcados, preservando BLOQUEIO_MANUAL da Grade
                 tasks.push(scheduleBlockMethods.removeBlock(sub.personnel_id, day));
             }
         }
@@ -332,6 +478,7 @@ export const PjesPermutasView = ({
         setBusyAction(true);
         try {
             await applySubmissionToGrade(sub);
+            setFeedbackBanner(`Permutas de ${sub.rank} ${sub.war_name} aplicadas na Grade.`);
         } catch (err: any) {
             alert('Erro ao aplicar permutas na Grade: ' + (err?.message || err));
         } finally {
@@ -345,10 +492,9 @@ export const PjesPermutasView = ({
             .map((v) => submissionMap.get(v.personnel_id))
             .filter((s): s is PermutaSubmission => {
                 if (!s) return false;
-                return !(
-                    Boolean(s.applied_at) &&
-                    sameDaysArray(s.permuta_days, s.applied_days)
-                );
+                const permApplied =
+                    Boolean(s.applied_at) && sameDaysArray(s.permuta_days, s.applied_days);
+                return !permApplied && (campaign.collect_permutas || s.permuta_days.length > 0);
             });
 
         if (pendingSubs.length === 0) return;
@@ -358,6 +504,7 @@ export const PjesPermutasView = ({
             for (const sub of pendingSubs) {
                 await applySubmissionToGrade(sub);
             }
+            setFeedbackBanner(`${pendingSubs.length} declaração(ões) de permuta aplicada(s) na Grade.`);
         } catch (err: any) {
             alert('Erro ao aplicar lote na Grade: ' + (err?.message || err));
         } finally {
@@ -365,14 +512,152 @@ export const PjesPermutasView = ({
         }
     };
 
-    const handleSaveEditModal = async (days: number[], noPermutas: boolean) => {
+    const applyOpsSubmissions = async (targetSubs: PermutaSubmission[], skipInaptos: boolean) => {
+        if (!campaign) return;
+
+        const existingVols = await volunteerService.getByMonth(currentMonth);
+        const volMap = new Map(existingVols.map((v) => [String(v.personnel), v]));
+
+        const subsToApply: PermutaSubmission[] = [];
+        const skippedNames: string[] = [];
+
+        for (const sub of targetSubs) {
+            if (sub.ops_volunteer === null || sub.ops_volunteer === undefined) continue;
+            const person = personnelMap.get(sub.personnel_id);
+            const apt = person
+                ? evaluateMonthlyAptitude(person, vacations, absences, currentMonth)
+                : null;
+
+            if (skipInaptos && sub.ops_volunteer === true && apt?.status === 'INAPTO') {
+                skippedNames.push(`${sub.rank} ${sub.war_name} (${apt.label})`);
+                continue;
+            }
+            subsToApply.push(sub);
+        }
+
+        if (subsToApply.length === 0) {
+            if (skippedNames.length > 0) {
+                alert(
+                    `Nenhum registro foi aplicado porque todos os selecionados estão INAPTOS no mês:\n\n• ${skippedNames.join('\n• ')}`
+                );
+            }
+            return;
+        }
+
+        const batchItems = subsToApply.map((sub) => {
+            const existing = volMap.get(sub.personnel_id);
+            const opsVol = Boolean(sub.ops_volunteer);
+            const opsQuota = opsVol ? Math.max(1, Math.min(31, Number(sub.ops_quota) || 1)) : 0;
+
+            return {
+                personnelId: sub.personnel_id,
+                // Preserva 100% os dados de PJES existentes
+                is_volunteer: existing ? Boolean(existing.is_volunteer) : false,
+                quota_limit: existing ? Number(existing.quota_limit) || 0 : 0,
+                // Atualiza somente OPS (Diárias)
+                is_diaria_volunteer: opsVol,
+                diaria_quota_limit: opsQuota,
+            };
+        });
+
+        await volunteerService.upsertBatch(currentMonth, batchItems);
+        const markedList = await permutaService.markOpsApplied(campaign.id, subsToApply);
+        const markedMap = new Map(markedList.map((m) => [m.personnel_id, m]));
+
+        setSubmissions((prev) =>
+            prev.map((item) => markedMap.get(item.personnel_id) || item)
+        );
+
+        const parts = [
+            `${subsToApply.length} voluntariado(s) OPS aplicado(s) em "Voluntários & Cotas" (PJES preservado)`,
+        ];
+        if (skippedNames.length > 0) {
+            parts.push(`${skippedNames.length} inapto(s) ignorado(s)`);
+        }
+        setFeedbackBanner(parts.join(' • ') + '.');
+    };
+
+    const handleApplySingleOps = async (sub: PermutaSubmission) => {
+        if (!canEdit || !campaign) return;
+        const person = personnelMap.get(sub.personnel_id);
+        const apt = person
+            ? evaluateMonthlyAptitude(person, vacations, absences, currentMonth)
+            : null;
+
+        if (sub.ops_volunteer === true && apt?.status === 'INAPTO') {
+            const proceed = confirm(
+                `${sub.rank} ${sub.war_name} consta como ${apt.label} neste mês.\n\nDeseja habilitá-lo(a) como voluntário OPS mesmo assim?`
+            );
+            if (!proceed) return;
+        }
+
+        setBusyAction(true);
+        try {
+            await applyOpsSubmissions([sub], false);
+        } catch (err: any) {
+            alert('Erro ao aplicar OPS em Voluntários & Cotas: ' + (err?.message || err));
+        } finally {
+            setBusyAction(false);
+        }
+    };
+
+    const handleApplyAllOpsPending = async () => {
+        if (!canEdit || !campaign) return;
+        const pendingSubs = (campaign.volunteers || [])
+            .map((v) => submissionMap.get(v.personnel_id))
+            .filter(
+                (s): s is PermutaSubmission =>
+                    Boolean(
+                        s &&
+                            s.ops_volunteer !== null &&
+                            s.ops_volunteer !== undefined &&
+                            !isOpsSubApplied(s)
+                    )
+            );
+
+        if (pendingSubs.length === 0) return;
+
+        const inaptos = pendingSubs.filter((s) => {
+            if (s.ops_volunteer !== true) return false;
+            const p = personnelMap.get(s.personnel_id);
+            if (!p) return false;
+            return evaluateMonthlyAptitude(p, vacations, absences, currentMonth).status === 'INAPTO';
+        });
+
+        if (inaptos.length > 0) {
+            const names = inaptos.map((s) => `• ${s.rank} ${s.war_name}`).join('\n');
+            const confirmed = confirm(
+                `Atenção: ${inaptos.length} policial(is) respondeu(ram) "Sim" para OPS, mas consta(m) como INAPTO(S) (Férias/Afastamento) no mês:\n\n${names}\n\nEles serão PULADOS automaticamente nesta aplicação em lote (e permanecerão pendentes caso queira liberar individualmente). Deseja continuar?`
+            );
+            if (!confirmed) return;
+        }
+
+        setBusyAction(true);
+        try {
+            await applyOpsSubmissions(pendingSubs, true);
+        } catch (err: any) {
+            alert('Erro ao aplicar lote OPS: ' + (err?.message || err));
+        } finally {
+            setBusyAction(false);
+        }
+    };
+
+    const handleSaveEditModal = async (payload: {
+        days: number[];
+        noPermutas: boolean;
+        opsVolunteer: boolean | null;
+        opsQuota: number | null;
+    }) => {
         if (!campaign || !editingVol) return;
         const saved = await permutaService.saveByAdmin(campaign.id, {
             personnel_id: editingVol.personnel_id,
             rank: editingVol.rank,
             war_name: editingVol.war_name,
-            permuta_days: days,
-            no_permutas: noPermutas,
+            permuta_days: payload.days,
+            no_permutas: payload.noPermutas,
+            ops_volunteer: payload.opsVolunteer,
+            ops_quota: payload.opsQuota,
+            ops_max_quota: campaign.ops_max_quota,
         });
         setSubmissions((prev) => {
             const exists = prev.some((s) => s.personnel_id === saved.personnel_id);
@@ -382,13 +667,16 @@ export const PjesPermutasView = ({
         });
     };
 
+    const showOpsColumn = Boolean(campaign?.collect_ops || stats.opsVolunteersCount > 0 || stats.opsPendingApply > 0);
+    const showPermutasColumn = Boolean(campaign?.collect_permutas || stats.totalX > 0 || stats.pendingApply > 0);
+
     return (
         <div className="space-y-6 pb-10 animate-fade-in">
             <PageHeader
                 icon={<ArrowLeftRight size={22} />}
-                title="Coleta de Permutas"
+                title="Coleta OPS & Permutas"
                 badge={currentMonth}
-                subtitle="Link externo para a tropa informar permutas do mês e sincronização dos X vermelhos na Grade."
+                subtitle="Link único para a tropa informar voluntariado à OPS (Diárias + cotas) e dias de permuta."
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -402,81 +690,77 @@ export const PjesPermutasView = ({
                             Atualizar
                         </button>
 
-                        {canEdit && !campaign && (
+                        {canEdit && campaign && (
                             <button
                                 type="button"
                                 disabled={busyAction}
-                                onClick={handleOpenOrSyncCampaign}
-                                className="btn-primary text-xs py-2 px-4"
+                                onClick={handleToggleStatus}
+                                className={cn(
+                                    'btn-secondary text-xs py-2 px-3',
+                                    campaign.status === 'OPEN'
+                                        ? 'text-amber-500 border-amber-500/30 hover:bg-amber-500/10'
+                                        : 'text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/10'
+                                )}
                             >
-                                <Play size={15} />
-                                Abrir Coleta do Mês
+                                {campaign.status === 'OPEN' ? (
+                                    <>
+                                        <Lock size={14} />
+                                        Encerrar Coleta
+                                    </>
+                                ) : (
+                                    <>
+                                        <Unlock size={14} />
+                                        Reabrir Coleta
+                                    </>
+                                )}
                             </button>
-                        )}
-
-                        {canEdit && campaign && (
-                            <>
-                                <button
-                                    type="button"
-                                    disabled={busyAction}
-                                    onClick={handleOpenOrSyncCampaign}
-                                    className="btn-secondary text-xs py-2 px-3"
-                                    title="Atualizar lista de voluntários e dias ordinários mantendo o mesmo link"
-                                >
-                                    <RefreshCw size={14} />
-                                    Sincronizar Lista/Escala
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busyAction}
-                                    onClick={handleToggleStatus}
-                                    className={cn(
-                                        'btn-secondary text-xs py-2 px-3',
-                                        campaign.status === 'OPEN'
-                                            ? 'text-amber-500 border-amber-500/30 hover:bg-amber-500/10'
-                                            : 'text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/10'
-                                    )}
-                                >
-                                    {campaign.status === 'OPEN' ? (
-                                        <>
-                                            <Lock size={14} />
-                                            Encerrar Coleta
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Unlock size={14} />
-                                            Reabrir Coleta
-                                        </>
-                                    )}
-                                </button>
-                            </>
                         )}
                     </div>
                 }
             />
 
-            {!loading && !campaign ? (
-                <div className="card-panel p-10 text-center space-y-4 max-w-xl mx-auto">
-                    <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center mx-auto">
-                        <ArrowLeftRight size={26} />
+            {feedbackBanner && (
+                <div className="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 text-xs font-semibold flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <CheckCircle2 size={16} className="shrink-0" />
+                        <span>{feedbackBanner}</span>
                     </div>
-                    <h2 className="text-lg font-bold text-foreground">
+                    <button
+                        type="button"
+                        onClick={() => setFeedbackBanner(null)}
+                        className="p-1 rounded hover:bg-emerald-500/15 transition-colors"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+            )}
+
+            {/* Configuração de O Que Coletar no Mês */}
+            {!loading && (
+                <PermutaCampaignConfigBar
+                    monthLabel={monthLabel}
+                    hasCampaign={Boolean(campaign)}
+                    collectOps={draftCollectOps}
+                    collectPermutas={draftCollectPermutas}
+                    opsMaxQuota={draftOpsMaxQuota}
+                    hasUnsavedConfig={hasUnsavedConfig}
+                    canEdit={canEdit}
+                    busy={busyAction}
+                    onChangeCollectOps={setDraftCollectOps}
+                    onChangeCollectPermutas={setDraftCollectPermutas}
+                    onChangeOpsMaxQuota={setDraftOpsMaxQuota}
+                    onApplyConfigAndSync={handleOpenOrSyncCampaign}
+                />
+            )}
+
+            {!loading && !campaign ? (
+                <div className="card-panel p-8 text-center space-y-2 max-w-2xl mx-auto">
+                    <h2 className="text-base font-bold text-foreground">
                         Nenhuma coleta aberta para {currentMonth}
                     </h2>
-                    <p className="text-sm text-secondary leading-relaxed">
-                        Abra a coleta para gerar um link seguro para os voluntários de PJES e Diárias deste mês. Os policiais poderão confirmar a matrícula e marcar apenas os dias de permuta (sem alterar os dias da Escala Ordinária).
+                    <p className="text-xs text-secondary leading-relaxed">
+                        Escolha acima se deseja coletar <strong>Voluntariado OPS (Diárias)</strong>, <strong>Dias de Permuta</strong> ou os dois juntos, e clique em <strong>Abrir Coleta</strong> para gerar o link do mês.
                     </p>
-                    {canEdit && (
-                        <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={handleOpenOrSyncCampaign}
-                            className="btn-primary px-6 py-2.5 mx-auto"
-                        >
-                            <Play size={16} />
-                            Abrir Coleta de {currentMonth}
-                        </button>
-                    )}
                 </div>
             ) : campaign && (
                 <>
@@ -494,9 +778,16 @@ export const PjesPermutasView = ({
                                 >
                                     {campaign.status === 'OPEN' ? 'Coleta Aberta' : 'Coleta Encerrada'}
                                 </span>
-                                <span className="text-xs text-secondary">
-                                    Token: <code className="font-mono text-foreground">{campaign.id}</code>
-                                </span>
+                                {campaign.collect_ops && (
+                                    <span className="badge-pill text-[10px] border bg-amber-500/15 text-amber-400 border-amber-500/30">
+                                        OPS ativa (até {campaign.ops_max_quota} cotas)
+                                    </span>
+                                )}
+                                {campaign.collect_permutas && (
+                                    <span className="badge-pill text-[10px] border bg-rose-500/15 text-rose-400 border-rose-500/30">
+                                        Permutas ativas
+                                    </span>
+                                )}
                             </div>
                             <div className="text-xs font-mono text-primary truncate" title={shareUrl}>
                                 {shareUrl}
@@ -520,6 +811,17 @@ export const PjesPermutasView = ({
                                 <MessageCircle size={14} />
                                 Enviar no WhatsApp
                             </button>
+                            {canEdit && stats.opsPendingApply > 0 && (
+                                <button
+                                    type="button"
+                                    disabled={busyAction}
+                                    onClick={handleApplyAllOpsPending}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    <CalendarCheck2 size={15} />
+                                    Aplicar OPS ({stats.opsPendingApply})
+                                </button>
+                            )}
                             {canEdit && stats.pendingApply > 0 && (
                                 <button
                                     type="button"
@@ -528,40 +830,47 @@ export const PjesPermutasView = ({
                                     className="btn-primary text-xs py-2 px-4"
                                 >
                                     <CheckCheck size={15} />
-                                    Aplicar Todos na Grade ({stats.pendingApply})
+                                    Aplicar Permutas ({stats.pendingApply})
                                 </button>
                             )}
                         </div>
                     </div>
 
                     {/* KPIs */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                         <StatCard
                             icon={<Users size={20} />}
-                            label="Voluntários no Mês"
+                            label="Policiais no Link"
                             value={stats.totalVols}
-                            hint="PJES e Diárias incluídos no link"
+                            hint={campaign.collect_ops ? 'Efetivo ativo do Pecúlio' : 'Voluntários no mês'}
                             tone="blue"
                         />
                         <StatCard
                             icon={<CheckCircle2 size={20} />}
                             label="Responderam"
                             value={stats.responded}
-                            hint={`${stats.totalX} dia(s) X declarado(s)`}
+                            hint={`${stats.waiting} aguardando`}
                             tone="emerald"
                         />
                         <StatCard
-                            icon={<Clock size={20} />}
-                            label="Aguardando PM"
-                            value={stats.waiting}
-                            hint="Ainda não enviaram"
+                            icon={<CalendarCheck2 size={20} />}
+                            label="Voluntários OPS"
+                            value={stats.opsVolunteersCount}
+                            hint={`${stats.opsTotalQuotas} cota(s) solicitada(s)`}
+                            tone="amber"
+                        />
+                        <StatCard
+                            icon={<AlertTriangle size={20} />}
+                            label="OPS Pendente"
+                            value={stats.opsPendingApply}
+                            hint="Aplicar em Voluntários & Cotas"
                             tone="amber"
                         />
                         <StatCard
                             icon={<ArrowLeftRight size={20} />}
-                            label="Pendentes na Grade"
+                            label="Permutas Pendentes"
                             value={stats.pendingApply}
-                            hint="Aguardando aplicar os X"
+                            hint={`${stats.totalX} dia(s) X declarado(s)`}
                             tone="rose"
                         />
                     </div>
@@ -584,10 +893,19 @@ export const PjesPermutasView = ({
                                 {(
                                     [
                                         ['ALL', 'Todos'],
-                                        ['PENDING_APPLY', `Pendentes (${stats.pendingApply})`],
+                                        ...(showOpsColumn
+                                            ? ([
+                                                  ['OPS_VOLUNTEERS', `Voluntários OPS (${stats.opsVolunteersCount})`],
+                                                  ['OPS_PENDING', `OPS Pendente (${stats.opsPendingApply})`],
+                                              ] as Array<[FilterMode, string]>)
+                                            : []),
+                                        ...(showPermutasColumn
+                                            ? ([['PENDING_APPLY', `Permutas Pendentes (${stats.pendingApply})`]] as Array<
+                                                  [FilterMode, string]
+                                              >)
+                                            : []),
                                         ['RESPONDED', `Responderam (${stats.responded})`],
                                         ['WAITING', `Aguardando (${stats.waiting})`],
-                                        ['APPLIED', 'Aplicados'],
                                     ] as Array<[FilterMode, string]>
                                 ).map(([key, label]) => (
                                     <button
@@ -608,132 +926,212 @@ export const PjesPermutasView = ({
                         </div>
 
                         <div className="overflow-x-auto max-h-[60vh]">
-                            <table className="w-full text-left text-sm border-collapse">
+                            <table className="w-full text-left text-sm border-collapse min-w-[780px]">
                                 <thead className="bg-elevated text-secondary uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-border">
                                     <tr>
-                                        <th className="px-5 py-3">Policial</th>
+                                        <th className="px-5 py-3">Policial & Aptidão</th>
                                         <th className="px-5 py-3">Situação do Envio</th>
-                                        <th className="px-5 py-3">Dias de Permuta (X)</th>
-                                        <th className="px-5 py-3 text-center">Status na Grade</th>
+                                        {showOpsColumn && <th className="px-5 py-3">OPS (Diárias)</th>}
+                                        {showPermutasColumn && <th className="px-5 py-3">Permutas (X)</th>}
                                         <th className="px-5 py-3 text-right">Ações</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border/60">
                                     {rows.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="px-6 py-10 text-center text-secondary text-sm">
+                                            <td
+                                                colSpan={3 + (showOpsColumn ? 1 : 0) + (showPermutasColumn ? 1 : 0)}
+                                                className="px-6 py-10 text-center text-secondary text-sm"
+                                            >
                                                 Nenhum registro encontrado para o filtro atual.
                                             </td>
                                         </tr>
                                     ) : (
-                                        rows.map(({ vol, sub, isApplied, needsApply }) => (
-                                            <tr key={vol.personnel_id} className="hover:bg-surface-hover transition-colors">
-                                                <td className="px-5 py-3">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-xs font-bold text-primary uppercase">
-                                                            {vol.rank}
-                                                        </span>
-                                                        <span className="font-bold text-foreground">
-                                                            {vol.war_name}
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-[11px] text-secondary mt-0.5">
-                                                        {vol.ordinary_days.length > 0
-                                                            ? `Ordinária: dias ${vol.ordinary_days.join(', ')}`
-                                                            : vol.office_days.length > 0
-                                                                ? 'Regime: Expediente'
-                                                                : 'Sem escala ordinária vinculada'}
-                                                    </div>
-                                                </td>
-
-                                                <td className="px-5 py-3">
-                                                    {!sub ? (
-                                                        <span className="badge-pill bg-amber-500/15 text-amber-500 border border-amber-500/25">
-                                                            Aguardando PM
-                                                        </span>
-                                                    ) : (
-                                                        <div className="space-y-0.5">
-                                                            <span className="badge-pill bg-emerald-500/15 text-emerald-500 border border-emerald-500/25">
-                                                                {sub.updated_by_admin ? 'Editado pelo Gestor' : 'Respondido pelo PM'}
+                                        rows.map(
+                                            ({
+                                                vol,
+                                                sub,
+                                                aptitude,
+                                                isPermutasApplied,
+                                                needsPermutasApply,
+                                                hasOpsAnswer,
+                                                isOpsApplied,
+                                                needsOpsApply,
+                                            }) => (
+                                                <tr key={vol.personnel_id} className="hover:bg-surface-hover transition-colors">
+                                                    <td className="px-5 py-3">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="text-xs font-bold text-primary uppercase">
+                                                                {vol.rank}
                                                             </span>
-                                                            <div className="text-[10px] text-secondary">
-                                                                {new Date(sub.submitted_at).toLocaleString('pt-BR', {
-                                                                    day: '2-digit',
-                                                                    month: '2-digit',
-                                                                    hour: '2-digit',
-                                                                    minute: '2-digit',
-                                                                })}
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                </td>
-
-                                                <td className="px-5 py-3">
-                                                    {!sub ? (
-                                                        <span className="text-xs text-secondary italic">—</span>
-                                                    ) : sub.no_permutas || sub.permuta_days.length === 0 ? (
-                                                        <span className="text-xs text-emerald-500 font-semibold">
-                                                            Sem permutas no mês
-                                                        </span>
-                                                    ) : (
-                                                        <div className="flex flex-wrap gap-1 max-w-xs">
-                                                            {sub.permuta_days.map((d) => (
+                                                            <span className="font-bold text-foreground">
+                                                                {vol.war_name}
+                                                            </span>
+                                                            {aptitude && aptitude.status !== 'APTO' && (
                                                                 <span
-                                                                    key={d}
-                                                                    className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25 font-mono text-[11px] font-bold"
+                                                                    className={cn(
+                                                                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border',
+                                                                        aptitude.status === 'INAPTO'
+                                                                            ? 'bg-danger/10 text-danger border-danger/30'
+                                                                            : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                                                    )}
                                                                 >
-                                                                    {String(d).padStart(2, '0')}
+                                                                    {aptitude.status === 'INAPTO' && (
+                                                                        <ShieldAlert size={11} />
+                                                                    )}
+                                                                    {aptitude.label}
                                                                 </span>
-                                                            ))}
+                                                            )}
                                                         </div>
-                                                    )}
-                                                </td>
+                                                        <div className="text-[11px] text-secondary mt-0.5">
+                                                            {vol.ordinary_days.length > 0
+                                                                ? `Ordinária: dias ${vol.ordinary_days.join(', ')}`
+                                                                : vol.office_days.length > 0
+                                                                    ? 'Regime: Expediente'
+                                                                    : 'Sem escala ordinária vinculada'}
+                                                        </div>
+                                                    </td>
 
-                                                <td className="px-5 py-3 text-center">
-                                                    {!sub ? (
-                                                        <span className="text-xs text-secondary">—</span>
-                                                    ) : isApplied ? (
-                                                        <span className="badge-pill bg-primary/15 text-primary border border-primary/25">
-                                                            Aplicado
-                                                        </span>
-                                                    ) : (
-                                                        <span className="badge-pill bg-rose-500/15 text-rose-500 border border-rose-500/25">
-                                                            {sub.applied_at ? 'Alterado (Reaplicar)' : 'Pendente Aplicar'}
-                                                        </span>
-                                                    )}
-                                                </td>
+                                                    <td className="px-5 py-3">
+                                                        {!sub ? (
+                                                            <span className="badge-pill bg-amber-500/15 text-amber-500 border border-amber-500/25">
+                                                                Aguardando PM
+                                                            </span>
+                                                        ) : (
+                                                            <div className="space-y-0.5">
+                                                                <span className="badge-pill bg-emerald-500/15 text-emerald-500 border border-emerald-500/25">
+                                                                    {sub.updated_by_admin ? 'Editado pelo Gestor' : 'Respondido pelo PM'}
+                                                                </span>
+                                                                <div className="text-[10px] text-secondary">
+                                                                    {new Date(sub.submitted_at).toLocaleString('pt-BR', {
+                                                                        day: '2-digit',
+                                                                        month: '2-digit',
+                                                                        hour: '2-digit',
+                                                                        minute: '2-digit',
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </td>
 
-                                                <td className="px-5 py-3 text-right">
-                                                    {canEdit ? (
-                                                        <div className="inline-flex items-center gap-2 justify-end">
-                                                            <button
-                                                                type="button"
-                                                                disabled={busyAction}
-                                                                onClick={() => setEditingVol(vol)}
-                                                                className="btn-secondary text-xs py-1.5 px-2.5"
-                                                                title="Editar dias de permuta"
-                                                            >
-                                                                <Edit2 size={13} />
-                                                                Editar
-                                                            </button>
-                                                            {sub && needsApply && (
+                                                    {showOpsColumn && (
+                                                        <td className="px-5 py-3">
+                                                            {!hasOpsAnswer ? (
+                                                                <span className="text-xs text-secondary italic">—</span>
+                                                            ) : (
+                                                                <div className="space-y-1">
+                                                                    {sub?.ops_volunteer ? (
+                                                                        <div className="flex items-center gap-1.5">
+                                                                            <span className="badge-pill bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold">
+                                                                                Sim • {sub.ops_quota || 1} cota{(sub.ops_quota || 1) > 1 ? 's' : ''}
+                                                                            </span>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-xs text-secondary font-semibold">
+                                                                            Não voluntário
+                                                                        </span>
+                                                                    )}
+                                                                    <div>
+                                                                        {isOpsApplied ? (
+                                                                            <span className="text-[10px] text-primary font-semibold">
+                                                                                ✓ Aplicado em Voluntários
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="text-[10px] text-amber-400 font-semibold">
+                                                                                {sub?.ops_applied_at
+                                                                                    ? 'Alterado (Reaplicar)'
+                                                                                    : 'Pendente aplicar'}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                    )}
+
+                                                    {showPermutasColumn && (
+                                                        <td className="px-5 py-3">
+                                                            {!sub ? (
+                                                                <span className="text-xs text-secondary italic">—</span>
+                                                            ) : (
+                                                                <div className="space-y-1">
+                                                                    {sub.no_permutas || sub.permuta_days.length === 0 ? (
+                                                                        <span className="text-xs text-emerald-500 font-semibold">
+                                                                            Sem permutas
+                                                                        </span>
+                                                                    ) : (
+                                                                        <div className="flex flex-wrap gap-1 max-w-xs">
+                                                                            {sub.permuta_days.map((d) => (
+                                                                                <span
+                                                                                    key={d}
+                                                                                    className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25 font-mono text-[11px] font-bold"
+                                                                                >
+                                                                                    {String(d).padStart(2, '0')}
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                    <div>
+                                                                        {isPermutasApplied ? (
+                                                                            <span className="text-[10px] text-primary font-semibold">
+                                                                                ✓ Aplicado na Grade
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="text-[10px] text-rose-400 font-semibold">
+                                                                                {sub.applied_at
+                                                                                    ? 'Alterado (Reaplicar)'
+                                                                                    : 'Pendente aplicar'}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                    )}
+
+                                                    <td className="px-5 py-3 text-right">
+                                                        {canEdit ? (
+                                                            <div className="inline-flex flex-wrap items-center gap-1.5 justify-end">
                                                                 <button
                                                                     type="button"
                                                                     disabled={busyAction}
-                                                                    onClick={() => handleApplySingle(sub)}
-                                                                    className="btn-primary text-xs py-1.5 px-3"
-                                                                    title="Gravar X vermelhos na Grade PJES"
+                                                                    onClick={() => setEditingVol(vol)}
+                                                                    className="btn-secondary text-xs py-1.5 px-2.5"
+                                                                    title="Editar OPS e dias de permuta"
                                                                 >
-                                                                    Aplicar na Grade
+                                                                    <Edit2 size={13} />
+                                                                    Editar
                                                                 </button>
-                                                            )}
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-[11px] text-secondary italic">Somente leitura</span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))
+                                                                {sub && needsOpsApply && (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={busyAction}
+                                                                        onClick={() => handleApplySingleOps(sub)}
+                                                                        className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                                                        title="Salvar voluntariado e cotas de Diárias em Voluntários & Cotas"
+                                                                    >
+                                                                        Aplicar OPS
+                                                                    </button>
+                                                                )}
+                                                                {sub && needsPermutasApply && (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={busyAction}
+                                                                        onClick={() => handleApplySingle(sub)}
+                                                                        className="btn-primary text-xs py-1.5 px-3"
+                                                                        title="Gravar X vermelhos na Grade PJES"
+                                                                    >
+                                                                        Aplicar Grade
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[11px] text-secondary italic">Somente leitura</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            )
+                                        )
                                     )}
                                 </tbody>
                             </table>
@@ -746,7 +1144,16 @@ export const PjesPermutasView = ({
                 isOpen={Boolean(editingVol)}
                 monthIso={currentMonth}
                 volunteer={editingVol}
+                collectOps={Boolean(campaign?.collect_ops)}
+                collectPermutas={campaign ? campaign.collect_permutas : true}
+                opsMaxQuota={campaign?.ops_max_quota || 12}
                 initialDays={editingVol ? submissionMap.get(editingVol.personnel_id)?.permuta_days || [] : []}
+                initialOpsVolunteer={
+                    editingVol ? submissionMap.get(editingVol.personnel_id)?.ops_volunteer ?? null : null
+                }
+                initialOpsQuota={
+                    editingVol ? submissionMap.get(editingVol.personnel_id)?.ops_quota ?? null : null
+                }
                 onClose={() => setEditingVol(null)}
                 onSave={handleSaveEditModal}
             />

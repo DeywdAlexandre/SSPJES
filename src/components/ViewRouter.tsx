@@ -331,6 +331,8 @@ export const ViewRouter = ({
             return (
                 <PjesPermutasView
                     personnel={personnel}
+                    vacations={vacations}
+                    absences={absences}
                     currentMonth={currentMonth}
                     ordinaryOperationalDays={ordinaryOperationalDays}
                     ordinaryOfficeServices={ordinaryOfficeServices}

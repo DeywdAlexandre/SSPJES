@@ -84,12 +84,15 @@ rules_version = '2';
 // Fields: personnel, date_iso (YYYY-MM-DD), diaria_type
 //
 // Collection: permuta_campaigns/{token}
-// Fields: id, month_iso (YYYY-MM), status ('OPEN'|'CLOSED'), volunteer_ids (list <= 300),
-//   volunteers (list <= 300), created_at, updated_at
+// Fields: id, month_iso (YYYY-MM), status ('OPEN'|'CLOSED'), volunteer_ids (list <= 500),
+//   volunteers (list <= 500), collect_permutas (bool), collect_ops (bool),
+//   ops_max_quota (int 1..31 | null), created_at, updated_at
 //
 // Subcollection: permuta_campaigns/{token}/submissions/{personnelId}
 // Fields: id, campaign_token, personnel_id, rank, war_name, permuta_days (list <= 31),
 //   no_permutas (bool), submitted_at, applied_at, applied_days (list <= 31),
+//   ops_volunteer (bool | null), ops_quota (int 0..31 | null), ops_applied_at,
+//   ops_applied_volunteer (bool | null), ops_applied_quota (int 0..31 | null),
 //   updated_by_admin (bool), updated_at
 //
 // Collection: rental_companies/{id}
@@ -503,19 +506,22 @@ service cloud.firestore {
     function isValidPermutaCampaign(data, token) {
       return token.matches('^[a-zA-Z0-9-]{6,40}$') &&
         hasRequiredFields(data, ['month_iso', 'status', 'volunteer_ids', 'volunteers']) &&
-        hasOnlyAllowedFields(data, ['id', 'month_iso', 'status', 'volunteer_ids', 'volunteers', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'month_iso', 'status', 'volunteer_ids', 'volunteers', 'collect_permutas', 'collect_ops', 'ops_max_quota', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidMonthIso(data.month_iso) &&
         data.status is string && data.status in ['OPEN', 'CLOSED'] &&
-        data.volunteer_ids is list && data.volunteer_ids.size() <= 300 &&
-        data.volunteers is list && data.volunteers.size() <= 300 &&
+        data.volunteer_ids is list && data.volunteer_ids.size() <= 500 &&
+        data.volunteers is list && data.volunteers.size() <= 500 &&
+        (!('collect_permutas' in data) || data.collect_permutas is bool) &&
+        (!('collect_ops' in data) || data.collect_ops is bool) &&
+        (!('ops_max_quota' in data) || data.ops_max_quota == null || (data.ops_max_quota is int && data.ops_max_quota >= 1 && data.ops_max_quota <= 31)) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
 
     function isValidPermutaSubmission(data, token, personnelId) {
       return hasRequiredFields(data, ['campaign_token', 'personnel_id', 'rank', 'war_name', 'permuta_days', 'no_permutas', 'submitted_at']) &&
-        hasOnlyAllowedFields(data, ['id', 'campaign_token', 'personnel_id', 'rank', 'war_name', 'permuta_days', 'no_permutas', 'submitted_at', 'applied_at', 'applied_days', 'updated_by_admin', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'campaign_token', 'personnel_id', 'rank', 'war_name', 'permuta_days', 'no_permutas', 'submitted_at', 'applied_at', 'applied_days', 'ops_volunteer', 'ops_quota', 'ops_applied_at', 'ops_applied_volunteer', 'ops_applied_quota', 'updated_by_admin', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         data.campaign_token is string && data.campaign_token == token &&
         data.personnel_id is string && data.personnel_id == personnelId &&
@@ -526,6 +532,11 @@ service cloud.firestore {
         (data.submitted_at is timestamp || (data.submitted_at is string && data.submitted_at.size() <= 40)) &&
         isValidOptionalTimestampOrStr(data, 'applied_at') &&
         (!('applied_days' in data) || data.applied_days == null || (data.applied_days is list && data.applied_days.size() <= 31)) &&
+        (!('ops_volunteer' in data) || data.ops_volunteer == null || data.ops_volunteer is bool) &&
+        (!('ops_quota' in data) || data.ops_quota == null || (data.ops_quota is int && data.ops_quota >= 0 && data.ops_quota <= 31)) &&
+        isValidOptionalTimestampOrStr(data, 'ops_applied_at') &&
+        (!('ops_applied_volunteer' in data) || data.ops_applied_volunteer == null || data.ops_applied_volunteer is bool) &&
+        (!('ops_applied_quota' in data) || data.ops_applied_quota == null || (data.ops_applied_quota is int && data.ops_applied_quota >= 0 && data.ops_applied_quota <= 31)) &&
         (!('updated_by_admin' in data) || data.updated_by_admin is bool) &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
@@ -540,6 +551,9 @@ service cloud.firestore {
         personnelId in get(/databases/$(database)/documents/permuta_campaigns/$(token)).data.volunteer_ids &&
         (!('applied_at' in data) || data.applied_at == null) &&
         (!('applied_days' in data) || data.applied_days == null || data.applied_days.size() == 0) &&
+        (!('ops_applied_at' in data) || data.ops_applied_at == null) &&
+        (!('ops_applied_volunteer' in data) || data.ops_applied_volunteer == null) &&
+        (!('ops_applied_quota' in data) || data.ops_applied_quota == null) &&
         (!('updated_by_admin' in data) || data.updated_by_admin == false);
     }
 
@@ -713,6 +727,7 @@ service cloud.firestore {
         canViewTab('p1-roster') ||
         canViewTab('pjes-grade') ||
         canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('boletim') ||
         canViewTab('general-reports') ||
         hasLegacyModule('module_p1') ||
@@ -731,6 +746,7 @@ service cloud.firestore {
         canViewTab('p1-roster') ||
         canViewTab('pjes-grade') ||
         canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-permutas') ||
         canViewTab('boletim') ||
         canViewTab('general-reports') ||
         hasLegacyModule('module_p1') ||
@@ -821,7 +837,7 @@ service cloud.firestore {
         canViewTab('pjes-permutas') ||
         canViewTab('pjes-compliance') ||
         hasLegacyModule('module_pjes');
-      allow create, update: if (canEditTab('pjes-volunteers') || hasLegacyModule('module_pjes')) &&
+      allow create, update: if (canEditTab('pjes-volunteers') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes')) &&
         isValidPjesVolunteer(request.resource.data);
       allow delete: if canEditTab('pjes-volunteers') || hasLegacyModule('module_pjes');
     }

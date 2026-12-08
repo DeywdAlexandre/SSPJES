@@ -11,6 +11,7 @@ import {
     where,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured, requireDb } from '../lib/firebase';
+import { commitInChunks } from './firestoreAudit';
 import {
     PermutaCampaign,
     PermutaCampaignStatus,
@@ -18,6 +19,23 @@ import {
     PermutaSubmission,
 } from '../types';
 import { STORAGE_KEYS, readStore, writeStore } from './storage';
+
+const clampOpsQuota = (val: unknown, fallback = 12): number => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(1, Math.min(31, Math.trunc(n)));
+};
+
+const sanitizeSubmissionOpsQuota = (
+    opsVolunteer: boolean | null | undefined,
+    rawQuota: number | null | undefined,
+    maxQuota = 31
+): number | null => {
+    if (opsVolunteer === null || opsVolunteer === undefined) return null;
+    if (opsVolunteer === false) return 0;
+    const n = Math.trunc(Number(rawQuota) || 0);
+    return Math.max(1, Math.min(Math.max(1, Math.min(31, maxQuota)), n || 1));
+};
 
 const randomTokenSuffix = (): string => {
     const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -50,6 +68,9 @@ const mapCampaign = (r: any): PermutaCampaign => ({
     id: String(r.id),
     month_iso: String(r.month_iso || ''),
     status: r.status === 'CLOSED' ? 'CLOSED' : 'OPEN',
+    collect_permutas: r.collect_permutas === undefined ? true : Boolean(r.collect_permutas),
+    collect_ops: r.collect_ops === undefined ? false : Boolean(r.collect_ops),
+    ops_max_quota: clampOpsQuota(r.ops_max_quota, 12),
     volunteer_ids: Array.isArray(r.volunteer_ids) ? r.volunteer_ids.map(String) : [],
     volunteers: Array.isArray(r.volunteers)
         ? r.volunteers.map((v: any) => ({
@@ -74,6 +95,23 @@ const mapSubmission = (r: any): PermutaSubmission => ({
     war_name: String(r.war_name || ''),
     permuta_days: normalizeDaysList(r.permuta_days),
     no_permutas: Boolean(r.no_permutas),
+    ops_volunteer:
+        r.ops_volunteer === null || r.ops_volunteer === undefined
+            ? null
+            : Boolean(r.ops_volunteer),
+    ops_quota:
+        r.ops_quota === null || r.ops_quota === undefined
+            ? null
+            : Math.max(0, Math.min(31, Math.trunc(Number(r.ops_quota) || 0))),
+    ops_applied_at: r.ops_applied_at === null ? null : toIsoString(r.ops_applied_at) ?? null,
+    ops_applied_volunteer:
+        r.ops_applied_volunteer === null || r.ops_applied_volunteer === undefined
+            ? null
+            : Boolean(r.ops_applied_volunteer),
+    ops_applied_quota:
+        r.ops_applied_quota === null || r.ops_applied_quota === undefined
+            ? null
+            : Math.max(0, Math.min(31, Math.trunc(Number(r.ops_applied_quota) || 0))),
     submitted_at: toIsoString(r.submitted_at) || new Date().toISOString(),
     applied_at: r.applied_at === null ? null : toIsoString(r.applied_at) ?? null,
     applied_days: Array.isArray(r.applied_days) ? normalizeDaysList(r.applied_days) : null,
@@ -116,10 +154,18 @@ export const permutaService = {
     async openOrRefreshCampaign(
         monthIso: string,
         volunteers: PermutaCampaignVolunteer[],
-        existingToken?: string
+        existingToken?: string,
+        options?: {
+            collect_permutas: boolean;
+            collect_ops: boolean;
+            ops_max_quota: number;
+        }
     ): Promise<PermutaCampaign> {
         const token = existingToken || `${monthIso}-${randomTokenSuffix()}`;
         const volunteerIds = volunteers.map((v) => v.personnel_id);
+        const collectPermutas = options ? Boolean(options.collect_permutas) : true;
+        const collectOps = options ? Boolean(options.collect_ops) : false;
+        const opsMaxQuota = clampOpsQuota(options?.ops_max_quota, 12);
 
         if (isFirebaseConfigured) {
             const firestore = requireDb();
@@ -128,6 +174,9 @@ export const permutaService = {
                 id: token,
                 month_iso: monthIso,
                 status: 'OPEN' as PermutaCampaignStatus,
+                collect_permutas: collectPermutas,
+                collect_ops: collectOps,
+                ops_max_quota: opsMaxQuota,
                 volunteer_ids: volunteerIds,
                 volunteers,
                 updated_at: serverTimestamp(),
@@ -145,6 +194,9 @@ export const permutaService = {
             id: token,
             month_iso: monthIso,
             status: 'OPEN',
+            collect_permutas: collectPermutas,
+            collect_ops: collectOps,
+            ops_max_quota: opsMaxQuota,
             volunteer_ids: volunteerIds,
             volunteers,
             created_at: idx !== -1 ? list[idx].created_at || nowIso : nowIso,
@@ -210,10 +262,20 @@ export const permutaService = {
             war_name: string;
             permuta_days: number[];
             no_permutas: boolean;
+            ops_volunteer?: boolean | null;
+            ops_quota?: number | null;
+            ops_max_quota?: number;
         }
     ): Promise<PermutaSubmission> {
         const cleanDays = normalizeDaysList(payload.permuta_days);
         const noPermutas = payload.no_permutas || cleanDays.length === 0;
+        const opsVolunteer =
+            payload.ops_volunteer === undefined ? null : payload.ops_volunteer;
+        const opsQuota = sanitizeSubmissionOpsQuota(
+            opsVolunteer,
+            payload.ops_quota,
+            payload.ops_max_quota || 31
+        );
         const nowIso = new Date().toISOString();
 
         if (isFirebaseConfigured) {
@@ -227,6 +289,11 @@ export const permutaService = {
                 war_name: payload.war_name.slice(0, 80) || 'VOLUNTÁRIO',
                 permuta_days: cleanDays,
                 no_permutas: noPermutas,
+                ops_volunteer: opsVolunteer,
+                ops_quota: opsQuota,
+                ops_applied_at: null,
+                ops_applied_volunteer: null,
+                ops_applied_quota: null,
                 submitted_at: serverTimestamp(),
                 applied_at: null,
                 applied_days: [],
@@ -242,6 +309,11 @@ export const permutaService = {
                 war_name: docPayload.war_name,
                 permuta_days: cleanDays,
                 no_permutas: noPermutas,
+                ops_volunteer: opsVolunteer,
+                ops_quota: opsQuota,
+                ops_applied_at: null,
+                ops_applied_volunteer: null,
+                ops_applied_quota: null,
                 submitted_at: nowIso,
                 applied_at: null,
                 applied_days: [],
@@ -262,6 +334,11 @@ export const permutaService = {
             war_name: payload.war_name,
             permuta_days: cleanDays,
             no_permutas: noPermutas,
+            ops_volunteer: opsVolunteer,
+            ops_quota: opsQuota,
+            ops_applied_at: null,
+            ops_applied_volunteer: null,
+            ops_applied_quota: null,
             submitted_at: nowIso,
             applied_at: null,
             applied_days: [],
@@ -282,10 +359,20 @@ export const permutaService = {
             war_name: string;
             permuta_days: number[];
             no_permutas: boolean;
+            ops_volunteer?: boolean | null;
+            ops_quota?: number | null;
+            ops_max_quota?: number;
         }
     ): Promise<PermutaSubmission> {
         const cleanDays = normalizeDaysList(payload.permuta_days);
         const noPermutas = payload.no_permutas || cleanDays.length === 0;
+        const opsVolunteer =
+            payload.ops_volunteer === undefined ? null : payload.ops_volunteer;
+        const opsQuota = sanitizeSubmissionOpsQuota(
+            opsVolunteer,
+            payload.ops_quota,
+            payload.ops_max_quota || 31
+        );
         const nowIso = new Date().toISOString();
 
         if (isFirebaseConfigured) {
@@ -299,6 +386,11 @@ export const permutaService = {
                 war_name: payload.war_name.slice(0, 80) || 'VOLUNTÁRIO',
                 permuta_days: cleanDays,
                 no_permutas: noPermutas,
+                ops_volunteer: opsVolunteer,
+                ops_quota: opsQuota,
+                ops_applied_at: null,
+                ops_applied_volunteer: null,
+                ops_applied_quota: null,
                 submitted_at: nowIso,
                 applied_at: null,
                 applied_days: [],
@@ -314,6 +406,11 @@ export const permutaService = {
                 war_name: docPayload.war_name,
                 permuta_days: cleanDays,
                 no_permutas: noPermutas,
+                ops_volunteer: opsVolunteer,
+                ops_quota: opsQuota,
+                ops_applied_at: null,
+                ops_applied_volunteer: null,
+                ops_applied_quota: null,
                 submitted_at: nowIso,
                 applied_at: null,
                 applied_days: [],
@@ -334,6 +431,11 @@ export const permutaService = {
             war_name: payload.war_name,
             permuta_days: cleanDays,
             no_permutas: noPermutas,
+            ops_volunteer: opsVolunteer,
+            ops_quota: opsQuota,
+            ops_applied_at: null,
+            ops_applied_volunteer: null,
+            ops_applied_quota: null,
             submitted_at: idx !== -1 ? list[idx].submitted_at || nowIso : nowIso,
             applied_at: null,
             applied_days: [],
@@ -344,6 +446,52 @@ export const permutaService = {
         else list.push(item);
         writeStore(STORAGE_KEYS.PERMUTA_SUBMISSIONS, list);
         return item;
+    },
+
+    async markOpsApplied(
+        token: string,
+        submissions: PermutaSubmission[]
+    ): Promise<PermutaSubmission[]> {
+        if (submissions.length === 0) return [];
+        const nowIso = new Date().toISOString();
+
+        const updatedItems = submissions.map((sub) => {
+            const opsVol = sub.ops_volunteer ?? false;
+            const opsQuota = opsVol ? Math.max(1, Math.min(31, Number(sub.ops_quota) || 1)) : 0;
+            return {
+                ...sub,
+                ops_applied_at: nowIso,
+                ops_applied_volunteer: opsVol,
+                ops_applied_quota: opsQuota,
+                updated_at: nowIso,
+            };
+        });
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            await commitInChunks(
+                updatedItems.map((item) => (batch) => {
+                    const ref = doc(firestore, 'permuta_campaigns', token, 'submissions', item.personnel_id);
+                    batch.update(ref, {
+                        ops_applied_at: nowIso,
+                        ops_applied_volunteer: item.ops_applied_volunteer,
+                        ops_applied_quota: item.ops_applied_quota,
+                        updated_at: serverTimestamp(),
+                    });
+                })
+            );
+            return updatedItems;
+        }
+
+        const list = readStore<any[]>(STORAGE_KEYS.PERMUTA_SUBMISSIONS, []);
+        const updatedMap = new Map(updatedItems.map((u) => [u.personnel_id, u]));
+        const nextList = list.map((s) => {
+            if (s.campaign_token !== token) return s;
+            const hit = updatedMap.get(String(s.personnel_id));
+            return hit ? hit : s;
+        });
+        writeStore(STORAGE_KEYS.PERMUTA_SUBMISSIONS, nextList);
+        return updatedItems;
     },
 
     async markSubmissionApplied(

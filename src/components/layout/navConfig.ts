@@ -106,8 +106,8 @@ export const NAV_GROUPS: NavGroupConfig[] = [
             {
                 id: 'pjes-permutas',
                 tabType: 'pjes-permutas',
-                title: 'Coleta de Permutas',
-                label: 'Coleta de Permutas',
+                title: 'Coleta OPS & Permutas',
+                label: 'Coleta OPS & Permutas',
                 icon: 'ArrowLeftRight',
             },
             {

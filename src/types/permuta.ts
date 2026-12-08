@@ -18,6 +18,9 @@ export interface PermutaCampaign {
     id: string;
     month_iso: string;
     status: PermutaCampaignStatus;
+    collect_permutas: boolean;
+    collect_ops: boolean;
+    ops_max_quota: number;
     volunteer_ids: string[];
     volunteers: PermutaCampaignVolunteer[];
     created_at?: string;
@@ -33,6 +36,12 @@ export interface PermutaSubmission {
     /** Dias do mês marcados com X de permuta (1..31) */
     permuta_days: number[];
     no_permutas: boolean;
+    /** Voluntariado OPS (Diárias) informado pela tropa */
+    ops_volunteer?: boolean | null;
+    ops_quota?: number | null;
+    ops_applied_at?: string | null;
+    ops_applied_volunteer?: boolean | null;
+    ops_applied_quota?: number | null;
     submitted_at: string;
     applied_at?: string | null;
     applied_days?: number[] | null;

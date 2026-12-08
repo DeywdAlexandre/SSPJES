@@ -19,6 +19,7 @@ import {
     getRankWeight,
 } from '../../types';
 import { cn } from '../../lib/utils';
+import { PublicOpsCard } from './PublicOpsCard';
 
 interface PublicPermutaPageProps {
     token: string;
@@ -40,6 +41,9 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
     const [authenticatedVol, setAuthenticatedVol] = useState<PermutaCampaignVolunteer | null>(null);
     const [existingSubmission, setExistingSubmission] = useState<PermutaSubmission | null>(null);
     const [selectedDays, setSelectedDays] = useState<number[]>([]);
+    const [opsVolunteer, setOpsVolunteer] = useState<boolean | null>(null);
+    const [opsQuota, setOpsQuota] = useState<number>(6);
+    const [formError, setFormError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [submittedResult, setSubmittedResult] = useState<PermutaSubmission | null>(null);
 
@@ -114,8 +118,18 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
             const prev = await permutaService.getSubmission(campaign.id, selectedVol.personnel_id);
             const ordSet = new Set(selectedVol.ordinary_days);
             const safeDays = prev ? prev.permuta_days.filter((d) => !ordSet.has(d)) : [];
+            const maxQ = Math.max(1, Math.min(31, campaign.ops_max_quota || 12));
+            const prevOpsVol = prev?.ops_volunteer ?? null;
+            const prevOpsQuota =
+                prev?.ops_quota && prev.ops_quota >= 1
+                    ? Math.min(maxQ, prev.ops_quota)
+                    : Math.min(6, maxQ);
+
             setExistingSubmission(prev);
             setSelectedDays(safeDays);
+            setOpsVolunteer(prevOpsVol);
+            setOpsQuota(prevOpsQuota);
+            setFormError(null);
             setAuthenticatedVol(selectedVol);
             setSubmittedResult(null);
         } catch (err: any) {
@@ -135,20 +149,48 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
 
     const handleSubmit = async (forceNoPermutas = false) => {
         if (!campaign || !authenticatedVol) return;
+        setFormError(null);
+
+        if (campaign.collect_ops && opsVolunteer === null) {
+            setFormError('Informe se você é voluntário ou não à OPS (Diárias) antes de enviar.');
+            return;
+        }
+
+        const maxQ = Math.max(1, Math.min(31, campaign.ops_max_quota || 12));
+        const daysToSend = campaign.collect_permutas
+            ? forceNoPermutas
+                ? []
+                : selectedDays
+            : existingSubmission?.permuta_days || [];
+        const noPermutas = campaign.collect_permutas
+            ? daysToSend.length === 0
+            : existingSubmission?.no_permutas ?? true;
+
+        const nextOpsVolunteer = campaign.collect_ops
+            ? opsVolunteer
+            : existingSubmission?.ops_volunteer ?? null;
+        const nextOpsQuota = campaign.collect_ops
+            ? opsVolunteer
+                ? Math.max(1, Math.min(maxQ, opsQuota || 1))
+                : 0
+            : existingSubmission?.ops_quota ?? null;
+
         setSubmitting(true);
         try {
-            const daysToSend = forceNoPermutas ? [] : selectedDays;
             const res = await permutaService.submitByPersonnel(campaign.id, {
                 personnel_id: authenticatedVol.personnel_id,
                 rank: authenticatedVol.rank,
                 war_name: authenticatedVol.war_name,
                 permuta_days: daysToSend,
-                no_permutas: daysToSend.length === 0,
+                no_permutas: noPermutas,
+                ops_volunteer: nextOpsVolunteer,
+                ops_quota: nextOpsQuota,
+                ops_max_quota: maxQ,
             });
             setExistingSubmission(res);
             setSubmittedResult(res);
         } catch (err: any) {
-            alert('Erro ao enviar permutas: ' + (err?.message || err));
+            alert('Erro ao enviar resposta: ' + (err?.message || err));
         } finally {
             setSubmitting(false);
         }
@@ -159,9 +201,12 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
         setSelectedVol(null);
         setMatriculaInput('');
         setAuthError(null);
+        setFormError(null);
         setExistingSubmission(null);
         setSubmittedResult(null);
         setSelectedDays([]);
+        setOpsVolunteer(null);
+        setOpsQuota(6);
     };
 
     if (loading) {
@@ -218,7 +263,11 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                             9ª CIPM · PJES & Diárias
                         </div>
                         <h1 className="text-lg font-bold text-foreground leading-tight">
-                            Declaração de Permutas
+                            {campaign.collect_ops && campaign.collect_permutas
+                                ? 'Voluntariado OPS & Permutas'
+                                : campaign.collect_ops
+                                  ? 'Voluntariado OPS (Diárias)'
+                                  : 'Declaração de Permutas'}
                         </h1>
                         <p className="text-xs text-secondary capitalize mt-0.5">
                             Referência: <strong className="text-foreground">{monthMeta.label}</strong>
@@ -232,7 +281,9 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                         <div className="space-y-1">
                             <h2 className="text-sm font-bold text-foreground">1. Selecione seu nome</h2>
                             <p className="text-xs text-secondary">
-                                Listando apenas os voluntários habilitados neste mês.
+                                {campaign.collect_ops
+                                    ? 'Listando os policiais ativos do efetivo da 9ª CIPM.'
+                                    : 'Listando apenas os voluntários habilitados neste mês.'}
                             </p>
                         </div>
 
@@ -340,26 +391,47 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                             </p>
                         </div>
 
-                        <div className="p-4 rounded-xl bg-elevated/60 border border-border text-sm">
-                            {submittedResult.no_permutas || submittedResult.permuta_days.length === 0 ? (
-                                <span className="text-emerald-500 font-semibold">
-                                    Confirmado: sem permutas neste mês.
-                                </span>
-                            ) : (
-                                <div className="space-y-2">
-                                    <div className="text-xs font-bold uppercase text-secondary">
-                                        Dias marcados com permuta (X):
+                        <div className="space-y-3 text-sm text-left">
+                            {campaign.collect_ops && (
+                                <div className="p-4 rounded-xl bg-elevated/60 border border-border">
+                                    <div className="text-[11px] font-bold uppercase text-secondary mb-1">
+                                        Voluntariado OPS (Diárias)
                                     </div>
-                                    <div className="flex flex-wrap justify-center gap-1.5">
-                                        {submittedResult.permuta_days.map((d) => (
-                                            <span
-                                                key={d}
-                                                className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-500 border border-rose-500/30 font-mono text-xs font-bold"
-                                            >
-                                                Dia {String(d).padStart(2, '0')}
-                                            </span>
-                                        ))}
-                                    </div>
+                                    {submittedResult.ops_volunteer ? (
+                                        <span className="text-amber-400 font-bold">
+                                            Sim, voluntário para até {submittedResult.ops_quota || 1} cota{(submittedResult.ops_quota || 1) > 1 ? 's' : ''} neste mês.
+                                        </span>
+                                    ) : (
+                                        <span className="text-secondary font-semibold">
+                                            Não voluntário à OPS neste mês.
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
+                            {campaign.collect_permutas && (
+                                <div className="p-4 rounded-xl bg-elevated/60 border border-border">
+                                    {submittedResult.no_permutas || submittedResult.permuta_days.length === 0 ? (
+                                        <span className="text-emerald-500 font-semibold">
+                                            Permutas: sem permutas neste mês.
+                                        </span>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            <div className="text-[11px] font-bold uppercase text-secondary">
+                                                Dias marcados com permuta (X):
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {submittedResult.permuta_days.map((d) => (
+                                                    <span
+                                                        key={d}
+                                                        className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-500 border border-rose-500/30 font-mono text-xs font-bold"
+                                                    >
+                                                        Dia {String(d).padStart(2, '0')}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -383,17 +455,17 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                     </div>
                 )}
 
-                {/* Etapa 3: Calendário de marcação */}
+                {/* Etapa 3: Preenchimento (OPS e/ou Permutas) */}
                 {authenticatedVol && !submittedResult && (
-                    <div className="card-panel p-5 space-y-4 animate-fade-in">
-                        <div className="flex items-center justify-between gap-2">
-                            <div>
-                                <div className="text-xs text-primary font-bold uppercase">
+                    <div className="space-y-4 animate-fade-in">
+                        <div className="card-panel p-4 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="text-xs text-primary font-bold uppercase truncate">
                                     {authenticatedVol.rank} {authenticatedVol.war_name}
                                 </div>
-                                <h2 className="text-sm font-bold text-foreground">
-                                    Marque com X os dias em que você estará de permuta
-                                </h2>
+                                <div className="text-xs text-secondary capitalize">
+                                    Referência: <strong className="text-foreground">{monthMeta.label}</strong>
+                                </div>
                             </div>
                             <button
                                 type="button"
@@ -406,87 +478,135 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                         </div>
 
                         {existingSubmission && (
-                            <div className="p-3 rounded-lg bg-primary/10 border border-primary/25 text-xs text-foreground">
-                                Você já possui uma resposta salva para este mês ({existingSubmission.no_permutas ? 'Sem permutas' : `${existingSubmission.permuta_days.length} dia(s) marcado(s)`}). Ajuste se necessário e salve novamente.
+                            <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-xs text-foreground">
+                                Você já possui uma resposta salva para este mês. Ajuste os campos abaixo se necessário e envie novamente.
                             </div>
                         )}
 
-                        {/* Legenda */}
-                        <div className="flex flex-wrap gap-3 text-[11px] bg-elevated/60 p-3 rounded-xl border border-border">
-                            <span className="inline-flex items-center gap-1.5 text-secondary">
-                                <span className="w-4 h-4 rounded bg-surface-hover border border-border text-[9px] font-bold flex items-center justify-center">
-                                    X
-                                </span>
-                                Escala Ordinária (travado por lei)
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-rose-500 font-semibold">
-                                <span className="w-4 h-4 rounded bg-rose-500/20 border border-rose-500 text-[9px] font-extrabold flex items-center justify-center">
-                                    X
-                                </span>
-                                Permuta marcada
-                            </span>
-                        </div>
+                        {campaign.collect_ops && (
+                            <PublicOpsCard
+                                monthLabel={monthMeta.label}
+                                maxQuota={campaign.ops_max_quota}
+                                opsVolunteer={opsVolunteer}
+                                opsQuota={opsQuota}
+                                onChangeVolunteer={(val) => {
+                                    setOpsVolunteer(val);
+                                    setFormError(null);
+                                }}
+                                onChangeQuota={(q) => setOpsQuota(q)}
+                            />
+                        )}
 
-                        {/* Grade do calendário */}
-                        <div className="space-y-1.5">
-                            <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase text-secondary">
-                                {WEEKDAYS.map((w) => (
-                                    <div key={w} className="py-1">
-                                        {w}
+                        {campaign.collect_permutas && (
+                            <div className="card-panel p-5 space-y-4">
+                                <div>
+                                    <h2 className="text-sm font-bold text-foreground">
+                                        Marque com X os dias em que você estará de permuta
+                                    </h2>
+                                    <p className="text-xs text-secondary mt-0.5">
+                                        Se não houver permutas no mês, basta deixar nenhum dia marcado.
+                                    </p>
+                                </div>
+
+                                {/* Legenda */}
+                                <div className="flex flex-wrap gap-3 text-[11px] bg-elevated/60 p-3 rounded-xl border border-border">
+                                    <span className="inline-flex items-center gap-1.5 text-secondary">
+                                        <span className="w-4 h-4 rounded bg-surface-hover border border-border text-[9px] font-bold flex items-center justify-center">
+                                            X
+                                        </span>
+                                        Escala Ordinária (travado por lei)
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 text-rose-500 font-semibold">
+                                        <span className="w-4 h-4 rounded bg-rose-500/20 border border-rose-500 text-[9px] font-extrabold flex items-center justify-center">
+                                            X
+                                        </span>
+                                        Permuta marcada
+                                    </span>
+                                </div>
+
+                                {/* Grade do calendário */}
+                                <div className="space-y-1.5">
+                                    <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase text-secondary">
+                                        {WEEKDAYS.map((w) => (
+                                            <div key={w} className="py-1">
+                                                {w}
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
+
+                                    <div className="grid grid-cols-7 gap-1.5">
+                                        {Array.from({ length: monthMeta.firstWeekday }, (_, idx) => (
+                                            <div key={`empty-${idx}`} className="h-12" />
+                                        ))}
+
+                                        {Array.from({ length: monthMeta.daysInMonth }, (_, i) => {
+                                            const day = i + 1;
+                                            const isOrdinary = authenticatedVol.ordinary_days.includes(day);
+                                            const isOffice = authenticatedVol.office_days.includes(day);
+                                            const isPermuta = selectedDays.includes(day);
+
+                                            return (
+                                                <button
+                                                    key={day}
+                                                    type="button"
+                                                    disabled={isOrdinary || submitting}
+                                                    onClick={() => toggleDay(day)}
+                                                    className={cn(
+                                                        'h-12 rounded-xl border flex flex-col items-center justify-center relative transition-all select-none',
+                                                        isOrdinary
+                                                            ? 'bg-surface-hover/80 border-border text-secondary/60 cursor-not-allowed'
+                                                            : isPermuta
+                                                                ? 'bg-rose-500/18 border-rose-500 text-rose-500 shadow-xs cursor-pointer'
+                                                                : 'bg-elevated/50 border-border text-foreground hover:border-primary/50 cursor-pointer active:scale-95'
+                                                    )}
+                                                >
+                                                    <span className="text-[11px] font-mono font-bold leading-none">
+                                                        {day}
+                                                    </span>
+                                                    {isOrdinary ? (
+                                                        <span className="text-[9px] font-bold uppercase mt-0.5 opacity-75">
+                                                            ORD
+                                                        </span>
+                                                    ) : isPermuta ? (
+                                                        <span className="text-xs font-extrabold leading-none mt-0.5">
+                                                            X
+                                                        </span>
+                                                    ) : isOffice ? (
+                                                        <span className="text-[8px] font-bold text-primary/70 mt-0.5">
+                                                            EXP
+                                                        </span>
+                                                    ) : null}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
+                        )}
 
-                            <div className="grid grid-cols-7 gap-1.5">
-                                {Array.from({ length: monthMeta.firstWeekday }, (_, idx) => (
-                                    <div key={`empty-${idx}`} className="h-12" />
-                                ))}
-
-                                {Array.from({ length: monthMeta.daysInMonth }, (_, i) => {
-                                    const day = i + 1;
-                                    const isOrdinary = authenticatedVol.ordinary_days.includes(day);
-                                    const isOffice = authenticatedVol.office_days.includes(day);
-                                    const isPermuta = selectedDays.includes(day);
-
-                                    return (
-                                        <button
-                                            key={day}
-                                            type="button"
-                                            disabled={isOrdinary || submitting}
-                                            onClick={() => toggleDay(day)}
-                                            className={cn(
-                                                'h-12 rounded-xl border flex flex-col items-center justify-center relative transition-all select-none',
-                                                isOrdinary
-                                                    ? 'bg-surface-hover/80 border-border text-secondary/60 cursor-not-allowed'
-                                                    : isPermuta
-                                                        ? 'bg-rose-500/18 border-rose-500 text-rose-500 shadow-xs cursor-pointer'
-                                                        : 'bg-elevated/50 border-border text-foreground hover:border-primary/50 cursor-pointer active:scale-95'
-                                            )}
-                                        >
-                                            <span className="text-[11px] font-mono font-bold leading-none">
-                                                {day}
-                                            </span>
-                                            {isOrdinary ? (
-                                                <span className="text-[9px] font-bold uppercase mt-0.5 opacity-75">
-                                                    ORD
-                                                </span>
-                                            ) : isPermuta ? (
-                                                <span className="text-xs font-extrabold leading-none mt-0.5">
-                                                    X
-                                                </span>
-                                            ) : isOffice ? (
-                                                <span className="text-[8px] font-bold text-primary/70 mt-0.5">
-                                                    EXP
-                                                </span>
-                                            ) : null}
-                                        </button>
-                                    );
-                                })}
+                        {formError && (
+                            <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-xs text-danger font-semibold flex items-center gap-2">
+                                <AlertTriangle size={15} className="shrink-0" />
+                                <span>{formError}</span>
                             </div>
-                        </div>
+                        )}
 
-                        <div className="pt-2 space-y-2.5">
-                            {selectedDays.length > 0 ? (
+                        <div className="card-panel p-4 space-y-2.5">
+                            {campaign.collect_ops ? (
+                                <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => handleSubmit(false)}
+                                    className="btn-primary w-full py-3 text-sm"
+                                >
+                                    <Send size={16} />
+                                    {submitting
+                                        ? 'Enviando...'
+                                        : existingSubmission
+                                          ? 'Atualizar Resposta'
+                                          : 'Enviar Resposta'}
+                                </button>
+                            ) : selectedDays.length > 0 ? (
                                 <button
                                     type="button"
                                     disabled={submitting}
