@@ -9,6 +9,7 @@ import { PjesGradeView } from "./views/PjesGradeView";
 import { PjesCentralView } from "./views/PjesCentralView";
 import { PjesVolunteersView } from "./views/PjesVolunteersView";
 import { PjesPermutasView } from "./views/PjesPermutasView";
+import { PjesExternalPersonnelView } from "./views/PjesExternalPersonnelView";
 import { PjesModalitiesView } from "./views/PjesModalitiesView";
 import { PjesSchedulingRulesView } from "./views/PjesSchedulingRulesView";
 import { PjesScaleOutputView } from "./views/PjesScaleOutputView";
@@ -39,6 +40,8 @@ interface ViewRouterProps {
     scaleType: 'OPERACIONAL' | 'EXPEDIENTE' | 'OFICIAIS';
     currentMonth: string;
     personnel: any[];
+    pjesPersonnel?: any[];
+    externalPersonnelMethods?: any;
     filteredPersonnel: any[];
     searchTerm: string;
     setSearchTerm: (term: string) => void;
@@ -90,6 +93,8 @@ export const ViewRouter = ({
     scaleType,
     currentMonth,
     personnel,
+    pjesPersonnel,
+    externalPersonnelMethods,
     filteredPersonnel,
     searchTerm,
     setSearchTerm,
@@ -273,7 +278,7 @@ export const ViewRouter = ({
         case "pjes":
             return (
                 <PjesGradeView
-                    personnel={personnel}
+                    personnel={pjesPersonnel || personnel}
                     vacations={vacations}
                     absences={absences}
                     schedules={schedules}
@@ -298,7 +303,7 @@ export const ViewRouter = ({
         case "pjes-central":
             return (
                 <PjesCentralView
-                    personnel={personnel}
+                    personnel={pjesPersonnel || personnel}
                     vacations={vacations}
                     absences={absences}
                     schedules={schedules}
@@ -320,7 +325,7 @@ export const ViewRouter = ({
         case "pjes-volunteers":
             return (
                 <PjesVolunteersView
-                    personnel={personnel}
+                    personnel={pjesPersonnel || personnel}
                     vacations={vacations}
                     absences={absences}
                     currentMonth={currentMonth}
@@ -330,7 +335,7 @@ export const ViewRouter = ({
         case "pjes-permutas":
             return (
                 <PjesPermutasView
-                    personnel={personnel}
+                    personnel={pjesPersonnel || personnel}
                     vacations={vacations}
                     absences={absences}
                     currentMonth={currentMonth}
@@ -340,6 +345,17 @@ export const ViewRouter = ({
                     diariaSchedules={diariaSchedules}
                     handleUpdateSchedule={handleUpdateSchedule}
                     scheduleBlockMethods={scheduleBlockMethods}
+                />
+            );
+
+        case "pjes-external":
+            return (
+                <PjesExternalPersonnelView
+                    externalPersonnel={externalPersonnelMethods?.externalPersonnel || []}
+                    loading={Boolean(externalPersonnelMethods?.loading)}
+                    onAdd={externalPersonnelMethods?.handleAddExternalPerson}
+                    onUpdate={externalPersonnelMethods?.handleSaveExternalPerson}
+                    onDelete={externalPersonnelMethods?.handleDeleteExternalPerson}
                 />
             );
 
@@ -376,7 +392,7 @@ export const ViewRouter = ({
             if (activeType) {
                 return (
                     <PjesScaleOutputView
-                        personnel={personnel}
+                        personnel={pjesPersonnel || personnel}
                         schedules={schedules}
                         shiftTypes={shiftTypes}
                         activeShiftType={activeType}
@@ -394,7 +410,7 @@ export const ViewRouter = ({
             if (activeType) {
                 return (
                     <PjesScaleOutputView
-                        personnel={personnel}
+                        personnel={pjesPersonnel || personnel}
                         schedules={diariaSchedules.diarias}
                         shiftTypes={shiftTypes}
                         activeShiftType={activeType}
@@ -452,7 +468,7 @@ export const ViewRouter = ({
         case "force-map":
             return (
                 <ForceMapView
-                    personnel={personnel}
+                    personnel={pjesPersonnel || personnel}
                     schedules={schedules}
                     loadSchedules={loadSchedules}
                     diariaSchedules={diariaSchedules}

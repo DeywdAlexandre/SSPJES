@@ -137,6 +137,7 @@ const TAB_ALIASES: Record<string, TabPermissionKey> = {
     'pjes-central': 'pjes-grade',
     pjes: 'pjes-grade',
     'pjes-volunteers': 'pjes-volunteers',
+    'pjes-external': 'pjes-volunteers',
     'pjes-permutas': 'pjes-permutas',
     'pjes-modalities': 'pjes-modalities',
     'pjes-rules': 'pjes-rules',
@@ -314,6 +315,7 @@ export function getFirstAllowedTab(
 
 export interface DomainReadFlags {
     canReadPersonnel: boolean;
+    canReadExternalPersonnel: boolean;
     canReadVacations: boolean;
     canReadAbsences: boolean;
     canReadRosters: boolean;
@@ -350,6 +352,15 @@ export function getDomainReadFlags(subject: PermissionSubject | null | undefined
             'fleet',
             'financial',
             'general-reports',
+        ]),
+        canReadExternalPersonnel: any([
+            'force-map',
+            'pjes-grade',
+            'pjes-volunteers',
+            'pjes-permutas',
+            'pjes-compliance',
+            'pjes-outputs',
+            'financial',
         ]),
         canReadVacations: any([
             'dashboard',

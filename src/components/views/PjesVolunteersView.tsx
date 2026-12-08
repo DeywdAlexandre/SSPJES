@@ -31,6 +31,7 @@ export const PjesVolunteersView = ({
 }: PjesVolunteersViewProps) => {
     const [volData, setVolData] = useState<Record<string, VolData>>({});
     const [search, setSearch] = useState('');
+    const [originFilter, setOriginFilter] = useState<'ALL' | 'ORGANIC' | 'EXTERNAL'>('ALL');
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [importModalOpen, setImportModalOpen] = useState(false);
@@ -172,17 +173,28 @@ export const PjesVolunteersView = ({
         setImportFeedback(`${summaryParts.join(' • ')} (Diárias preservadas).`);
     };
 
+    const hasExternals = useMemo(() => personnel.some(p => Boolean(p.is_external)), [personnel]);
+
     const filteredPersonnel = useMemo(() => {
-        return personnel.filter(p =>
-            p.war_name.toLowerCase().includes(search.toLowerCase()) ||
-            p.id_number.includes(search)
-        ).sort((a, b) => {
+        return personnel.filter(p => {
+            if (originFilter === 'ORGANIC' && p.is_external) return false;
+            if (originFilter === 'EXTERNAL' && !p.is_external) return false;
+            const q = search.toLowerCase();
+            return (
+                p.war_name.toLowerCase().includes(q) ||
+                p.id_number.includes(search) ||
+                (p.origin_ome || '').toLowerCase().includes(q)
+            );
+        }).sort((a, b) => {
+            if (Boolean(a.is_external) !== Boolean(b.is_external)) {
+                return a.is_external ? 1 : -1;
+            }
             const weightA = getRankWeight(a.rank);
             const weightB = getRankWeight(b.rank);
             if (weightA !== weightB) return weightA - weightB;
             return a.war_name.localeCompare(b.war_name);
         });
-    }, [personnel, search]);
+    }, [personnel, search, originFilter]);
 
     return (
         <div className="space-y-6 flex flex-col h-full animate-fade-in">
@@ -192,6 +204,31 @@ export const PjesVolunteersView = ({
                 subtitle="Controle mensal de quem pode concorrer às escalas de PJES."
                 actions={
                     <>
+                        {hasExternals && (
+                            <div className="flex items-center gap-1 bg-elevated/70 border border-border rounded-lg p-1 text-xs">
+                                {(
+                                    [
+                                        ['ALL', 'Todos'],
+                                        ['ORGANIC', '9ª CIPM'],
+                                        ['EXTERNAL', 'Externos'],
+                                    ] as const
+                                ).map(([key, label]) => (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        onClick={() => setOriginFilter(key)}
+                                        className={cn(
+                                            'px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer',
+                                            originFilter === key
+                                                ? 'bg-primary text-white'
+                                                : 'text-secondary hover:text-foreground'
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         <div className="relative">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" size={16} />
                             <input
@@ -283,7 +320,16 @@ export const PjesVolunteersView = ({
                                         </td>
                                         <td className="px-4 py-3 text-secondary font-bold">{p.rank}</td>
                                         <td className="px-4 py-3 text-secondary font-mono text-xs">{p.id_number}</td>
-                                        <td className="px-4 py-3 text-foreground font-bold">{p.war_name}</td>
+                                        <td className="px-4 py-3 text-foreground font-bold">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span>{p.war_name}</span>
+                                                {p.is_external && p.origin_ome && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-bold uppercase">
+                                                        {p.origin_ome}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
                                         <td className="px-4 py-3">
                                             <div className={cn("flex items-center justify-center gap-1.5 font-bold text-[10px] uppercase", apt.color)}>
                                                 {apt.icon}

@@ -3,6 +3,7 @@ import { SidebarLayout } from "./components/SidebarLayout";
 import { ViewRouter } from "./components/ViewRouter";
 import { ShiftTypeModal } from "./components/ShiftTypeModal";
 import { usePersonnel } from "./hooks/usePersonnel";
+import { useExternalPersonnel } from "./hooks/useExternalPersonnel";
 import { useShiftData } from "./hooks/useShiftData";
 import { useSchedules } from "./hooks/useSchedules";
 import { useP1Management } from "./hooks/useP1Management";
@@ -65,6 +66,16 @@ function AppInner() {
     personnel, loading, searchTerm, setSearchTerm, filteredPersonnel,
     loadPersonnel, handleUpdatePerson, handleAddPerson, handleSavePerson, handleDeletePerson
   } = usePersonnel(domainReads.canReadPersonnel);
+
+  const externalPersonnelMethods = useExternalPersonnel(
+    domainReads.canReadExternalPersonnel,
+    personnel
+  );
+
+  const pjesPersonnel = useMemo(
+    () => [...personnel, ...externalPersonnelMethods.externalPersonnel],
+    [personnel, externalPersonnelMethods.externalPersonnel]
+  );
 
   const {
     shiftTypes, showShiftModal, setShowShiftModal, editingShift, setEditingShift,
@@ -179,6 +190,8 @@ function AppInner() {
         <ViewRouter
           {...nav}
           personnel={personnel}
+          pjesPersonnel={pjesPersonnel}
+          externalPersonnelMethods={externalPersonnelMethods}
           filteredPersonnel={filteredPersonnel}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}

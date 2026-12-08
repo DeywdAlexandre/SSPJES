@@ -1,4 +1,5 @@
 export { personnelService } from './personnelService';
+export { externalPersonnelService } from './externalPersonnelService';
 export { shiftTypeService, scheduleService, volunteerService } from './pjesService';
 export { diariaTypeService, diariaScheduleService, financeService } from './diariaService';
 export { scheduleBlockService } from './scheduleBlockService';

@@ -79,7 +79,7 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
         return [...campaign.volunteers]
             .filter((v) => {
                 if (!q) return true;
-                return `${v.rank} ${v.war_name}`.toLowerCase().includes(q);
+                return `${v.rank} ${v.war_name} ${v.origin_ome || ''}`.toLowerCase().includes(q);
             })
             .sort((a, b) => {
                 const wDiff = getRankWeight(a.rank) - getRankWeight(b.rank);
@@ -328,6 +328,11 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                                                 <span className="text-sm font-bold truncate">
                                                     {v.war_name}
                                                 </span>
+                                                {v.is_external && v.origin_ome && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-bold uppercase shrink-0">
+                                                        {v.origin_ome}
+                                                    </span>
+                                                )}
                                             </div>
                                             {active && (
                                                 <CheckCircle2 size={16} className="text-primary shrink-0" />
@@ -387,7 +392,11 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                                 Resposta Registrada!
                             </h2>
                             <p className="text-xs text-secondary">
-                                {authenticatedVol.rank} {authenticatedVol.war_name} · <span className="capitalize">{monthMeta.label}</span>
+                                {authenticatedVol.rank} {authenticatedVol.war_name}
+                                {authenticatedVol.is_external && authenticatedVol.origin_ome
+                                    ? ` (${authenticatedVol.origin_ome})`
+                                    : ''}{' '}
+                                · <span className="capitalize">{monthMeta.label}</span>
                             </p>
                         </div>
 
@@ -413,12 +422,16 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                                 <div className="p-4 rounded-xl bg-elevated/60 border border-border">
                                     {submittedResult.no_permutas || submittedResult.permuta_days.length === 0 ? (
                                         <span className="text-emerald-500 font-semibold">
-                                            Permutas: sem permutas neste mês.
+                                            {authenticatedVol.is_external
+                                                ? 'Escala na OME: disponível todos os dias do mês.'
+                                                : 'Permutas: sem permutas neste mês.'}
                                         </span>
                                     ) : (
                                         <div className="space-y-2">
                                             <div className="text-[11px] font-bold uppercase text-secondary">
-                                                Dias marcados com permuta (X):
+                                                {authenticatedVol.is_external
+                                                    ? 'Dias marcados como serviço na OME / indisponível (X):'
+                                                    : 'Dias marcados com permuta (X):'}
                                             </div>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {submittedResult.permuta_days.map((d) => (
@@ -460,8 +473,15 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                     <div className="space-y-4 animate-fade-in">
                         <div className="card-panel p-4 flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="text-xs text-primary font-bold uppercase truncate">
-                                    {authenticatedVol.rank} {authenticatedVol.war_name}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-xs text-primary font-bold uppercase truncate">
+                                        {authenticatedVol.rank} {authenticatedVol.war_name}
+                                    </span>
+                                    {authenticatedVol.is_external && authenticatedVol.origin_ome && (
+                                        <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-bold uppercase shrink-0">
+                                            {authenticatedVol.origin_ome}
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="text-xs text-secondary capitalize">
                                     Referência: <strong className="text-foreground">{monthMeta.label}</strong>
@@ -501,26 +521,34 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                             <div className="card-panel p-5 space-y-4">
                                 <div>
                                     <h2 className="text-sm font-bold text-foreground">
-                                        Marque com X os dias em que você estará de permuta
+                                        {authenticatedVol.is_external
+                                            ? 'Marque com X os dias em que estará de serviço na sua OME de origem ou indisponível'
+                                            : 'Marque com X os dias em que você estará de permuta'}
                                     </h2>
                                     <p className="text-xs text-secondary mt-0.5">
-                                        Se não houver permutas no mês, basta deixar nenhum dia marcado.
+                                        {authenticatedVol.is_external
+                                            ? 'Se estiver disponível todos os dias do mês, deixe sem marcações.'
+                                            : 'Se não houver permutas no mês, basta deixar nenhum dia marcado.'}
                                     </p>
                                 </div>
 
                                 {/* Legenda */}
                                 <div className="flex flex-wrap gap-3 text-[11px] bg-elevated/60 p-3 rounded-xl border border-border">
-                                    <span className="inline-flex items-center gap-1.5 text-secondary">
-                                        <span className="w-4 h-4 rounded bg-surface-hover border border-border text-[9px] font-bold flex items-center justify-center">
-                                            X
+                                    {!authenticatedVol.is_external && (
+                                        <span className="inline-flex items-center gap-1.5 text-secondary">
+                                            <span className="w-4 h-4 rounded bg-surface-hover border border-border text-[9px] font-bold flex items-center justify-center">
+                                                X
+                                            </span>
+                                            Escala Ordinária (travado por lei)
                                         </span>
-                                        Escala Ordinária (travado por lei)
-                                    </span>
+                                    )}
                                     <span className="inline-flex items-center gap-1.5 text-rose-500 font-semibold">
                                         <span className="w-4 h-4 rounded bg-rose-500/20 border border-rose-500 text-[9px] font-extrabold flex items-center justify-center">
                                             X
                                         </span>
-                                        Permuta marcada
+                                        {authenticatedVol.is_external
+                                            ? 'Serviço na OME / Indisponível (X)'
+                                            : 'Permuta marcada'}
                                     </span>
                                 </div>
 
@@ -628,7 +656,11 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
                                     className="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                                 >
                                     <CheckCircle2 size={16} />
-                                    {submitting ? 'Registrando...' : 'Não tenho permutas neste mês'}
+                                    {submitting
+                                        ? 'Registrando...'
+                                        : authenticatedVol.is_external
+                                          ? 'Disponível todos os dias do mês'
+                                          : 'Não tenho permutas neste mês'}
                                 </button>
                             )}
                         </div>

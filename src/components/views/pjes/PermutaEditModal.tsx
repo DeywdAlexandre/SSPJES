@@ -116,6 +116,9 @@ export const PermutaEditModal = ({
                     <div className="min-w-0">
                         <h3 className="text-base font-bold text-foreground truncate">
                             Editar Resposta — {volunteer.rank} {volunteer.war_name}
+                            {volunteer.is_external && volunteer.origin_ome
+                                ? ` (${volunteer.origin_ome})`
+                                : ''}
                         </h3>
                         <p className="text-xs text-secondary capitalize mt-0.5">{monthMeta.label}</p>
                     </div>
@@ -217,7 +220,9 @@ export const PermutaEditModal = ({
                                     <span className="w-4 h-4 rounded bg-rose-500/20 border border-rose-500 text-[9px] font-extrabold flex items-center justify-center">
                                         X
                                     </span>
-                                    Permuta marcada ({selectedDays.length})
+                                    {volunteer.is_external
+                                        ? `Serviço na OME / Indisponível (${selectedDays.length})`
+                                        : `Permuta marcada (${selectedDays.length})`}
                                 </span>
                             </div>
 
@@ -290,7 +295,7 @@ export const PermutaEditModal = ({
                             className="btn-secondary text-xs px-3"
                         >
                             <CheckCircle2 size={14} className="text-emerald-500" />
-                            Marcar Sem Permutas
+                            {volunteer.is_external ? 'Marcar Disponível Todos os Dias' : 'Marcar Sem Permutas'}
                         </button>
                     ) : (
                         <div />

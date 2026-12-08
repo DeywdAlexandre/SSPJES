@@ -302,15 +302,18 @@ export const PjesGradeView = ({
             .sort((a, b) => {
                 // 1. Policiais de EXPEDIENTE no topo
                 // 2. Policiais de OPERACIONAL depois
-                // 3. Dentro de cada grupo, por antiguidade (Ranking: CEL -> SD)
-                const getGroupWeight = (personId: string) => {
-                    if (Object.keys(ordinaryOfficeServices[personId] || {}).length > 0) return 0;
-                    if ((ordinaryOperationalDays[personId]?.length || 0) > 0) return 1;
+                // 3. Policiais da casa sem grupo ordinário definido
+                // 4. Policiais externos de outras OMEs ao final
+                // Dentro de cada grupo, por antiguidade (Ranking: CEL -> SD)
+                const getGroupWeight = (person: Person) => {
+                    if (person.is_external) return 3;
+                    if (Object.keys(ordinaryOfficeServices[person.id] || {}).length > 0) return 0;
+                    if ((ordinaryOperationalDays[person.id]?.length || 0) > 0) return 1;
                     return 2;
                 };
 
-                const groupA = getGroupWeight(a.id);
-                const groupB = getGroupWeight(b.id);
+                const groupA = getGroupWeight(a);
+                const groupB = getGroupWeight(b);
 
                 if (groupA !== groupB) return groupA - groupB;
 
@@ -550,7 +553,16 @@ export const PjesGradeView = ({
                                             <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 xl:left-48 z-30 font-semibold text-foreground group-hover:bg-surface-hover">
                                                 <div className="flex items-center justify-between gap-1 min-w-0">
                                                     <span className="truncate">{p.war_name}</span>
-                                                    {readiness.category !== 'ATIVO' && (
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        {p.is_external && p.origin_ome && (
+                                                            <span
+                                                                className="px-1.5 py-0.2 rounded-full border border-violet-500/30 bg-violet-500/15 text-violet-300 text-[9px] font-bold uppercase shrink-0"
+                                                                title={`Efetivo Externo — ${p.origin_ome}`}
+                                                            >
+                                                                {p.origin_ome}
+                                                            </span>
+                                                        )}
+                                                        {readiness.category !== 'ATIVO' && (
                                                         <span
                                                             className={cn(
                                                                 'px-1.5 py-0.2 rounded-full border text-[9px] font-bold uppercase shrink-0',
@@ -561,6 +573,7 @@ export const PjesGradeView = ({
                                                             {readiness.type}
                                                         </span>
                                                     )}
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td className={cn(

@@ -416,7 +416,9 @@ export const exportFinancialReportToExcel = async (data: any[], diariaTypes: any
             row.values = [
                 item.rank,
                 item.id_number,
-                item.war_name,
+                item.is_external && item.origin_ome
+                    ? `${item.war_name} (${item.origin_ome})`
+                    : item.war_name,
                 item.pjesCount,
                 item.pjesTotal,
                 item.diariaTotal,

@@ -95,7 +95,7 @@ export const generateDailyAssignments = (
                 rank: p?.rank || '#N/D',
                 matricula: p?.id_number || '#N/D',
                 warName: p?.war_name || '',
-                ome: ome,
+                ome: p?.is_external && p?.origin_ome ? p.origin_ome : ome,
                 funcao: funcao,
                 dia: day,
                 cotas: cotas,

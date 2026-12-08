@@ -111,6 +111,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
                 icon: 'ArrowLeftRight',
             },
             {
+                id: 'pjes-external',
+                tabType: 'pjes-external',
+                title: 'Efetivo Externo (Outras OMEs)',
+                label: 'Efetivo Externo',
+                icon: 'Building2',
+            },
+            {
                 id: 'pjes-modalities',
                 tabType: 'pjes-modalities',
                 title: 'Modalidades (Regras)',

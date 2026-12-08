@@ -81,6 +81,8 @@ const mapCampaign = (r: any): PermutaCampaign => ({
             id_hash_last4: String(v.id_hash_last4 || ''),
             ordinary_days: normalizeDaysList(v.ordinary_days),
             office_days: normalizeDaysList(v.office_days),
+            is_external: Boolean(v.is_external),
+            origin_ome: v.origin_ome ? String(v.origin_ome) : null,
         }))
         : [],
     created_at: toIsoString(r.created_at),

@@ -467,11 +467,16 @@ export const runPjesGenerator = async (
                     break;
                 }
 
+                // Prioridade absoluta ao efetivo orgânico da 9ª CIPM:
+                // só escala policial externo se não houver nenhum PM da casa elegível para a vaga.
+                const organicCandidates = candidates.filter((c) => !c.is_external);
+                const candidatePool = organicCandidates.length > 0 ? organicCandidates : candidates;
+
                 let bestCandidate: Person | null = null;
                 let bestScore = -Infinity;
                 const candidateScores: Array<{ id: string; score: number; hasCityMatch: boolean }> = [];
 
-                for (const cand of candidates) {
+                for (const cand of candidatePool) {
                     let score = 0;
 
                     // H1: Nivelamento Geral

@@ -12,6 +12,9 @@ export interface PermutaCampaignVolunteer {
     ordinary_days: number[];
     /** Dias com serviço de Expediente no mês (1..31) */
     office_days: number[];
+    /** Indica policial externo de outra OME */
+    is_external?: boolean;
+    origin_ome?: string | null;
 }
 
 export interface PermutaCampaign {

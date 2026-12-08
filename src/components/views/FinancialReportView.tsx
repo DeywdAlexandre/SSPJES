@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { financeService, settingsService, diariaTypeService, personnelService } from '../../services';
+import { financeService, settingsService, diariaTypeService, personnelService, externalPersonnelService } from '../../services';
 import { exportFinancialReportToExcel } from '../../logic/excelExport';
 import { getShiftWeight } from '../../logic/quotaService';
 import { DollarSign, Edit2, FileSpreadsheet, Save, Coins, Calendar } from 'lucide-react';
@@ -88,8 +88,12 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                 pMap[pid].diariaTotal += total;
             });
 
-            // Adicionar detalhes dos policiais (inclui inativos caso tenham escala histórica no mês)
-            const allPersonnel = await personnelService.getAll(true);
+            // Adicionar detalhes dos policiais (orgânicos e externos, incluindo inativos históricos)
+            const [organicPersonnel, externalPersonnel] = await Promise.all([
+                personnelService.getAll(true),
+                externalPersonnelService.getAll(true),
+            ]);
+            const allPersonnel = [...organicPersonnel, ...externalPersonnel];
 
             // Calcular Total Geral e Remover zerados
             const finalData = Object.values(pMap)
@@ -268,7 +272,14 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
                                 <tr key={item.personnel_id || item.id} className="hover:bg-surface-hover transition-colors group">
                                     <td className="px-4 py-2.5">
                                         <div className="flex flex-col">
-                                            <span className="text-foreground font-medium">{item.rank} {item.war_name}</span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="text-foreground font-medium">{item.rank} {item.war_name}</span>
+                                                {item.is_external && item.origin_ome && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-bold uppercase">
+                                                        {item.origin_ome}
+                                                    </span>
+                                                )}
+                                            </div>
                                             <span className="text-[11px] text-secondary">{item.id_number}</span>
                                         </div>
                                     </td>

@@ -6,6 +6,7 @@
 
 export const STORAGE_KEYS = {
     PERSONNEL: 'pmpe_web_personnel',
+    EXTERNAL_PERSONNEL: 'adm_pmpe_external_personnel',
     SHIFT_TYPES: 'pmpe_web_shift_types',
     SCHEDULES: 'pmpe_web_schedules',
     PJES_VOLUNTEERS: 'pmpe_web_pjes_volunteers',

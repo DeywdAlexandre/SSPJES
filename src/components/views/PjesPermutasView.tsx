@@ -203,8 +203,10 @@ export const PjesPermutasView = ({
                         war_name: p.war_name,
                         id_hash_full: hashes.fullHash,
                         id_hash_last4: hashes.last4Hash,
-                        ordinary_days: ordinaryDays,
-                        office_days: officeDays,
+                        ordinary_days: p.is_external ? [] : ordinaryDays,
+                        office_days: p.is_external ? [] : officeDays,
+                        is_external: Boolean(p.is_external),
+                        origin_ome: p.origin_ome || null,
                     };
                 })
             );
@@ -368,7 +370,7 @@ export const PjesPermutasView = ({
                     needsPermutasApply,
                     needsOpsApply,
                 }) => {
-                    if (q && !`${vol.rank} ${vol.war_name}`.toLowerCase().includes(q)) {
+                    if (q && !`${vol.rank} ${vol.war_name} ${vol.origin_ome || ''}`.toLowerCase().includes(q)) {
                         return false;
                     }
                     if (filterMode === 'OPS_VOLUNTEERS') return sub?.ops_volunteer === true;
@@ -434,10 +436,15 @@ export const PjesPermutasView = ({
         const daysInMonth = new Date(year, month, 0).getDate();
 
         const targetSet = new Set(sub.permuta_days);
+        const volInfo = campaign.volunteers.find((v) => v.personnel_id === sub.personnel_id);
+        const isExternal = Boolean(volInfo?.is_external || personnelMap.get(sub.personnel_id)?.is_external);
+        const blockReason: ScheduleBlockReason = isExternal ? 'INDISPONIVEL_PM' : 'PERMUTA_ENTRA';
         const source: ScheduleBlockSource = sub.updated_by_admin ? 'ADMIN' : 'PM_SELF';
-        const note = sub.updated_by_admin
-            ? 'Permuta ajustada pelo gestor'
-            : 'Permuta declarada pelo policial';
+        const note = isExternal
+            ? 'Serviço na OME de origem / indisponível (PM externo)'
+            : sub.updated_by_admin
+              ? 'Permuta ajustada pelo gestor'
+              : 'Permuta declarada pelo policial';
 
         const tasks: Promise<void>[] = [];
 
@@ -456,12 +463,15 @@ export const PjesPermutasView = ({
                     scheduleBlockMethods.setBlock(
                         sub.personnel_id,
                         day,
-                        'PERMUTA_ENTRA',
+                        blockReason,
                         note,
                         source
                     )
                 );
-            } else if (existingBlock && existingBlock.reason === 'PERMUTA_ENTRA') {
+            } else if (
+                existingBlock &&
+                (existingBlock.reason === 'PERMUTA_ENTRA' || existingBlock.reason === 'INDISPONIVEL_PM')
+            ) {
                 tasks.push(scheduleBlockMethods.removeBlock(sub.personnel_id, day));
             }
         }
@@ -967,6 +977,11 @@ export const PjesPermutasView = ({
                                                             <span className="font-bold text-foreground">
                                                                 {vol.war_name}
                                                             </span>
+                                                            {vol.is_external && vol.origin_ome && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-bold uppercase">
+                                                                    {vol.origin_ome}
+                                                                </span>
+                                                            )}
                                                             {aptitude && aptitude.status !== 'APTO' && (
                                                                 <span
                                                                     className={cn(
@@ -984,9 +999,11 @@ export const PjesPermutasView = ({
                                                             )}
                                                         </div>
                                                         <div className="text-[11px] text-secondary mt-0.5">
-                                                            {vol.ordinary_days.length > 0
-                                                                ? `Ordinária: dias ${vol.ordinary_days.join(', ')}`
-                                                                : vol.office_days.length > 0
+                                                            {vol.is_external
+                                                                ? `Efetivo Externo (${vol.origin_ome || 'Outra OME'})`
+                                                                : vol.ordinary_days.length > 0
+                                                                  ? `Ordinária: dias ${vol.ordinary_days.join(', ')}`
+                                                                  : vol.office_days.length > 0
                                                                     ? 'Regime: Expediente'
                                                                     : 'Sem escala ordinária vinculada'}
                                                         </div>

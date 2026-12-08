@@ -20,6 +20,11 @@ export interface Person {
     cnh_category: string | null;
     cnh_validity: string | null;
     is_active?: boolean;
+    // External OME Fields (somente PJES & Diárias)
+    is_external?: boolean;
+    origin_ome?: string | null;
+    phone?: string | null;
+    notes?: string | null;
 }
 
 export interface P1Vacation {
@@ -232,6 +237,7 @@ export type TabType =
     | 'pjes-central'
     | 'pjes-volunteers'
     | 'pjes-permutas'
+    | 'pjes-external'
     | 'pjes-modalities'
     | 'pjes-rules'
     | 'pjes-compliance'

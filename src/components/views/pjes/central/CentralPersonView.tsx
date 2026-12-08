@@ -162,6 +162,11 @@ export const CentralPersonView = ({
                                             <span className="text-xs font-bold text-foreground truncate">
                                                 {p.war_name}
                                             </span>
+                                            {p.is_external && p.origin_ome && (
+                                                <span className="px-1 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[9px] font-bold uppercase shrink-0">
+                                                    {p.origin_ome}
+                                                </span>
+                                            )}
                                             {p.is_driver === 1 && (
                                                 <span className="px-1 rounded bg-primary/15 text-primary text-[9px] font-bold">
                                                     CNH
@@ -226,6 +231,11 @@ export const CentralPersonView = ({
                                             <h3 className="text-base font-bold text-foreground">
                                                 {selectedPerson.rank} {selectedPerson.war_name}
                                             </h3>
+                                            {selectedPerson.is_external && selectedPerson.origin_ome && (
+                                                <span className="badge-pill border border-violet-500/30 bg-violet-500/15 text-violet-300 text-[10px] font-bold uppercase">
+                                                    {selectedPerson.origin_ome}
+                                                </span>
+                                            )}
                                             {readiness.category !== 'ATIVO' && (
                                                 <span
                                                     className={cn(

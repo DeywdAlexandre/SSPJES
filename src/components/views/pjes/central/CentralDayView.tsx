@@ -500,6 +500,11 @@ export const CentralDayView = ({
                                                 <span className="font-bold text-foreground">
                                                     {p.rank} {p.war_name}
                                                 </span>
+                                                {p.is_external && p.origin_ome && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold text-[10px] uppercase">
+                                                        {p.origin_ome}
+                                                    </span>
+                                                )}
                                                 {p.is_driver === 1 && (
                                                     <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary font-bold text-[10px]">
                                                         {p.cnh_category?.toUpperCase() || 'CNH'}
@@ -625,6 +630,11 @@ export const CentralDayView = ({
                                                 <span className="font-bold text-xs text-foreground">
                                                     {person.rank} {person.war_name}
                                                 </span>
+                                                {person.is_external && person.origin_ome && (
+                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-500/15 text-violet-300 border border-violet-500/30 uppercase">
+                                                        {person.origin_ome}
+                                                    </span>
+                                                )}
                                                 {person.is_driver === 1 && (
                                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary/15 text-primary">
                                                         {person.cnh_category?.toUpperCase() || 'CNH'}

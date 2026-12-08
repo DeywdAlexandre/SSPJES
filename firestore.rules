@@ -83,6 +83,10 @@ rules_version = '2';
 // Collection: diaria_schedules/{id}
 // Fields: personnel, date_iso (YYYY-MM-DD), diaria_type
 //
+// Collection: external_personnel/{id}
+// Fields: id_number, rank, war_name, full_name, origin_ome, phone,
+//   is_driver (0|1), cnh_category, notes, is_active (bool)
+//
 // Collection: permuta_campaigns/{token}
 // Fields: id, month_iso (YYYY-MM), status ('OPEN'|'CLOSED'), volunteer_ids (list <= 500),
 //   volunteers (list <= 500), collect_permutas (bool), collect_ops (bool),
@@ -503,6 +507,24 @@ service cloud.firestore {
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
 
+    function isValidExternalPerson(data) {
+      return hasRequiredFields(data, ['id_number', 'rank', 'war_name', 'origin_ome', 'is_active']) &&
+        hasOnlyAllowedFields(data, ['id', 'id_number', 'rank', 'war_name', 'full_name', 'origin_ome', 'phone', 'is_driver', 'cnh_category', 'notes', 'is_active', 'created_at', 'updated_at']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'id_number', 1, 40) &&
+        isValidString(data, 'rank', 1, 30) &&
+        isValidString(data, 'war_name', 1, 80) &&
+        isValidNullableString(data, 'full_name', 0, 160) &&
+        isValidString(data, 'origin_ome', 1, 80) &&
+        isValidNullableString(data, 'phone', 0, 40) &&
+        isValidOptionalFlag01(data, 'is_driver') &&
+        isValidNullableString(data, 'cnh_category', 0, 10) &&
+        isValidNullableString(data, 'notes', 0, 300) &&
+        data.is_active is bool &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidOptionalTimestampOrStr(data, 'updated_at');
+    }
+
     function isValidPermutaCampaign(data, token) {
       return token.matches('^[a-zA-Z0-9-]{6,40}$') &&
         hasRequiredFields(data, ['month_iso', 'status', 'volunteer_ids', 'volunteers']) &&
@@ -885,6 +907,20 @@ service cloud.firestore {
       allow create, update: if isValidPermutaSubmission(request.resource.data, token, personnelId) &&
         (isPermutaAdmin() || isValidPublicPermutaWrite(token, personnelId, request.resource.data));
       allow delete: if isPermutaAdmin();
+    }
+
+    match /external_personnel/{id} {
+      allow read: if canViewTab('pjes-grade') ||
+        canViewTab('pjes-volunteers') ||
+        canViewTab('pjes-permutas') ||
+        canViewTab('pjes-compliance') ||
+        canViewTab('pjes-outputs') ||
+        canViewTab('financial') ||
+        canViewTab('force-map') ||
+        hasLegacyModule('module_pjes');
+      allow create, update: if (canEditTab('pjes-volunteers') || canEditTab('pjes-grade') || canEditTab('pjes-permutas') || hasLegacyModule('module_pjes')) &&
+        isValidExternalPerson(request.resource.data);
+      allow delete: if canEditTab('pjes-volunteers') || canEditTab('pjes-grade') || hasLegacyModule('module_pjes');
     }
 
     // Módulo SS-TRANS — Frota, Locadoras, Deslocamentos e Manutenção

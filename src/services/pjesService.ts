@@ -19,6 +19,7 @@ import {
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks } from './firestoreAudit';
 import { personnelService } from './personnelService';
+import { externalPersonnelService } from './externalPersonnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
 const mapShiftType = (r: any): ShiftType => ({
@@ -254,7 +255,7 @@ export const scheduleService = {
 
 export const volunteerService = {
     async getByMonth(monthIso: string): Promise<any[]> {
-        const [rawRecords, allPersonnel] = await Promise.all([
+        const [rawRecords, organicPersonnel, externalPersonnel] = await Promise.all([
             (async () => {
                 if (isFirebaseConfigured && db) {
                     const q = query(collection(db, 'pjes_volunteers'), where('month_iso', '==', monthIso));
@@ -266,9 +267,12 @@ export const volunteerService = {
                 );
             })(),
             personnelService.getAll(true),
+            externalPersonnelService.getAll(true),
         ]);
 
-        const pMap = new Map(allPersonnel.map(p => [p.id, p]));
+        const pMap = new Map(
+            [...organicPersonnel, ...externalPersonnel].map(p => [p.id, p])
+        );
 
         return rawRecords.map((r: any) => ({
             id: String(r.id),
