@@ -4,6 +4,8 @@ import {
     Award,
     CheckCircle2,
     FileSpreadsheet,
+    LayoutGrid,
+    List,
     Search,
     Truck,
     X,
@@ -27,6 +29,7 @@ import {
     DriverExcelImportModal,
     DriverImportApplyItem,
 } from './sstrans/DriverExcelImportModal';
+import { DriversTableView } from './sstrans/DriversTableView';
 
 interface SSTransDriversViewProps {
     personnel: Person[];
@@ -34,6 +37,9 @@ interface SSTransDriversViewProps {
 }
 
 type DriverTabFilter = 'DRIVERS' | 'CNH_ALERT' | 'CCVE_ALERT' | 'NON_DRIVERS' | 'ALL';
+type DriverViewMode = 'cards' | 'table';
+
+const VIEW_MODE_STORAGE_KEY = 'pmpe_sstrans_drivers_view_mode';
 
 export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversViewProps) {
     const { canEditTab } = useAuth();
@@ -43,6 +49,18 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
     const [searchTerm, setSearchTerm] = useState('');
     const [tabFilter, setTabFilter] = useState<DriverTabFilter>('DRIVERS');
     const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+    const [viewMode, setViewMode] = useState<DriverViewMode>(() => {
+        if (typeof window === 'undefined') return 'cards';
+        const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+        return saved === 'table' ? 'table' : 'cards';
+    });
+
+    const handleChangeViewMode = (nextMode: DriverViewMode) => {
+        setViewMode(nextMode);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
+        }
+    };
 
     const [importModalOpen, setImportModalOpen] = useState(false);
     const [importFeedback, setImportFeedback] = useState<string | null>(null);
@@ -252,34 +270,67 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                     </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 bg-elevated border border-border rounded-xl p-1">
-                    {(
-                        [
-                            { id: 'DRIVERS', label: `Motoristas (${summary.totalDrivers})` },
-                            { id: 'CNH_ALERT', label: `Alerta CNH (${summary.cnhAlertCount})` },
-                            { id: 'CCVE_ALERT', label: `Alerta CCVE (${summary.ccveAlertCount})` },
-                            { id: 'NON_DRIVERS', label: `Não Motoristas (${summary.nonDrivers})` },
-                            { id: 'ALL', label: `Todos (${summary.totalPersonnel})` },
-                        ] as Array<{ id: DriverTabFilter; label: string }>
-                    ).map((tab) => (
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 bg-elevated border border-border rounded-xl p-1">
+                        {(
+                            [
+                                { id: 'DRIVERS', label: `Motoristas (${summary.totalDrivers})` },
+                                { id: 'CNH_ALERT', label: `Alerta CNH (${summary.cnhAlertCount})` },
+                                { id: 'CCVE_ALERT', label: `Alerta CCVE (${summary.ccveAlertCount})` },
+                                { id: 'NON_DRIVERS', label: `Não Motoristas (${summary.nonDrivers})` },
+                                { id: 'ALL', label: `Todos (${summary.totalPersonnel})` },
+                            ] as Array<{ id: DriverTabFilter; label: string }>
+                        ).map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setTabFilter(tab.id)}
+                                className={cn(
+                                    'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                                    tabFilter === tab.id
+                                        ? 'bg-primary text-white shadow-2xs'
+                                        : 'text-secondary hover:text-foreground'
+                                )}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-elevated border border-border rounded-xl p-1">
                         <button
-                            key={tab.id}
                             type="button"
-                            onClick={() => setTabFilter(tab.id)}
+                            onClick={() => handleChangeViewMode('cards')}
                             className={cn(
-                                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
-                                tabFilter === tab.id
+                                'px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer',
+                                viewMode === 'cards'
                                     ? 'bg-primary text-white shadow-2xs'
                                     : 'text-secondary hover:text-foreground'
                             )}
+                            title="Visualização em Cards"
                         >
-                            {tab.label}
+                            <LayoutGrid size={14} />
+                            <span>Cards</span>
                         </button>
-                    ))}
+                        <button
+                            type="button"
+                            onClick={() => handleChangeViewMode('table')}
+                            className={cn(
+                                'px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer',
+                                viewMode === 'table'
+                                    ? 'bg-primary text-white shadow-2xs'
+                                    : 'text-secondary hover:text-foreground'
+                            )}
+                            title="Visualização em Tabela (edição rápida)"
+                        >
+                            <List size={14} />
+                            <span>Tabela</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Grid de Cards de Motoristas */}
+            {/* Visualização em Cards ou Tabela */}
             {filteredList.length === 0 ? (
                 <div className="card-panel border-dashed p-14 text-center space-y-3">
                     <Truck size={44} className="mx-auto text-secondary/30" />
@@ -290,6 +341,13 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                         Tente limpar a busca, trocar a categoria ou alternar a aba de situação acima.
                     </p>
                 </div>
+            ) : viewMode === 'table' ? (
+                <DriversTableView
+                    personnel={filteredList}
+                    canEdit={canEdit}
+                    onToggleDriver={handleToggleDriver}
+                    onSaveRow={handleSaveEditModal}
+                />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {filteredList.map((p) => (
