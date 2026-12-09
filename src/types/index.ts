@@ -19,6 +19,9 @@ export interface Person {
     cnh_number: string | null;
     cnh_category: string | null;
     cnh_validity: string | null;
+    driver_bi_designation?: string | null;
+    ccve_status?: 'ATIVO' | 'VENCIDO' | 'NAO_TEM' | 'DESCONHECIDO' | '' | null;
+    ccve_validity?: string | null;
     is_active?: boolean;
     // External OME Fields (somente PJES & Diárias)
     is_external?: boolean;

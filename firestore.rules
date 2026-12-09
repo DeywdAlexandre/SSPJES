@@ -39,7 +39,8 @@ rules_version = '2';
 // Fields: id_number, rank, war_name, full_name, role, is_volunteer (0|1),
 //   quota_limit, is_diaria_volunteer (0|1), diaria_quota_limit, current_status,
 //   status_start_date, status_end_date, status_obs, is_driver (0|1),
-//   cnh_number, cnh_category, cnh_validity, is_active (bool)
+//   cnh_number, cnh_category, cnh_validity, driver_bi_designation,
+//   ccve_status, ccve_validity, is_active (bool)
 //
 // Collection: p1_vacations/{id}
 // Fields: personnel_id, year (2000..2100), month (1..12), published_in_bi_id
@@ -332,7 +333,7 @@ service cloud.firestore {
 
     function isValidPersonnel(data) {
       return hasRequiredFields(data, ['id_number', 'rank', 'war_name', 'current_status', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'is_driver', 'is_active']) &&
-        hasOnlyAllowedFields(data, ['id', 'id_number', 'rank', 'war_name', 'full_name', 'role', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'current_status', 'status_start_date', 'status_end_date', 'status_obs', 'is_driver', 'cnh_number', 'cnh_category', 'cnh_validity', 'is_active', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'id_number', 'rank', 'war_name', 'full_name', 'role', 'is_volunteer', 'quota_limit', 'is_diaria_volunteer', 'diaria_quota_limit', 'current_status', 'status_start_date', 'status_end_date', 'status_obs', 'is_driver', 'cnh_number', 'cnh_category', 'cnh_validity', 'driver_bi_designation', 'ccve_status', 'ccve_validity', 'is_active', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'id_number', 0, 40) &&
         isValidString(data, 'rank', 1, 30) &&
@@ -351,6 +352,9 @@ service cloud.firestore {
         isValidNullableString(data, 'cnh_number', 0, 30) &&
         isValidNullableString(data, 'cnh_category', 0, 10) &&
         isValidNullableString(data, 'cnh_validity', 0, 20) &&
+        isValidNullableString(data, 'driver_bi_designation', 0, 80) &&
+        isValidNullableString(data, 'ccve_status', 0, 20) &&
+        isValidNullableString(data, 'ccve_validity', 0, 20) &&
         data.is_active is bool &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');

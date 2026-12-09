@@ -23,6 +23,9 @@ const mapRecordToPerson = (r: any): Person => ({
     cnh_number: r?.cnh_number || '',
     cnh_category: r?.cnh_category || '',
     cnh_validity: r?.cnh_validity || '',
+    driver_bi_designation: r?.driver_bi_designation || '',
+    ccve_status: r?.ccve_status || '',
+    ccve_validity: r?.ccve_validity || '',
     is_active: r?.is_active !== false,
 });
 
@@ -44,6 +47,9 @@ const buildPersonnelPayload = (data: Partial<Person>) => ({
     cnh_number: String(data.cnh_number || '').slice(0, 30),
     cnh_category: String(data.cnh_category || '').slice(0, 10),
     cnh_validity: String(data.cnh_validity || '').slice(0, 20),
+    driver_bi_designation: String(data.driver_bi_designation || '').trim().slice(0, 80),
+    ccve_status: String(data.ccve_status || '').trim().toUpperCase().slice(0, 20),
+    ccve_validity: String(data.ccve_validity || '').trim().slice(0, 20),
     is_active: data.is_active !== false,
 });
 
@@ -74,6 +80,15 @@ const normalizePersonnelPatch = (data: Partial<Person>): Record<string, any> => 
     if (data.cnh_number !== undefined) patch.cnh_number = String(data.cnh_number || '').slice(0, 30);
     if (data.cnh_category !== undefined) patch.cnh_category = String(data.cnh_category || '').slice(0, 10);
     if (data.cnh_validity !== undefined) patch.cnh_validity = String(data.cnh_validity || '').slice(0, 20);
+    if (data.driver_bi_designation !== undefined) {
+        patch.driver_bi_designation = String(data.driver_bi_designation || '').trim().slice(0, 80);
+    }
+    if (data.ccve_status !== undefined) {
+        patch.ccve_status = String(data.ccve_status || '').trim().toUpperCase().slice(0, 20);
+    }
+    if (data.ccve_validity !== undefined) {
+        patch.ccve_validity = String(data.ccve_validity || '').trim().slice(0, 20);
+    }
     if (data.is_active !== undefined) patch.is_active = Boolean(data.is_active);
     return patch;
 };
