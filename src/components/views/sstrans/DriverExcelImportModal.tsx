@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     AlertTriangle,
+    Car,
     CheckCircle2,
     FileSpreadsheet,
     Info,
@@ -12,7 +13,7 @@ import {
     UserX,
     X,
 } from 'lucide-react';
-import { Person, getRankWeight } from '../../../types';
+import { Person, VEHICLE_TYPE_LABELS, Vehicle, VehicleType, getRankWeight } from '../../../types';
 import { cn } from '../../../lib/utils';
 import {
     DriverSpreadsheetParseResult,
@@ -20,19 +21,37 @@ import {
     extractDriverRowsFromXlsx,
     parseDriverSpreadsheetRows,
 } from '../../../logic/driverExcelParser';
+import {
+    checkDriverVehicleCnhCompatibility,
+    inferVehicleTypeFromModel,
+} from '../../../logic/driverVehicleLogic';
 
 export interface DriverImportApplyItem {
     personnelId: string;
     patch: Partial<Person>;
 }
 
+export interface DriverVehicleImportAssignment {
+    personnelId: string;
+    vehicleTarget: string | null; // vehicleId, '__CREATE__:<prefix>' ou null p/ desvincular
+}
+
+export interface DriverVehicleCreateItem {
+    prefix: string;
+    model: string;
+    vehicle_type: VehicleType;
+}
+
 interface DriverExcelImportModalProps {
     isOpen: boolean;
     onClose: () => void;
     personnel: Person[];
+    vehicles: Vehicle[];
     onConfirmImport: (payload: {
         mode: 'merge' | 'replace';
         updates: DriverImportApplyItem[];
+        vehicleAssignments: DriverVehicleImportAssignment[];
+        vehiclesToCreate: DriverVehicleCreateItem[];
         enabledCount: number;
         disabledCount: number;
     }) => Promise<void>;
@@ -49,6 +68,7 @@ interface ReviewDriverRow {
     biDesignation: string;
     ccveStatus: ParsedDriverRow['ccveStatus'];
     ccveValidity: string;
+    vehicleTarget: string; // '__KEEP__' | '__UNLINK__' | '__CREATE__:<prefix>' | vehicleId
 }
 
 type FilterMode = 'all' | 'active' | 'alerts' | 'dispensados' | 'unmatched';
@@ -57,6 +77,7 @@ export const DriverExcelImportModal = ({
     isOpen,
     onClose,
     personnel,
+    vehicles,
     onConfirmImport,
 }: DriverExcelImportModalProps) => {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -68,6 +89,7 @@ export const DriverExcelImportModal = ({
     const [parseResult, setParseResult] = useState<DriverSpreadsheetParseResult | null>(null);
     const [rows, setRows] = useState<ReviewDriverRow[]>([]);
     const [mode, setMode] = useState<'merge' | 'replace'>('merge');
+    const [autoCreateMissingVehicles, setAutoCreateMissingVehicles] = useState(true);
     const [filter, setFilter] = useState<FilterMode>('all');
     const [saving, setSaving] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
@@ -75,6 +97,19 @@ export const DriverExcelImportModal = ({
     const personnelById = useMemo(
         () => new Map(personnel.map((p) => [p.id, p])),
         [personnel]
+    );
+
+    const activeVehicles = useMemo(
+        () =>
+            [...vehicles]
+                .filter((v) => v.is_active !== false)
+                .sort((a, b) => String(a.prefix || '').localeCompare(String(b.prefix || ''))),
+        [vehicles]
+    );
+
+    const vehiclesById = useMemo(
+        () => new Map(activeVehicles.map((v) => [v.id, v])),
+        [activeVehicles]
     );
 
     const sortedPersonnel = useMemo(() => {
@@ -94,6 +129,7 @@ export const DriverExcelImportModal = ({
         setParseResult(null);
         setRows([]);
         setMode('merge');
+        setAutoCreateMissingVehicles(true);
         setFilter('all');
         setSaving(false);
         setSubmitError(null);
@@ -124,7 +160,9 @@ export const DriverExcelImportModal = ({
                 extracted.sheetName,
                 extracted.rawRows,
                 extracted.ignoredRowsCount,
-                personnel
+                personnel,
+                undefined,
+                vehicles
             );
 
             if (parsed.rows.length === 0) {
@@ -151,6 +189,14 @@ export const DriverExcelImportModal = ({
                     }
                 }
 
+                const vehicleTarget = item.isDispensado
+                    ? '__UNLINK__'
+                    : item.matchedVehicleId
+                      ? item.matchedVehicleId
+                      : item.vehiclePrefixNormalized
+                        ? `__CREATE__:${item.vehiclePrefixNormalized}`
+                        : '__KEEP__';
+
                 return {
                     uid: item.uid,
                     parsed: item,
@@ -162,6 +208,7 @@ export const DriverExcelImportModal = ({
                     biDesignation: item.biDesignation,
                     ccveStatus: item.ccveStatus,
                     ccveValidity: item.ccveValidity,
+                    vehicleTarget,
                 };
             });
 
@@ -175,6 +222,40 @@ export const DriverExcelImportModal = ({
             setParsing(false);
         }
     };
+
+    const missingVehiclesList = useMemo(() => {
+        const map = new Map<
+            string,
+            { key: string; prefix: string; model: string; vehicle_type: VehicleType; count: number }
+        >();
+
+        for (const r of rows) {
+            if (!r.selected || !r.personId || r.parsed.isDispensado) continue;
+            if (!r.vehicleTarget.startsWith('__CREATE__:')) continue;
+            const prefix = r.vehicleTarget.slice('__CREATE__:'.length);
+            const model = r.parsed.vehicleModelNormalized || '';
+            const vehicleType = r.parsed.inferredVehicleType || inferVehicleTypeFromModel(model);
+
+            const existing = map.get(r.vehicleTarget);
+            if (!existing) {
+                map.set(r.vehicleTarget, {
+                    key: r.vehicleTarget,
+                    prefix,
+                    model,
+                    vehicle_type: vehicleType,
+                    count: 1,
+                });
+            } else {
+                existing.count += 1;
+                if (!existing.model && model) {
+                    existing.model = model;
+                    existing.vehicle_type = inferVehicleTypeFromModel(model);
+                }
+            }
+        }
+
+        return Array.from(map.values()).sort((a, b) => a.prefix.localeCompare(b.prefix));
+    }, [rows]);
 
     const stats = useMemo(() => {
         const activeSelected = rows.filter(
@@ -282,6 +363,8 @@ export const DriverExcelImportModal = ({
             const updatesMap = new Map<string, Partial<Person>>();
             const activeIds = new Set<string>();
             const disabledIds = new Set<string>();
+            const assignmentsMap = new Map<string, string | null>();
+            const vehiclesToCreateMap = new Map<string, DriverVehicleCreateItem>();
 
             for (const row of rows) {
                 if (!row.selected || !row.personId) continue;
@@ -293,6 +376,7 @@ export const DriverExcelImportModal = ({
                         is_driver: 0,
                         driver_bi_designation: row.biDesignation || 'DISPENSADO',
                     });
+                    assignmentsMap.set(row.personId, null);
                     continue;
                 }
 
@@ -316,6 +400,30 @@ export const DriverExcelImportModal = ({
                             ? row.ccveValidity
                             : '',
                 });
+
+                if (row.vehicleTarget === '__UNLINK__') {
+                    assignmentsMap.set(row.personId, null);
+                } else if (row.vehicleTarget.startsWith('__CREATE__:')) {
+                    if (autoCreateMissingVehicles) {
+                        const prefix = row.vehicleTarget.slice('__CREATE__:'.length);
+                        const model = row.parsed.vehicleModelNormalized || '';
+                        const existingCreate = vehiclesToCreateMap.get(row.vehicleTarget);
+                        if (!existingCreate) {
+                            vehiclesToCreateMap.set(row.vehicleTarget, {
+                                prefix,
+                                model,
+                                vehicle_type:
+                                    row.parsed.inferredVehicleType || inferVehicleTypeFromModel(model),
+                            });
+                        } else if (!existingCreate.model && model) {
+                            existingCreate.model = model;
+                            existingCreate.vehicle_type = inferVehicleTypeFromModel(model);
+                        }
+                        assignmentsMap.set(row.personId, row.vehicleTarget);
+                    }
+                } else if (row.vehicleTarget && row.vehicleTarget !== '__KEEP__') {
+                    assignmentsMap.set(row.personId, row.vehicleTarget);
+                }
             }
 
             if (mode === 'replace') {
@@ -323,6 +431,7 @@ export const DriverExcelImportModal = ({
                     if (Boolean(p.is_driver) && !activeIds.has(p.id) && !disabledIds.has(p.id)) {
                         disabledIds.add(p.id);
                         updatesMap.set(p.id, { is_driver: 0 });
+                        assignmentsMap.set(p.id, null);
                     }
                 }
             }
@@ -330,10 +439,17 @@ export const DriverExcelImportModal = ({
             const updates: DriverImportApplyItem[] = Array.from(updatesMap.entries()).map(
                 ([personnelId, patch]) => ({ personnelId, patch })
             );
+            const vehicleAssignments: DriverVehicleImportAssignment[] = Array.from(
+                assignmentsMap.entries()
+            ).map(([personnelId, vehicleTarget]) => ({ personnelId, vehicleTarget }));
 
             await onConfirmImport({
                 mode,
                 updates,
+                vehicleAssignments,
+                vehiclesToCreate: autoCreateMissingVehicles
+                    ? Array.from(vehiclesToCreateMap.values())
+                    : [],
                 enabledCount: activeIds.size,
                 disabledCount: disabledIds.size,
             });
@@ -464,6 +580,7 @@ export const DriverExcelImportModal = ({
                                     <li>Ignora totais e rascunhos no rodapé e cruza matrícula ou nome completo (mesmo com espaços extras ou divergência de matrícula).</li>
                                     <li>Detecta policiais marcados como <strong>DISPENSADO</strong> no BI para não habilitá-los (ou desabilitá-los caso já estejam ativos).</li>
                                     <li>Sinaliza datas corrompidas (ex.: <code>10/10/20233</code>) para edição manual sem sobrescrever validades já cadastradas no app.</li>
+                                    <li>Lê as colunas <strong>VT</strong> e <strong>MODELO</strong>, corrige variações (ex.: <code>XER 300</code> → <code>XRE 300</code>), alerta CNH incompatível e permite criar automaticamente viaturas faltantes na Frota.</li>
                                 </ul>
                             </div>
                         </div>
@@ -520,6 +637,46 @@ export const DriverExcelImportModal = ({
                                 </button>
                             </div>
 
+                            {missingVehiclesList.length > 0 && (
+                                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                                    <label className="flex items-start gap-2.5 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={autoCreateMissingVehicles}
+                                            onChange={(e) =>
+                                                setAutoCreateMissingVehicles(e.target.checked)
+                                            }
+                                            className="w-4 h-4 rounded accent-primary cursor-pointer mt-0.5 shrink-0"
+                                        />
+                                        <div className="text-xs space-y-0.5">
+                                            <div className="font-bold text-foreground flex items-center gap-1.5">
+                                                <Car size={14} className="text-amber-400" />
+                                                Cadastrar automaticamente {missingVehiclesList.length}{' '}
+                                                viatura(s) faltante(s) na Gestão de Frota
+                                            </div>
+                                            <p className="text-[11px] text-secondary">
+                                                {autoCreateMissingVehicles
+                                                    ? 'As viaturas abaixo serão criadas na Frota com prefixo, modelo normalizado e tipo (Moto / 4 Rodas) antes de vincular os motoristas.'
+                                                    : 'Desmarcado: os motoristas serão salvos, mas o vínculo com as viaturas ainda não cadastradas será ignorado.'}
+                                            </p>
+                                        </div>
+                                    </label>
+                                    <div className="flex flex-wrap gap-1.5 pl-6">
+                                        {missingVehiclesList.map((mv) => (
+                                            <span
+                                                key={mv.key}
+                                                className="px-2 py-0.5 rounded bg-surface border border-amber-500/30 text-[10px] font-semibold text-foreground"
+                                            >
+                                                VT {mv.prefix}
+                                                {mv.model ? ` • ${mv.model}` : ''} (
+                                                {VEHICLE_TYPE_LABELS[mv.vehicle_type]}) • {mv.count}{' '}
+                                                mot.
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     {(
@@ -564,7 +721,7 @@ export const DriverExcelImportModal = ({
                             {/* Review Table */}
                             <div className="border border-border rounded-xl overflow-hidden bg-surface">
                                 <div className="overflow-x-auto max-h-[46vh]">
-                                    <table className="w-full text-xs border-collapse min-w-[1040px]">
+                                    <table className="w-full text-xs border-collapse min-w-[1200px]">
                                         <thead className="sticky top-0 z-10 bg-elevated border-b border-border text-[10px] uppercase font-bold text-secondary">
                                             <tr>
                                                 <th className="px-3 py-2.5 text-center w-10">Apl.</th>
@@ -572,6 +729,7 @@ export const DriverExcelImportModal = ({
                                                 <th className="px-3 py-2.5 text-left w-56">Policial no Pecúlio</th>
                                                 <th className="px-3 py-2.5 text-left">CNH (Registro / Cat. / Val.)</th>
                                                 <th className="px-3 py-2.5 text-left">BI &amp; CCVE</th>
+                                                <th className="px-3 py-2.5 text-left w-48">Viatura (VT)</th>
                                                 <th className="px-3 py-2.5 text-left">Alertas</th>
                                             </tr>
                                         </thead>
@@ -579,7 +737,7 @@ export const DriverExcelImportModal = ({
                                             {filteredRows.length === 0 ? (
                                                 <tr>
                                                     <td
-                                                        colSpan={6}
+                                                        colSpan={7}
                                                         className="px-4 py-8 text-center text-secondary italic"
                                                     >
                                                         Nenhuma linha neste filtro.
@@ -594,6 +752,21 @@ export const DriverExcelImportModal = ({
                                                         row.selected &&
                                                         Boolean(row.personId) &&
                                                         row.parsed.isDispensado;
+                                                    const targetVehType: VehicleType | null =
+                                                        row.vehicleTarget === '__KEEP__' ||
+                                                        row.vehicleTarget === '__UNLINK__'
+                                                            ? null
+                                                            : row.vehicleTarget.startsWith('__CREATE__:')
+                                                              ? row.parsed.inferredVehicleType
+                                                              : vehiclesById.get(row.vehicleTarget)
+                                                                    ?.vehicle_type || null;
+                                                    const liveCompat =
+                                                        !row.parsed.isDispensado && targetVehType
+                                                            ? checkDriverVehicleCnhCompatibility(
+                                                                  row.cnhCategory,
+                                                                  targetVehType
+                                                              )
+                                                            : { compatible: true };
 
                                                     return (
                                                         <tr
@@ -789,14 +962,94 @@ export const DriverExcelImportModal = ({
                                                                 </div>
                                                             </td>
 
+                                                            <td className="px-3 py-2.5 align-top space-y-1">
+                                                                <select
+                                                                    disabled={row.parsed.isDispensado}
+                                                                    value={row.vehicleTarget}
+                                                                    onChange={(e) =>
+                                                                        updateRowField(
+                                                                            row.uid,
+                                                                            'vehicleTarget',
+                                                                            e.target.value
+                                                                        )
+                                                                    }
+                                                                    className={cn(
+                                                                        'input-field !py-1 !px-2 text-[11px] w-44 disabled:opacity-50',
+                                                                        !liveCompat.compatible &&
+                                                                            'border-rose-500/60 text-rose-400'
+                                                                    )}
+                                                                >
+                                                                    <option value="__KEEP__">
+                                                                        Manter atual / sem VT
+                                                                    </option>
+                                                                    <option value="__UNLINK__">
+                                                                        Sem viatura (desvincular)
+                                                                    </option>
+                                                                    {row.parsed.vehiclePrefixNormalized &&
+                                                                        !row.parsed.matchedVehicleId && (
+                                                                            <option
+                                                                                value={`__CREATE__:${row.parsed.vehiclePrefixNormalized}`}
+                                                                            >
+                                                                                + Criar VT{' '}
+                                                                                {
+                                                                                    row.parsed
+                                                                                        .vehiclePrefixNormalized
+                                                                                }
+                                                                                {row.parsed
+                                                                                    .vehicleModelNormalized
+                                                                                    ? ` • ${row.parsed.vehicleModelNormalized}`
+                                                                                    : ''}
+                                                                            </option>
+                                                                        )}
+                                                                    {activeVehicles.map((v) => (
+                                                                        <option key={v.id} value={v.id}>
+                                                                            VT {v.prefix}
+                                                                            {v.model
+                                                                                ? ` • ${v.model}`
+                                                                                : ''}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                                {row.parsed.vehiclePrefixRaw && (
+                                                                    <div className="text-[10px] text-secondary truncate max-w-[175px]">
+                                                                        Planilha: {row.parsed.vehiclePrefixRaw}{' '}
+                                                                        {row.parsed.vehicleModelNormalized ||
+                                                                            ''}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+
                                                             <td className="px-3 py-2.5 align-top">
                                                                 <div className="flex flex-col gap-1">
-                                                                    {row.parsed.warnings.length === 0 ? (
+                                                                    {!liveCompat.compatible &&
+                                                                        liveCompat.reason && (
+                                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border w-fit bg-danger/10 text-danger border-danger/30">
+                                                                                <AlertTriangle
+                                                                                    size={11}
+                                                                                    className="shrink-0"
+                                                                                />
+                                                                                <span>
+                                                                                    {liveCompat.reason}
+                                                                                </span>
+                                                                            </span>
+                                                                        )}
+                                                                    {row.parsed.warnings.filter(
+                                                                        (w) =>
+                                                                            w.code !==
+                                                                            'CNH_VEHICLE_INCOMPATIBLE'
+                                                                    ).length === 0 &&
+                                                                    liveCompat.compatible ? (
                                                                         <span className="text-[11px] text-success font-semibold">
                                                                             OK
                                                                         </span>
                                                                     ) : (
-                                                                        row.parsed.warnings.map((w, idx) => (
+                                                                        row.parsed.warnings
+                                                                            .filter(
+                                                                                (w) =>
+                                                                                    w.code !==
+                                                                                    'CNH_VEHICLE_INCOMPATIBLE'
+                                                                            )
+                                                                            .map((w, idx) => (
                                                                             <span
                                                                                 key={idx}
                                                                                 className={cn(

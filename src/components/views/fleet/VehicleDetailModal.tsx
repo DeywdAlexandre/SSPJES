@@ -6,6 +6,7 @@ import {
     Navigation,
     Plus,
     Trash2,
+    Users,
     Wrench,
     X,
 } from 'lucide-react';
@@ -21,29 +22,34 @@ import {
     Vehicle,
     VehicleLog,
 } from '../../../types';
+import { VehicleDriversPanel } from './VehicleDriversPanel';
 
 interface VehicleDetailModalProps {
     vehicle: Vehicle | null;
+    allVehicles?: Vehicle[];
     personnel: Person[];
-    initialTab?: 'maintenance' | 'logs';
+    initialTab?: 'maintenance' | 'logs' | 'drivers';
     quickOilPreset?: boolean;
     canEdit: boolean;
     onClose: () => void;
     onUpdateVehicle: (id: string, patch: Partial<Vehicle>) => Promise<void>;
+    onSaveDrivers?: (vehicleId: string, nextDriverIds: string[]) => Promise<void>;
     onDataChanged: () => Promise<void>;
 }
 
 export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
     vehicle,
+    allVehicles = [],
     personnel,
     initialTab = 'maintenance',
     quickOilPreset = false,
     canEdit,
     onClose,
     onUpdateVehicle,
+    onSaveDrivers,
     onDataChanged,
 }) => {
-    const [tab, setTab] = useState<'maintenance' | 'logs'>(initialTab);
+    const [tab, setTab] = useState<'maintenance' | 'logs' | 'drivers'>(initialTab);
     const [loading, setLoading] = useState(true);
     const [maintRecords, setMaintRecords] = useState<MaintenanceRecord[]>([]);
     const [logs, setLogs] = useState<VehicleLog[]>([]);
@@ -308,11 +314,41 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
                         <Navigation size={14} />
                         Diário de Bordo / Deslocamentos ({logs.length})
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setTab('drivers')}
+                        className={cn(
+                            'px-4 py-2 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer',
+                            tab === 'drivers'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-secondary hover:text-foreground'
+                        )}
+                    >
+                        <Users size={14} />
+                        Motoristas ({(vehicle.assigned_driver_ids || []).length})
+                    </button>
                 </div>
 
                 {/* Conteúdo */}
                 <div className="p-6 space-y-6 overflow-y-auto flex-1">
-                    {tab === 'maintenance' ? (
+                    {tab === 'drivers' ? (
+                        <VehicleDriversPanel
+                            vehicle={vehicle}
+                            allVehicles={allVehicles}
+                            personnel={personnel}
+                            canEdit={canEdit}
+                            onSaveDrivers={async (vehicleId, nextDriverIds) => {
+                                if (onSaveDrivers) {
+                                    await onSaveDrivers(vehicleId, nextDriverIds);
+                                } else {
+                                    await onUpdateVehicle(vehicleId, {
+                                        assigned_driver_ids: nextDriverIds,
+                                    });
+                                    await onDataChanged();
+                                }
+                            }}
+                        />
+                    ) : tab === 'maintenance' ? (
                         <>
                             {/* Ordens Abertas */}
                             {openOrders.length > 0 && (

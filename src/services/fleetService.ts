@@ -8,6 +8,7 @@ import {
     setDoc,
     updateDoc,
     where,
+    writeBatch,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { MaintenanceRecord, RentalCompany, Vehicle, VehicleLog } from '../types';
@@ -41,6 +42,20 @@ const clampInt = (val: unknown, min: number, max: number, fallback = 0) => {
     return Math.max(min, Math.min(max, n));
 };
 
+const sanitizeDriverIds = (ids: unknown): string[] => {
+    if (!Array.isArray(ids)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of ids) {
+        const val = String(raw || '').trim().slice(0, 128);
+        if (!val || seen.has(val)) continue;
+        seen.add(val);
+        out.push(val);
+        if (out.length >= 50) break;
+    }
+    return out;
+};
+
 const buildVehiclePayload = (data: Partial<Vehicle>) => {
     const statusStr = String(data.status || 'DISPONIVEL');
     const typeStr = String(data.vehicle_type || 'VIATURA');
@@ -67,6 +82,7 @@ const buildVehiclePayload = (data: Partial<Vehicle>) => {
         maintenance_since: String(data.maintenance_since || '').slice(0, 20),
         maintenance_reason: String(data.maintenance_reason || '').trim().slice(0, 300),
         notes: String(data.notes || '').trim().slice(0, 1000),
+        assigned_driver_ids: sanitizeDriverIds(data.assigned_driver_ids),
         is_active: data.is_active !== false,
     };
 
@@ -124,6 +140,9 @@ const normalizeVehiclePatch = (data: Partial<Vehicle>): Record<string, any> => {
         patch.maintenance_reason = String(data.maintenance_reason || '').trim().slice(0, 300);
     }
     if (data.notes !== undefined) patch.notes = String(data.notes || '').trim().slice(0, 1000);
+    if (data.assigned_driver_ids !== undefined) {
+        patch.assigned_driver_ids = sanitizeDriverIds(data.assigned_driver_ids);
+    }
     if (data.is_active !== undefined) patch.is_active = Boolean(data.is_active);
     return patch;
 };
@@ -267,6 +286,7 @@ export const vehicleService = {
                 maintenance_since: r.maintenance_since || '',
                 maintenance_reason: r.maintenance_reason || '',
                 notes: r.notes || '',
+                assigned_driver_ids: sanitizeDriverIds(r.assigned_driver_ids),
                 is_active: r.is_active !== false,
             }))
             .sort((a, b) => String(a.prefix || '').localeCompare(String(b.prefix || '')));
@@ -329,7 +349,149 @@ export const vehicleService = {
     },
 
     async delete(id: string) {
-        return this.update(id, { is_active: false });
+        return this.update(id, { is_active: false, assigned_driver_ids: [] });
+    },
+
+    async bulkSyncDriverAssignments(
+        driverToVehicleMap: Map<string, string | null>,
+        currentVehicles?: Vehicle[]
+    ): Promise<void> {
+        if (driverToVehicleMap.size === 0) return;
+
+        const vehicles = currentVehicles || (await this.getAll(false));
+        const activeIds = new Set(vehicles.filter((v) => v.is_active !== false).map((v) => v.id));
+
+        const nextDriversMap = new Map<string, string[]>();
+        const origDriversMap = new Map<string, string[]>();
+
+        for (const v of vehicles) {
+            const orig = sanitizeDriverIds(v.assigned_driver_ids);
+            origDriversMap.set(v.id, orig);
+            nextDriversMap.set(v.id, [...orig]);
+        }
+
+        for (const [driverIdRaw, targetVehicleId] of driverToVehicleMap.entries()) {
+            const driverId = String(driverIdRaw || '').trim().slice(0, 128);
+            if (!driverId) continue;
+
+            // Remove o motorista de todas as viaturas primeiro (regra 1:N)
+            for (const [vid, list] of nextDriversMap.entries()) {
+                if (list.includes(driverId)) {
+                    nextDriversMap.set(
+                        vid,
+                        list.filter((id) => id !== driverId)
+                    );
+                }
+            }
+
+            // Adiciona na nova viatura alvo, se válida
+            if (targetVehicleId && activeIds.has(targetVehicleId)) {
+                const currentList = nextDriversMap.get(targetVehicleId) || [];
+                if (!currentList.includes(driverId) && currentList.length < 50) {
+                    nextDriversMap.set(targetVehicleId, [...currentList, driverId]);
+                }
+            }
+        }
+
+        const changed: Array<{ id: string; assigned_driver_ids: string[] }> = [];
+        for (const v of vehicles) {
+            const orig = origDriversMap.get(v.id) || [];
+            const next = nextDriversMap.get(v.id) || [];
+            if (orig.length !== next.length || orig.some((id, idx) => id !== next[idx])) {
+                changed.push({ id: v.id, assigned_driver_ids: next });
+            }
+        }
+
+        if (changed.length === 0) return;
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            for (let i = 0; i < changed.length; i += 400) {
+                const chunk = changed.slice(i, i + 400);
+                const batch = writeBatch(firestore);
+                for (const item of chunk) {
+                    batch.update(doc(firestore, 'vehicles', item.id), {
+                        assigned_driver_ids: item.assigned_driver_ids,
+                    });
+                }
+                await batch.commit();
+            }
+            return;
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.VEHICLES, []);
+        const changedMap = new Map(changed.map((c) => [c.id, c.assigned_driver_ids]));
+        const nextRecords = records.map((r) =>
+            changedMap.has(String(r.id))
+                ? { ...r, assigned_driver_ids: changedMap.get(String(r.id)) }
+                : r
+        );
+        writeStore(STORAGE_KEYS.VEHICLES, nextRecords);
+    },
+
+    async assignDriverToVehicle(
+        driverId: string,
+        targetVehicleId: string | null,
+        currentVehicles?: Vehicle[]
+    ): Promise<void> {
+        await this.bulkSyncDriverAssignments(
+            new Map([[driverId, targetVehicleId]]),
+            currentVehicles
+        );
+    },
+
+    async setVehicleDrivers(
+        vehicleId: string,
+        nextDriverIds: string[],
+        currentVehicles?: Vehicle[]
+    ): Promise<void> {
+        const vehicles = currentVehicles || (await this.getAll(false));
+        const sanitizedNext = sanitizeDriverIds(nextDriverIds);
+        const targetSet = new Set(sanitizedNext);
+
+        const changed: Array<{ id: string; assigned_driver_ids: string[] }> = [];
+
+        for (const v of vehicles) {
+            const orig = sanitizeDriverIds(v.assigned_driver_ids);
+            let next: string[];
+
+            if (v.id === vehicleId) {
+                next = sanitizedNext;
+            } else {
+                // Remove qualquer motorista agora vinculado a `vehicleId` (garantia 1:N)
+                next = orig.filter((id) => !targetSet.has(id));
+            }
+
+            if (orig.length !== next.length || orig.some((id, idx) => id !== next[idx])) {
+                changed.push({ id: v.id, assigned_driver_ids: next });
+            }
+        }
+
+        if (changed.length === 0) return;
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            for (let i = 0; i < changed.length; i += 400) {
+                const chunk = changed.slice(i, i + 400);
+                const batch = writeBatch(firestore);
+                for (const item of chunk) {
+                    batch.update(doc(firestore, 'vehicles', item.id), {
+                        assigned_driver_ids: item.assigned_driver_ids,
+                    });
+                }
+                await batch.commit();
+            }
+            return;
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.VEHICLES, []);
+        const changedMap = new Map(changed.map((c) => [c.id, c.assigned_driver_ids]));
+        const nextRecords = records.map((r) =>
+            changedMap.has(String(r.id))
+                ? { ...r, assigned_driver_ids: changedMap.get(String(r.id)) }
+                : r
+        );
+        writeStore(STORAGE_KEYS.VEHICLES, nextRecords);
     },
 };
 

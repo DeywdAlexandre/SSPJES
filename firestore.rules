@@ -597,7 +597,7 @@ service cloud.firestore {
 
     function isValidVehicle(data) {
       return hasRequiredFields(data, ['prefix', 'plate', 'model', 'status', 'km', 'fuel_level', 'is_active']) &&
-        hasOnlyAllowedFields(data, ['id', 'prefix', 'plate', 'model', 'vehicle_type', 'year', 'sector', 'ownership', 'rental_company_id', 'rental_company_name', 'status', 'km', 'fuel_level', 'oil_change_interval_km', 'oil_change_interval_months', 'last_oil_change_km', 'last_oil_change_date', 'maintenance_since', 'maintenance_reason', 'notes', 'is_active', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'prefix', 'plate', 'model', 'vehicle_type', 'year', 'sector', 'ownership', 'rental_company_id', 'rental_company_name', 'status', 'km', 'fuel_level', 'oil_change_interval_km', 'oil_change_interval_months', 'last_oil_change_km', 'last_oil_change_date', 'maintenance_since', 'maintenance_reason', 'notes', 'assigned_driver_ids', 'is_active', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'prefix', 1, 40) &&
         isValidString(data, 'plate', 0, 20) &&
@@ -618,6 +618,7 @@ service cloud.firestore {
         isValidNullableString(data, 'maintenance_since', 0, 20) &&
         isValidNullableString(data, 'maintenance_reason', 0, 300) &&
         isValidNullableString(data, 'notes', 0, 1000) &&
+        (!('assigned_driver_ids' in data) || data.assigned_driver_ids == null || (data.assigned_driver_ids is list && data.assigned_driver_ids.size() <= 50)) &&
         data.is_active is bool &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
@@ -936,8 +937,8 @@ service cloud.firestore {
     }
 
     match /vehicles/{id} {
-      allow read: if canViewTab('fleet') || hasLegacyModule('module_sstran');
-      allow create, update: if (canEditTab('fleet') || hasLegacyModule('module_sstran')) &&
+      allow read: if canViewTab('fleet') || canViewTab('drivers') || hasLegacyModule('module_sstran');
+      allow create, update: if (canEditTab('fleet') || canEditTab('drivers') || hasLegacyModule('module_sstran')) &&
         isValidVehicle(request.resource.data);
       allow delete: if canEditTab('fleet') || hasLegacyModule('module_sstran');
     }

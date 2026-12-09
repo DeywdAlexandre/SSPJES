@@ -1,5 +1,12 @@
 import ExcelJS from 'exceljs';
-import { Person } from '../types';
+import { Person, Vehicle, VehicleType } from '../types';
+import {
+    checkDriverVehicleCnhCompatibility,
+    inferVehicleTypeFromModel,
+    matchSpreadsheetVehicle,
+    normalizeVehicleModel,
+    normalizeVehiclePrefix,
+} from './driverVehicleLogic';
 import { normalizePersonName, onlyDigits } from './pjesPdfParser';
 
 export interface RawDriverExcelRow {
@@ -14,6 +21,8 @@ export interface RawDriverExcelRow {
     cnhCategory: string;
     ccveRaw: unknown;
     ccveFormat?: string;
+    vehiclePrefix: string;
+    vehicleModel: string;
 }
 
 export type DriverWarningCode =
@@ -23,7 +32,9 @@ export type DriverWarningCode =
     | 'CCVE_EXPIRED'
     | 'CCVE_MISSING'
     | 'MATCHED_BY_NAME'
-    | 'DUPLICATE_ROW';
+    | 'DUPLICATE_ROW'
+    | 'CNH_VEHICLE_INCOMPATIBLE'
+    | 'VEHICLE_NOT_REGISTERED';
 
 export interface DriverRowWarning {
     code: DriverWarningCode;
@@ -51,6 +62,11 @@ export interface ParsedDriverRow {
     ccveInvalidRaw: string | null;
     matchedPersonId: string | null;
     matchMethod: DriverMatchMethod;
+    vehiclePrefixRaw: string;
+    vehiclePrefixNormalized: string;
+    vehicleModelNormalized: string;
+    inferredVehicleType: VehicleType;
+    matchedVehicleId: string | null;
     warnings: DriverRowWarning[];
 }
 
@@ -271,6 +287,8 @@ export async function extractDriverRowsFromXlsx(file: File): Promise<{
         val: 9,
         cat: 10,
         ccve: 11,
+        vt: 13,
+        model: 14,
     };
 
     for (let r = 1; r <= Math.min(10, worksheet.rowCount); r++) {
@@ -296,7 +314,22 @@ export async function extractDriverRowsFromXlsx(file: File): Promise<{
                 else if (label === 'VALIDADE') mapped.val = colNumber;
                 else if (label === 'CAT' || label === 'CATEGORIA') mapped.cat = colNumber;
                 else if (label.includes('CCVE')) mapped.ccve = colNumber;
+                else if (
+                    label === 'VT' ||
+                    label === 'VTR' ||
+                    label === 'VIATURA' ||
+                    label === 'PREFIXO'
+                ) {
+                    mapped.vt = colNumber;
+                } else if (
+                    label === 'MODELO' ||
+                    label.includes('MODELO') ||
+                    label === 'VEICULO'
+                ) {
+                    mapped.model = colNumber;
+                }
             });
+            const resolvedCcve = mapped.ccve || foundName + 7;
             colIdx = {
                 rank: mapped.rank || foundMat - 1,
                 mat: foundMat,
@@ -305,7 +338,9 @@ export async function extractDriverRowsFromXlsx(file: File): Promise<{
                 reg: mapped.reg || foundName + 4,
                 val: mapped.val || foundName + 5,
                 cat: mapped.cat || foundName + 6,
-                ccve: mapped.ccve || foundName + 7,
+                ccve: resolvedCcve,
+                vt: mapped.vt || resolvedCcve + 2,
+                model: mapped.model || (mapped.vt ? mapped.vt + 1 : resolvedCcve + 3),
             };
             break;
         }
@@ -341,6 +376,8 @@ export async function extractDriverRowsFromXlsx(file: File): Promise<{
 
         const valCell = row.getCell(colIdx.val);
         const ccveCell = row.getCell(colIdx.ccve);
+        const vehiclePrefix = cleanCellText(row.getCell(colIdx.vt).value);
+        const vehicleModel = cleanCellText(row.getCell(colIdx.model).value);
 
         rawRows.push({
             rowNumber: r,
@@ -354,6 +391,8 @@ export async function extractDriverRowsFromXlsx(file: File): Promise<{
             cnhCategory,
             ccveRaw: ccveCell.value,
             ccveFormat: ccveCell.numFmt,
+            vehiclePrefix,
+            vehicleModel,
         });
     }
 
@@ -372,7 +411,8 @@ export function parseDriverSpreadsheetRows(
     rawRows: RawDriverExcelRow[],
     ignoredRowsCount: number,
     personnel: Person[],
-    todayIso: string = new Date().toISOString().slice(0, 10)
+    todayIso: string = new Date().toISOString().slice(0, 10),
+    vehicles: Vehicle[] = []
 ): DriverSpreadsheetParseResult {
     const byDigits = new Map<string, Person[]>();
     const byExactName = new Map<string, Person[]>();
@@ -527,6 +567,35 @@ export function parseDriverSpreadsheetRows(
             }
         }
 
+        const vehiclePrefixRaw = (raw.vehiclePrefix || '').trim();
+        const vehiclePrefixNormalized = normalizeVehiclePrefix(vehiclePrefixRaw);
+        const vehicleModelNormalized = normalizeVehicleModel(raw.vehicleModel || '');
+        const matchedVehicle = vehiclePrefixNormalized
+            ? matchSpreadsheetVehicle(vehiclePrefixNormalized, vehicles)
+            : null;
+        const inferredVehicleType = matchedVehicle?.vehicle_type || inferVehicleTypeFromModel(vehicleModelNormalized);
+
+        if (!isDispensado && (vehiclePrefixNormalized || matchedVehicle)) {
+            const compat = checkDriverVehicleCnhCompatibility(
+                cnhCat,
+                matchedVehicle?.vehicle_type || inferredVehicleType
+            );
+            if (!compat.compatible && compat.reason) {
+                warnings.push({
+                    code: 'CNH_VEHICLE_INCOMPATIBLE',
+                    message: compat.reason,
+                    severity: 'danger',
+                });
+            }
+            if (vehiclePrefixNormalized && !matchedVehicle) {
+                warnings.push({
+                    code: 'VEHICLE_NOT_REGISTERED',
+                    message: `Viatura VT ${vehiclePrefixNormalized} (${vehicleModelNormalized || 'sem modelo'}) não cadastrada na Frota`,
+                    severity: 'info',
+                });
+            }
+        }
+
         rows.push({
             uid: `row-${raw.rowNumber}`,
             rowNumber: raw.rowNumber,
@@ -545,6 +614,11 @@ export function parseDriverSpreadsheetRows(
             ccveInvalidRaw: ccveParsed.invalidRaw,
             matchedPersonId: matchedPerson ? matchedPerson.id : null,
             matchMethod,
+            vehiclePrefixRaw,
+            vehiclePrefixNormalized,
+            vehicleModelNormalized,
+            inferredVehicleType,
+            matchedVehicleId: matchedVehicle ? matchedVehicle.id : null,
             warnings,
         });
     }

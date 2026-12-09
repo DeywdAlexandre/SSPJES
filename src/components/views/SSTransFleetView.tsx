@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
+import { buildDriverVehicleIndex } from '../../logic/driverVehicleLogic';
 import { buildFleetSummary, getOilChangeStatus } from '../../logic/fleetLogic';
 import {
     maintenanceService,
@@ -31,6 +32,7 @@ import { RentalCompaniesModal } from './fleet/RentalCompaniesModal';
 import { VehicleCard } from './fleet/VehicleCard';
 import { VehicleDetailModal } from './fleet/VehicleDetailModal';
 import { VehicleModal } from './fleet/VehicleModal';
+import { DriversByVehiclePrintReport } from './sstrans/DriversByVehiclePrintReport';
 
 interface SSTransFleetViewProps {
     personnel?: Person[];
@@ -58,10 +60,11 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
     const [companiesModalOpen, setCompaniesModalOpen] = useState(false);
     const [detailState, setDetailState] = useState<{
         vehicle: Vehicle | null;
-        tab: 'maintenance' | 'logs';
+        tab: 'maintenance' | 'logs' | 'drivers';
         quickOil: boolean;
     }>({ vehicle: null, tab: 'maintenance', quickOil: false });
     const [showPrint, setShowPrint] = useState(false);
+    const [showDriversPrint, setShowDriversPrint] = useState(false);
 
     const loadAll = async () => {
         setLoading(true);
@@ -102,6 +105,11 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
     }, [openOrders]);
 
     const summary = useMemo(() => buildFleetSummary(vehicles), [vehicles]);
+
+    const driverVehicleIndex = useMemo(
+        () => buildDriverVehicleIndex(vehicles, personnel),
+        [vehicles, personnel]
+    );
 
     const companyFilterOptions = useMemo(() => {
         const names = new Set<string>();
@@ -148,7 +156,15 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
             }
 
             if (!q) return true;
+            const assignedDrivers = driverVehicleIndex.driversByVehicleId.get(v.id) || [];
+            const matchesDriver = assignedDrivers.some(
+                (d) =>
+                    (d.war_name || '').toLowerCase().includes(q) ||
+                    (d.full_name || '').toLowerCase().includes(q) ||
+                    (d.id_number || '').toLowerCase().includes(q)
+            );
             return (
+                matchesDriver ||
                 v.prefix.toLowerCase().includes(q) ||
                 v.plate.toLowerCase().includes(q) ||
                 v.model.toLowerCase().includes(q) ||
@@ -156,7 +172,7 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
                 (v.rental_company_name || '').toLowerCase().includes(q)
             );
         });
-    }, [vehicles, search, statusFilter, ownershipFilter]);
+    }, [vehicles, search, statusFilter, ownershipFilter, driverVehicleIndex]);
 
     const handleSaveVehicle = async (data: Partial<Vehicle>, existingId?: string) => {
         if (!canEdit) return;
@@ -189,7 +205,12 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
 
     return (
         <>
-            <div className={cn('max-w-7xl mx-auto space-y-6 pb-12 animate-fade-in', showPrint && 'print:hidden')}>
+            <div
+                className={cn(
+                    'max-w-7xl mx-auto space-y-6 pb-12 animate-fade-in',
+                    (showPrint || showDriversPrint) && 'print:hidden'
+                )}
+            >
                 <PageHeader
                     icon={<Car size={22} />}
                     title="Gestão de Frota (SS-TRANS)"
@@ -197,6 +218,14 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
                     subtitle="Controle de viaturas próprias e locadas, troca de óleo, ordens de manutenção e deslocamentos."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowDriversPrint(true)}
+                                className="btn-secondary text-xs py-2 px-3"
+                            >
+                                <Printer size={15} />
+                                Motoristas × Viaturas
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setShowPrint(true)}
@@ -374,6 +403,7 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
                                 key={v.id}
                                 vehicle={v}
                                 openOrder={openOrdersMap.get(v.id)}
+                                assignedDrivers={driverVehicleIndex.driversByVehicleId.get(v.id) || []}
                                 canEdit={canEdit}
                                 onUpdateKm={handleUpdateKm}
                                 onQuickChangeStatus={handleQuickStatus}
@@ -424,6 +454,7 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
 
                 <VehicleDetailModal
                     vehicle={detailState.vehicle}
+                    allVehicles={vehicles}
                     personnel={personnel}
                     initialTab={detailState.tab}
                     quickOilPreset={detailState.quickOil}
@@ -431,6 +462,10 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
                     onClose={() => setDetailState({ vehicle: null, tab: 'maintenance', quickOil: false })}
                     onUpdateVehicle={async (id, patch) => {
                         await vehicleService.update(id, patch);
+                    }}
+                    onSaveDrivers={async (vehicleId, nextDriverIds) => {
+                        await vehicleService.setVehicleDrivers(vehicleId, nextDriverIds, vehicles);
+                        await loadAll();
                     }}
                     onDataChanged={loadAll}
                 />
@@ -441,6 +476,13 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
                 vehicles={filteredVehicles}
                 openOrdersMap={openOrdersMap}
                 onClose={() => setShowPrint(false)}
+            />
+
+            <DriversByVehiclePrintReport
+                isOpen={showDriversPrint}
+                vehicles={vehicles}
+                personnel={personnel}
+                onClose={() => setShowDriversPrint(false)}
             />
         </>
     );

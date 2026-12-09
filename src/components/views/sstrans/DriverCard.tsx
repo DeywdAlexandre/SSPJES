@@ -2,6 +2,8 @@ import React from 'react';
 import {
     AlertTriangle,
     Award,
+    Bike,
+    Car,
     CheckCircle2,
     CreditCard,
     FileBadge2,
@@ -13,10 +15,12 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { formatIsoToBr, getCcveStatus, getCnhStatus } from '../../../logic/driverLogic';
-import { Person } from '../../../types';
+import { checkDriverVehicleCnhCompatibility } from '../../../logic/driverVehicleLogic';
+import { Person, Vehicle } from '../../../types';
 
 interface DriverCardProps {
     person: Person;
+    assignedVehicle?: Vehicle | null;
     canEdit: boolean;
     onEdit: (person: Person) => void;
     onEnableAndEdit: (person: Person) => void;
@@ -25,6 +29,7 @@ interface DriverCardProps {
 
 export const DriverCard: React.FC<DriverCardProps> = ({
     person,
+    assignedVehicle = null,
     canEdit,
     onEdit,
     onEnableAndEdit,
@@ -33,13 +38,23 @@ export const DriverCard: React.FC<DriverCardProps> = ({
     const isDriver = person.is_driver === 1 || Boolean(person.is_driver);
     const cnh = getCnhStatus(person.cnh_validity);
     const ccve = getCcveStatus(person.ccve_status, person.ccve_validity);
+    const vehicleCompat =
+        isDriver && assignedVehicle
+            ? checkDriverVehicleCnhCompatibility(
+                  person.cnh_category,
+                  assignedVehicle.vehicle_type
+              )
+            : { compatible: true };
 
-    const hasExpired = isDriver && (cnh.level === 'VENCIDA' || ccve.level === 'VENCIDA');
+    const hasExpired =
+        (isDriver && (cnh.level === 'VENCIDA' || ccve.level === 'VENCIDA')) ||
+        !vehicleCompat.compatible;
     const hasAttention =
         isDriver &&
         !hasExpired &&
         (cnh.level === 'ATENCAO' || cnh.level === 'SEM_INFO' || ccve.level === 'ATENCAO' || ccve.level === 'AUSENTE');
-    const allOk = isDriver && cnh.level === 'EM_DIA' && ccve.level === 'EM_DIA';
+    const allOk =
+        isDriver && cnh.level === 'EM_DIA' && ccve.level === 'EM_DIA' && vehicleCompat.compatible;
 
     const biText = (person.driver_bi_designation || '').trim();
     const isDispensadoBi = /\bDISPENSAD[OA]\b/i.test(biText);
@@ -104,20 +119,61 @@ export const DriverCard: React.FC<DriverCardProps> = ({
                     )}
                 </div>
 
-                {/* BI Designação */}
-                {biText && (
+                {/* BI Designação + Viatura Titular */}
+                {(biText || isDriver || assignedVehicle) && (
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                        <span
-                            className={cn(
-                                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold',
-                                isDispensadoBi
-                                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                                    : 'bg-primary/10 text-primary border-primary/20'
-                            )}
-                        >
-                            <FileBadge2 size={12} />
-                            BI Designação: {biText}
-                        </span>
+                        {assignedVehicle ? (
+                            <span
+                                className={cn(
+                                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold',
+                                    !vehicleCompat.compatible
+                                        ? 'bg-rose-500/15 text-rose-400 border-rose-500/35'
+                                        : assignedVehicle.vehicle_type === 'MOTOCICLETA'
+                                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                                )}
+                                title={
+                                    assignedVehicle.plate
+                                        ? `Placa ${assignedVehicle.plate}`
+                                        : 'Viatura titular vinculada'
+                                }
+                            >
+                                {assignedVehicle.vehicle_type === 'MOTOCICLETA' ? (
+                                    <Bike size={12} />
+                                ) : (
+                                    <Car size={12} />
+                                )}
+                                VT {assignedVehicle.prefix}
+                                {assignedVehicle.model ? ` • ${assignedVehicle.model}` : ''}
+                            </span>
+                        ) : (
+                            isDriver && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-border text-secondary font-medium">
+                                    Sem viatura titular
+                                </span>
+                            )
+                        )}
+
+                        {biText && (
+                            <span
+                                className={cn(
+                                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold',
+                                    isDispensadoBi
+                                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                        : 'bg-primary/10 text-primary border-primary/20'
+                                )}
+                            >
+                                <FileBadge2 size={12} />
+                                BI Designação: {biText}
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {!vehicleCompat.compatible && vehicleCompat.reason && (
+                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-400 text-[11px] font-semibold flex items-center gap-2">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span>{vehicleCompat.reason}</span>
                     </div>
                 )}
 

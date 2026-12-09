@@ -1,14 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Save, Truck, X } from 'lucide-react';
-import { Person } from '../../../types';
+import { AlertTriangle, Car, Save, Truck, X } from 'lucide-react';
+import { checkDriverVehicleCnhCompatibility } from '../../../logic/driverVehicleLogic';
+import { Person, VEHICLE_TYPE_LABELS, Vehicle } from '../../../types';
 
 interface DriverEditModalProps {
     isOpen: boolean;
     person: Person | null;
+    vehicles: Vehicle[];
+    currentVehicleId: string | null;
     forceEnableDriver?: boolean;
     onClose: () => void;
-    onSave: (personId: string, patch: Partial<Person>) => Promise<void>;
+    onSave: (
+        personId: string,
+        patch: Partial<Person>,
+        targetVehicleId: string | null
+    ) => Promise<void>;
 }
 
 const CNH_CATEGORIES = ['A', 'B', 'AB', 'AC', 'AD', 'AE', 'C', 'D', 'E'];
@@ -16,6 +23,8 @@ const CNH_CATEGORIES = ['A', 'B', 'AB', 'AC', 'AD', 'AE', 'C', 'D', 'E'];
 export const DriverEditModal = ({
     isOpen,
     person,
+    vehicles,
+    currentVehicleId,
     forceEnableDriver = false,
     onClose,
     onSave,
@@ -27,6 +36,7 @@ export const DriverEditModal = ({
     const [biDesignation, setBiDesignation] = useState('');
     const [ccveStatus, setCcveStatus] = useState<string>('');
     const [ccveValidity, setCcveValidity] = useState('');
+    const [targetVehicleId, setTargetVehicleId] = useState<string>('');
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
@@ -40,8 +50,27 @@ export const DriverEditModal = ({
             person.ccve_status || (person.ccve_validity ? 'ATIVO' : '')
         );
         setCcveValidity(person.ccve_validity || '');
+        setTargetVehicleId(currentVehicleId || '');
         setSaving(false);
-    }, [isOpen, person, forceEnableDriver]);
+    }, [isOpen, person, forceEnableDriver, currentVehicleId]);
+
+    const sortedVehicles = useMemo(
+        () =>
+            [...vehicles]
+                .filter((v) => v.is_active !== false)
+                .sort((a, b) => String(a.prefix || '').localeCompare(String(b.prefix || ''))),
+        [vehicles]
+    );
+
+    const selectedVehicle = useMemo(
+        () => sortedVehicles.find((v) => v.id === targetVehicleId) || null,
+        [sortedVehicles, targetVehicleId]
+    );
+
+    const vehicleCompat = useMemo(() => {
+        if (!isDriver || !selectedVehicle) return { compatible: true };
+        return checkDriverVehicleCnhCompatibility(cnhCategory, selectedVehicle.vehicle_type);
+    }, [isDriver, selectedVehicle, cnhCategory]);
 
     if (!isOpen || !person) return null;
 
@@ -49,16 +78,20 @@ export const DriverEditModal = ({
         e.preventDefault();
         setSaving(true);
         try {
-            await onSave(person.id, {
-                is_driver: isDriver ? 1 : 0,
-                cnh_number: cnhNumber.trim(),
-                cnh_category: cnhCategory.trim().toUpperCase(),
-                cnh_validity: cnhValidity,
-                driver_bi_designation: biDesignation.trim(),
-                ccve_status: ccveStatus as Person['ccve_status'],
-                ccve_validity:
-                    ccveStatus === 'ATIVO' || ccveStatus === 'VENCIDO' ? ccveValidity : '',
-            });
+            await onSave(
+                person.id,
+                {
+                    is_driver: isDriver ? 1 : 0,
+                    cnh_number: cnhNumber.trim(),
+                    cnh_category: cnhCategory.trim().toUpperCase(),
+                    cnh_validity: cnhValidity,
+                    driver_bi_designation: biDesignation.trim(),
+                    ccve_status: ccveStatus as Person['ccve_status'],
+                    ccve_validity:
+                        ccveStatus === 'ATIVO' || ccveStatus === 'VENCIDO' ? ccveValidity : '',
+                },
+                isDriver && targetVehicleId ? targetVehicleId : null
+            );
             onClose();
         } finally {
             setSaving(false);
@@ -215,6 +248,43 @@ export const DriverEditModal = ({
                                     onChange={(e) => setCcveValidity(e.target.value)}
                                     className="input-field w-full"
                                 />
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Viatura Titular (1:N) */}
+                    <div className="pt-1 space-y-2">
+                        <label className="text-[11px] font-bold uppercase text-secondary flex items-center gap-1.5">
+                            <Car size={13} className="text-primary" />
+                            Viatura Titular (SS-TRANS)
+                        </label>
+                        <select
+                            value={isDriver ? targetVehicleId : ''}
+                            disabled={saving || !isDriver}
+                            onChange={(e) => setTargetVehicleId(e.target.value)}
+                            className="input-field w-full disabled:opacity-60"
+                        >
+                            <option value="">Nenhuma (sem viatura titular)</option>
+                            {sortedVehicles.map((v) => {
+                                const count = (v.assigned_driver_ids || []).length;
+                                return (
+                                    <option key={v.id} value={v.id}>
+                                        VT {v.prefix} — {v.model || 'Sem modelo'} (
+                                        {VEHICLE_TYPE_LABELS[v.vehicle_type || 'VIATURA']}) • {count}{' '}
+                                        mot.
+                                    </option>
+                                );
+                            })}
+                        </select>
+                        {!isDriver && currentVehicleId && (
+                            <p className="text-[11px] text-amber-400">
+                                Ao desmarcar como motorista, o policial será desvinculado da viatura atual.
+                            </p>
+                        )}
+                        {!vehicleCompat.compatible && vehicleCompat.reason && (
+                            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-400 text-[11px] font-semibold flex items-center gap-2">
+                                <AlertTriangle size={14} className="shrink-0" />
+                                <span>{vehicleCompat.reason}</span>
                             </div>
                         )}
                     </div>

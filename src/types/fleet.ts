@@ -44,6 +44,7 @@ export interface Vehicle {
     maintenance_since?: string;
     maintenance_reason?: string;
     notes?: string;
+    assigned_driver_ids?: string[];
     is_active: boolean;
 }
 

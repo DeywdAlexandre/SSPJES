@@ -8,12 +8,16 @@ import {
     Gauge,
     Pencil,
     Shield,
+    Users,
     Wrench,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { getCnhStatus, getCcveStatus } from '../../../logic/driverLogic';
+import { checkDriverVehicleCnhCompatibility } from '../../../logic/driverVehicleLogic';
 import { getDaysStopped, getOilChangeStatus } from '../../../logic/fleetLogic';
 import {
     MaintenanceRecord,
+    Person,
     VEHICLE_STATUS_LABELS,
     VEHICLE_TYPE_LABELS,
     Vehicle,
@@ -23,10 +27,15 @@ import {
 interface VehicleCardProps {
     vehicle: Vehicle;
     openOrder?: MaintenanceRecord;
+    assignedDrivers?: Person[];
     canEdit: boolean;
     onUpdateKm: (vehicle: Vehicle, nextKm: number) => Promise<void>;
     onQuickChangeStatus: (vehicle: Vehicle, status: VehicleStatus) => Promise<void>;
-    onOpenDetails: (vehicle: Vehicle, initialTab?: 'maintenance' | 'logs', quickOil?: boolean) => void;
+    onOpenDetails: (
+        vehicle: Vehicle,
+        initialTab?: 'maintenance' | 'logs' | 'drivers',
+        quickOil?: boolean
+    ) => void;
     onEdit: (vehicle: Vehicle) => void;
 }
 
@@ -40,6 +49,7 @@ const STATUS_BADGE: Record<VehicleStatus, string> = {
 export const VehicleCard: React.FC<VehicleCardProps> = ({
     vehicle,
     openOrder,
+    assignedDrivers = [],
     canEdit,
     onUpdateKm,
     onQuickChangeStatus,
@@ -54,6 +64,17 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
     const daysStopped = vehicle.status === 'MANUTENCAO'
         ? getDaysStopped(vehicle.maintenance_since || openOrder?.date_iso)
         : null;
+
+    const driverAlertsCount = assignedDrivers.reduce((acc, d) => {
+        const isDriver = d.is_driver === 1 || Boolean(d.is_driver);
+        const cnh = getCnhStatus(d.cnh_validity);
+        const ccve = getCcveStatus(d.ccve_status, d.ccve_validity);
+        const compat = checkDriverVehicleCnhCompatibility(d.cnh_category, vehicle.vehicle_type);
+        if (!isDriver || !compat.compatible || cnh.level === 'VENCIDA' || ccve.level === 'VENCIDA') {
+            return acc + 1;
+        }
+        return acc;
+    }, 0);
 
     const handleSaveKm = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -254,6 +275,69 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
                         </div>
                     </div>
                 </div>
+
+                {/* Motoristas Titulares Vinculados */}
+                <button
+                    type="button"
+                    onClick={() => onOpenDetails(vehicle, 'drivers', false)}
+                    className={cn(
+                        'w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5',
+                        driverAlertsCount > 0
+                            ? 'bg-rose-500/10 border-rose-500/30 hover:border-rose-500/50'
+                            : 'bg-elevated/40 border-border hover:border-primary/40'
+                    )}
+                    title="Clique para gerenciar os motoristas vinculados a esta viatura"
+                >
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase">
+                        <span className="flex items-center gap-1 text-secondary">
+                            <Users size={12} className="text-primary" />
+                            Motoristas Titulares ({assignedDrivers.length})
+                        </span>
+                        {driverAlertsCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-rose-500">
+                                <AlertTriangle size={11} />
+                                {driverAlertsCount} alerta{driverAlertsCount === 1 ? '' : 's'}
+                            </span>
+                        )}
+                    </div>
+
+                    {assignedDrivers.length === 0 ? (
+                        <div className="text-[11px] text-secondary italic">
+                            Nenhum motorista vinculado — clique para designar
+                        </div>
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-1">
+                            {assignedDrivers.slice(0, 4).map((d) => {
+                                const compat = checkDriverVehicleCnhCompatibility(
+                                    d.cnh_category,
+                                    vehicle.vehicle_type
+                                );
+                                const isExpired = getCnhStatus(d.cnh_validity).level === 'VENCIDA';
+                                const hasIssue =
+                                    !Boolean(d.is_driver) || !compat.compatible || isExpired;
+
+                                return (
+                                    <span
+                                        key={d.id}
+                                        className={cn(
+                                            'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                                            hasIssue
+                                                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                                : 'bg-surface text-foreground border-border'
+                                        )}
+                                    >
+                                        {d.rank} {d.war_name}
+                                    </span>
+                                );
+                            })}
+                            {assignedDrivers.length > 4 && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
+                                    +{assignedDrivers.length - 4}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </button>
             </div>
 
             {/* Rodapé: Ações */}

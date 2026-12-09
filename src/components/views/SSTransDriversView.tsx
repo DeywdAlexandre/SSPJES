@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     AlertTriangle,
     Award,
@@ -6,6 +6,7 @@ import {
     FileSpreadsheet,
     LayoutGrid,
     List,
+    Printer,
     Search,
     Truck,
     X,
@@ -19,8 +20,12 @@ import {
     getCnhStatus,
     matchesCategoryFilter,
 } from '../../logic/driverLogic';
-import { personnelService } from '../../services';
-import { Person, getRankWeight } from '../../types';
+import {
+    buildDriverVehicleIndex,
+    matchSpreadsheetVehicle,
+} from '../../logic/driverVehicleLogic';
+import { personnelService, vehicleService } from '../../services';
+import { Person, Vehicle, getRankWeight } from '../../types';
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
 import { DriverCard } from './sstrans/DriverCard';
@@ -28,7 +33,10 @@ import { DriverEditModal } from './sstrans/DriverEditModal';
 import {
     DriverExcelImportModal,
     DriverImportApplyItem,
+    DriverVehicleCreateItem,
+    DriverVehicleImportAssignment,
 } from './sstrans/DriverExcelImportModal';
+import { DriversByVehiclePrintReport } from './sstrans/DriversByVehiclePrintReport';
 import { DriversTableView } from './sstrans/DriversTableView';
 
 interface SSTransDriversViewProps {
@@ -49,6 +57,22 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
     const [searchTerm, setSearchTerm] = useState('');
     const [tabFilter, setTabFilter] = useState<DriverTabFilter>('DRIVERS');
     const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+    const [vehicleFilter, setVehicleFilter] = useState<string>('ALL');
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    const [showPrintReport, setShowPrintReport] = useState(false);
+
+    const loadVehicles = useCallback(async () => {
+        try {
+            const list = await vehicleService.getAll(false);
+            setVehicles(list);
+        } catch (err) {
+            console.error('Erro ao carregar viaturas para motoristas:', err);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadVehicles();
+    }, [loadVehicles]);
     const [viewMode, setViewMode] = useState<DriverViewMode>(() => {
         if (typeof window === 'undefined') return 'cards';
         const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
@@ -71,6 +95,19 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
 
     const summary = useMemo(() => buildDriversSummary(personnel), [personnel]);
 
+    const driverVehicleIndex = useMemo(
+        () => buildDriverVehicleIndex(vehicles, personnel),
+        [vehicles, personnel]
+    );
+
+    const sortedVehicles = useMemo(
+        () =>
+            [...vehicles]
+                .filter((v) => v.is_active !== false)
+                .sort((a, b) => String(a.prefix || '').localeCompare(String(b.prefix || ''))),
+        [vehicles]
+    );
+
     const distinctCategories = useMemo(() => {
         const set = new Set<string>();
         for (const p of personnel) {
@@ -87,6 +124,8 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
         return personnel
             .filter((p) => {
                 const isDriver = p.is_driver === 1 || Boolean(p.is_driver);
+                const assignedVeh = driverVehicleIndex.vehicleByDriverId.get(p.id) || null;
+                const incompatReason = driverVehicleIndex.incompatibilityByDriverId.get(p.id);
 
                 if (tabFilter === 'DRIVERS' && !isDriver) return false;
                 if (tabFilter === 'NON_DRIVERS' && isDriver) return false;
@@ -106,13 +145,23 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                     }
                 }
 
+                if (vehicleFilter === 'UNASSIGNED') {
+                    if (!isDriver || assignedVeh) return false;
+                } else if (vehicleFilter === 'INCOMPATIBLE') {
+                    if (!incompatReason) return false;
+                } else if (vehicleFilter !== 'ALL') {
+                    if (!assignedVeh || assignedVeh.id !== vehicleFilter) return false;
+                }
+
                 if (!lower) return true;
                 return (
                     (p.full_name || '').toLowerCase().includes(lower) ||
                     p.war_name.toLowerCase().includes(lower) ||
                     p.id_number.toLowerCase().includes(lower) ||
                     (p.cnh_number || '').toLowerCase().includes(lower) ||
-                    (p.driver_bi_designation || '').toLowerCase().includes(lower)
+                    (p.driver_bi_designation || '').toLowerCase().includes(lower) ||
+                    (assignedVeh?.prefix || '').toLowerCase().includes(lower) ||
+                    (assignedVeh?.model || '').toLowerCase().includes(lower)
                 );
             })
             .sort((a, b) => {
@@ -120,7 +169,7 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                 if (wDiff !== 0) return wDiff;
                 return (a.war_name || '').localeCompare(b.war_name || '', 'pt-BR');
             });
-    }, [personnel, searchTerm, tabFilter, categoryFilter]);
+    }, [personnel, searchTerm, tabFilter, categoryFilter, vehicleFilter, driverVehicleIndex]);
 
     const handleToggleDriver = async (p: Person) => {
         const isDriver = p.is_driver === 1 || Boolean(p.is_driver);
@@ -131,50 +180,138 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
             if (!ok) return;
         }
         await toggleDriverStatus(p.id, p.is_driver as any);
+        if (isDriver && driverVehicleIndex.vehicleByDriverId.has(p.id)) {
+            await vehicleService.assignDriverToVehicle(p.id, null, vehicles);
+            await loadVehicles();
+        }
         await onDataChange();
     };
 
-    const handleSaveEditModal = async (personId: string, patch: Partial<Person>) => {
+    const handleSaveEditModal = async (
+        personId: string,
+        patch: Partial<Person>,
+        targetVehicleId?: string | null
+    ) => {
         await personnelService.update(personId, patch);
+        if (targetVehicleId !== undefined) {
+            const currentVehId = driverVehicleIndex.vehicleByDriverId.get(personId)?.id || null;
+            const effectiveTarget = patch.is_driver === 0 ? null : targetVehicleId;
+            if (effectiveTarget !== currentVehId) {
+                await vehicleService.assignDriverToVehicle(personId, effectiveTarget, vehicles);
+                await loadVehicles();
+            }
+        }
         await onDataChange();
     };
 
     const handleConfirmImport = async (payload: {
         mode: 'merge' | 'replace';
         updates: DriverImportApplyItem[];
+        vehicleAssignments: DriverVehicleImportAssignment[];
+        vehiclesToCreate: DriverVehicleCreateItem[];
         enabledCount: number;
         disabledCount: number;
     }) => {
+        const createdVehicleIdByKey = new Map<string, string>();
+        let createdVehiclesCount = 0;
+
+        for (const vSpec of payload.vehiclesToCreate) {
+            const existing = matchSpreadsheetVehicle(vSpec.prefix, vehicles);
+            if (existing) {
+                createdVehicleIdByKey.set(`__CREATE__:${vSpec.prefix}`, existing.id);
+                continue;
+            }
+            const created = await vehicleService.create({
+                prefix: vSpec.prefix,
+                plate: '',
+                model: vSpec.model,
+                vehicle_type: vSpec.vehicle_type,
+                ownership: 'PROPRIA',
+                status: 'DISPONIVEL',
+                km: 0,
+                fuel_level: 'CHEIO',
+                is_active: true,
+            });
+            createdVehicleIdByKey.set(`__CREATE__:${vSpec.prefix}`, created.id);
+            createdVehiclesCount++;
+        }
+
         await bulkApplyDrivers(payload.updates);
-        await onDataChange();
+
+        const resolvedAssignments = new Map<string, string | null>();
+        let linkedCount = 0;
+        for (const item of payload.vehicleAssignments) {
+            if (item.vehicleTarget === null) {
+                resolvedAssignments.set(item.personnelId, null);
+            } else if (item.vehicleTarget.startsWith('__CREATE__:')) {
+                const newId = createdVehicleIdByKey.get(item.vehicleTarget);
+                if (newId) {
+                    resolvedAssignments.set(item.personnelId, newId);
+                    linkedCount++;
+                }
+            } else {
+                resolvedAssignments.set(item.personnelId, item.vehicleTarget);
+                linkedCount++;
+            }
+        }
+
+        if (resolvedAssignments.size > 0) {
+            const latestVehicles =
+                createdVehiclesCount > 0 ? await vehicleService.getAll(false) : vehicles;
+            await vehicleService.bulkSyncDriverAssignments(resolvedAssignments, latestVehicles);
+        }
+
+        await Promise.all([onDataChange(), loadVehicles()]);
 
         const parts = [`${payload.enabledCount} motorista(s) atualizado(s)/habilitado(s)`];
         if (payload.disabledCount > 0) {
             parts.push(`${payload.disabledCount} desabilitado(s)`);
         }
+        if (createdVehiclesCount > 0) {
+            parts.push(`${createdVehiclesCount} viatura(s) criada(s) na Frota`);
+        }
+        if (linkedCount > 0) {
+            parts.push(`${linkedCount} vínculo(s) com viatura aplicado(s)`);
+        }
         setImportFeedback(parts.join(' • ') + '.');
     };
 
     return (
-        <div className="max-w-7xl mx-auto space-y-6 pb-12 animate-fade-in">
-            <PageHeader
-                icon={<Truck size={22} />}
-                title="Gestão de Motoristas (SS-TRANS)"
-                badge={`${summary.totalDrivers} motorista${summary.totalDrivers === 1 ? '' : 's'}`}
-                subtitle="Habilitação (CNH), BI de Designação e controle de validade do CCVE dos condutores."
-                actions={
-                    canEdit ? (
-                        <button
-                            type="button"
-                            onClick={() => setImportModalOpen(true)}
-                            className="px-4 py-2 rounded-lg text-xs font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 transition-colors flex items-center gap-2 cursor-pointer"
-                        >
-                            <FileSpreadsheet size={16} />
-                            Importar Planilha (Excel)
-                        </button>
-                    ) : undefined
-                }
-            />
+        <>
+            <div
+                className={cn(
+                    'max-w-7xl mx-auto space-y-6 pb-12 animate-fade-in',
+                    showPrintReport && 'print:hidden'
+                )}
+            >
+                <PageHeader
+                    icon={<Truck size={22} />}
+                    title="Gestão de Motoristas (SS-TRANS)"
+                    badge={`${summary.totalDrivers} motorista${summary.totalDrivers === 1 ? '' : 's'}`}
+                    subtitle="Habilitação (CNH), BI de Designação, CCVE e vínculo titular com viaturas da frota."
+                    actions={
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowPrintReport(true)}
+                                className="btn-secondary text-xs py-2 px-3"
+                            >
+                                <Printer size={15} />
+                                Relação p/ Viatura
+                            </button>
+                            {canEdit && (
+                                <button
+                                    type="button"
+                                    onClick={() => setImportModalOpen(true)}
+                                    className="px-4 py-2 rounded-lg text-xs font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 transition-colors flex items-center gap-2 cursor-pointer"
+                                >
+                                    <FileSpreadsheet size={16} />
+                                    Importar Planilha (Excel)
+                                </button>
+                            )}
+                        </div>
+                    }
+                />
 
             {importFeedback && (
                 <div className="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold flex items-center justify-between gap-3">
@@ -255,7 +392,7 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                     <select
                         value={categoryFilter}
                         onChange={(e) => setCategoryFilter(e.target.value)}
-                        className="input-field text-xs font-semibold min-w-[190px]"
+                        className="input-field text-xs font-semibold min-w-[170px]"
                         title="Filtrar por categoria da CNH"
                     >
                         <option value="ALL">Categoria: Todas</option>
@@ -267,6 +404,32 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                                 Somente Cat. {cat}
                             </option>
                         ))}
+                    </select>
+
+                    <select
+                        value={vehicleFilter}
+                        onChange={(e) => setVehicleFilter(e.target.value)}
+                        className="input-field text-xs font-semibold min-w-[190px]"
+                        title="Filtrar por viatura titular vinculada"
+                    >
+                        <option value="ALL">Viatura: Todas</option>
+                        <option value="UNASSIGNED">
+                            Sem viatura vinculada ({driverVehicleIndex.unassignedActiveDrivers.length})
+                        </option>
+                        <option value="INCOMPATIBLE">
+                            Incompatibilidade CNH × VT (
+                            {driverVehicleIndex.incompatibilityByDriverId.size})
+                        </option>
+                        {sortedVehicles.map((v) => {
+                            const count = (driverVehicleIndex.driversByVehicleId.get(v.id) || [])
+                                .length;
+                            return (
+                                <option key={v.id} value={v.id}>
+                                    VT {v.prefix}
+                                    {v.model ? ` • ${v.model}` : ''} ({count})
+                                </option>
+                            );
+                        })}
                     </select>
                 </div>
 
@@ -344,6 +507,8 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
             ) : viewMode === 'table' ? (
                 <DriversTableView
                     personnel={filteredList}
+                    vehicles={vehicles}
+                    vehicleByDriverId={driverVehicleIndex.vehicleByDriverId}
                     canEdit={canEdit}
                     onToggleDriver={handleToggleDriver}
                     onSaveRow={handleSaveEditModal}
@@ -354,6 +519,7 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                         <DriverCard
                             key={p.id}
                             person={p}
+                            assignedVehicle={driverVehicleIndex.vehicleByDriverId.get(p.id) || null}
                             canEdit={canEdit}
                             onEdit={(target) =>
                                 setEditModalState({ person: target, forceEnable: false })
@@ -370,6 +536,13 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
             <DriverEditModal
                 isOpen={Boolean(editModalState.person)}
                 person={editModalState.person}
+                vehicles={vehicles}
+                currentVehicleId={
+                    editModalState.person
+                        ? driverVehicleIndex.vehicleByDriverId.get(editModalState.person.id)?.id ||
+                          null
+                        : null
+                }
                 forceEnableDriver={editModalState.forceEnable}
                 onClose={() => setEditModalState({ person: null, forceEnable: false })}
                 onSave={handleSaveEditModal}
@@ -379,8 +552,17 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
                 isOpen={importModalOpen}
                 onClose={() => setImportModalOpen(false)}
                 personnel={personnel}
+                vehicles={vehicles}
                 onConfirmImport={handleConfirmImport}
             />
         </div>
+
+            <DriversByVehiclePrintReport
+                isOpen={showPrintReport}
+                vehicles={vehicles}
+                personnel={personnel}
+                onClose={() => setShowPrintReport(false)}
+            />
+        </>
     );
 }

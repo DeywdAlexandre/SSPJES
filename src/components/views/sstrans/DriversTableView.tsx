@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle, Save, XCircle } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle, Save, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { getCcveStatus, getCnhStatus } from '../../../logic/driverLogic';
-import { Person } from '../../../types';
+import { checkDriverVehicleCnhCompatibility } from '../../../logic/driverVehicleLogic';
+import { Person, Vehicle } from '../../../types';
 
 interface DriversTableViewProps {
     personnel: Person[];
+    vehicles: Vehicle[];
+    vehicleByDriverId: Map<string, Vehicle>;
     canEdit: boolean;
     onToggleDriver: (person: Person) => Promise<void>;
-    onSaveRow: (personId: string, patch: Partial<Person>) => Promise<void>;
+    onSaveRow: (
+        personId: string,
+        patch: Partial<Person>,
+        targetVehicleId?: string | null
+    ) => Promise<void>;
 }
 
 interface DriverEditState {
@@ -18,16 +25,32 @@ interface DriverEditState {
     bi: string;
     ccveStatus: string;
     ccveVal: string;
+    vehicleId: string;
 }
 
 export const DriversTableView: React.FC<DriversTableViewProps> = ({
     personnel,
+    vehicles,
+    vehicleByDriverId,
     canEdit,
     onToggleDriver,
     onSaveRow,
 }) => {
     const [edits, setEdits] = useState<Record<string, DriverEditState>>({});
     const [savingId, setSavingId] = useState<string | null>(null);
+
+    const sortedVehicles = useMemo(
+        () =>
+            [...vehicles]
+                .filter((v) => v.is_active !== false)
+                .sort((a, b) => String(a.prefix || '').localeCompare(String(b.prefix || ''))),
+        [vehicles]
+    );
+
+    const vehiclesMap = useMemo(
+        () => new Map(sortedVehicles.map((v) => [v.id, v])),
+        [sortedVehicles]
+    );
 
     const getInitialEdit = (p: Person): DriverEditState => ({
         num: p.cnh_number || '',
@@ -36,6 +59,7 @@ export const DriversTableView: React.FC<DriversTableViewProps> = ({
         bi: p.driver_bi_designation || '',
         ccveStatus: p.ccve_status || (p.ccve_validity ? 'ATIVO' : ''),
         ccveVal: p.ccve_validity || '',
+        vehicleId: vehicleByDriverId.get(p.id)?.id || '',
     });
 
     const handleFieldChange = (person: Person, field: keyof DriverEditState, value: string) => {
@@ -54,17 +78,21 @@ export const DriversTableView: React.FC<DriversTableViewProps> = ({
         if (!edit) return;
         setSavingId(person.id);
         try {
-            await onSaveRow(person.id, {
-                cnh_number: edit.num.trim(),
-                cnh_category: edit.cat.trim().toUpperCase(),
-                cnh_validity: edit.val,
-                driver_bi_designation: edit.bi.trim(),
-                ccve_status: edit.ccveStatus as Person['ccve_status'],
-                ccve_validity:
-                    edit.ccveStatus === 'ATIVO' || edit.ccveStatus === 'VENCIDO'
-                        ? edit.ccveVal
-                        : '',
-            });
+            await onSaveRow(
+                person.id,
+                {
+                    cnh_number: edit.num.trim(),
+                    cnh_category: edit.cat.trim().toUpperCase(),
+                    cnh_validity: edit.val,
+                    driver_bi_designation: edit.bi.trim(),
+                    ccve_status: edit.ccveStatus as Person['ccve_status'],
+                    ccve_validity:
+                        edit.ccveStatus === 'ATIVO' || edit.ccveStatus === 'VENCIDO'
+                            ? edit.ccveVal
+                            : '',
+                },
+                edit.vehicleId || null
+            );
             setEdits((prev) => {
                 const next = { ...prev };
                 delete next[person.id];
@@ -102,9 +130,21 @@ export const DriversTableView: React.FC<DriversTableViewProps> = ({
                                 person.ccve_status ??
                                 (person.ccve_validity ? 'ATIVO' : '');
                             const currentCcveVal = edit?.ccveVal ?? person.ccve_validity ?? '';
+                            const currentVehicleId =
+                                edit?.vehicleId ?? vehicleByDriverId.get(person.id)?.id ?? '';
+                            const selectedVehicle = currentVehicleId
+                                ? vehiclesMap.get(currentVehicleId) || vehicleByDriverId.get(person.id) || null
+                                : null;
 
                             const cnhStatus = getCnhStatus(currentVal);
                             const ccveStatus = getCcveStatus(currentCcveStatus, currentCcveVal);
+                            const compat =
+                                isDriver && selectedVehicle
+                                    ? checkDriverVehicleCnhCompatibility(
+                                          currentCat,
+                                          selectedVehicle.vehicle_type
+                                      )
+                                    : { compatible: true };
 
                             return (
                                 <tr key={person.id} className="hover:bg-surface-hover transition-colors group">
@@ -276,6 +316,46 @@ export const DriversTableView: React.FC<DriversTableViewProps> = ({
                                                                 disabled={!canEdit || isSavingRow}
                                                                 className="input-field py-1 px-2 text-xs w-34 disabled:opacity-70"
                                                             />
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-col gap-0.5">
+                                                    <span className="text-[10px] text-secondary font-bold uppercase tracking-wider">
+                                                        Viatura Titular
+                                                    </span>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <select
+                                                            value={currentVehicleId}
+                                                            onChange={(e) =>
+                                                                handleFieldChange(
+                                                                    person,
+                                                                    'vehicleId',
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={!canEdit || isSavingRow}
+                                                            className={cn(
+                                                                'input-field py-1 px-2 text-xs w-44 disabled:opacity-70',
+                                                                !compat.compatible &&
+                                                                    'border-rose-500/60 text-rose-400'
+                                                            )}
+                                                        >
+                                                            <option value="">Sem viatura</option>
+                                                            {sortedVehicles.map((v) => (
+                                                                <option key={v.id} value={v.id}>
+                                                                    {v.prefix}
+                                                                    {v.model ? ` • ${v.model}` : ''}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        {!compat.compatible && compat.reason && (
+                                                            <span
+                                                                className="text-rose-500 shrink-0"
+                                                                title={compat.reason}
+                                                            >
+                                                                <AlertTriangle size={15} />
+                                                            </span>
                                                         )}
                                                     </div>
                                                 </div>
