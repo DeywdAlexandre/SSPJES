@@ -1,4 +1,6 @@
-export type McpTokenScope = 'read' | 'pjes_write' | 'pjes_modalities';
+export type McpTokenScope = 'read' | 'tropa_read' | 'pjes_write' | 'pjes_modalities';
+
+export const TROPA_COLLECTIVE_UID = 'tropa_coletivo';
 
 export interface McpTokenRecord {
     id: string;
@@ -30,6 +32,13 @@ export const MCP_SCOPE_INFO: Record<
         description:
             'Consultar efetivo, escalas do mês/dia, cotas, modalidades e situação da frota/motoristas.',
         badgeClass: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+    },
+    tropa_read: {
+        label: 'Consulta Tropa (Sanitizada)',
+        shortLabel: 'Tropa (Leitura)',
+        description:
+            'Token coletivo da tropa: apenas a ferramenta consultar_minha_escala por matrícula, sem dados sensíveis.',
+        badgeClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
     },
     pjes_write: {
         label: 'Escalar / Alterar PJES & Diárias',

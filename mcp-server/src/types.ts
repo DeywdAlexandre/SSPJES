@@ -207,7 +207,7 @@ export interface ConflictItem {
     message: string;
 }
 
-export type McpTokenScope = 'read' | 'pjes_write' | 'pjes_modalities';
+export type McpTokenScope = 'read' | 'tropa_read' | 'pjes_write' | 'pjes_modalities';
 
 export interface McpTokenDoc {
     id: string;

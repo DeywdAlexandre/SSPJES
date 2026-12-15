@@ -16,6 +16,7 @@ import {
     buildMuseCodeConfigSnippet,
     buildWhatsAppMuseMessage,
     buildWhatsAppShareUrl,
+    buildWhatsAppTropaGroupMessage,
 } from '../../../logic/mcpShareTemplates';
 import { MCP_SCOPE_INFO, McpTokenRecord } from '../../../types';
 
@@ -37,8 +38,15 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
     const [tab, setTab] = useState<ShareTab>('whatsapp');
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+    const isCollectiveTropa = Boolean(
+        record && record.scopes.length === 1 && record.scopes[0] === 'tropa_read'
+    );
+
     const whatsappText = useMemo(() => {
         if (!record || !rawToken) return '';
+        if (record.scopes.length === 1 && record.scopes[0] === 'tropa_read') {
+            return buildWhatsAppTropaGroupMessage({ rawToken });
+        }
         return buildWhatsAppMuseMessage({
             userName: record.user_name,
             rawToken,
@@ -88,7 +96,9 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
                         </div>
                         <div className="min-w-0">
                             <h3 className="text-base font-bold text-foreground truncate">
-                                Token Gerado — {record.user_name}
+                                {isCollectiveTropa
+                                    ? 'Token Coletivo da Tropa — Grupo WhatsApp'
+                                    : `Token Gerado — ${record.user_name}`}
                             </h3>
                             <p className="text-xs text-secondary truncate">
                                 {record.label} • {record.scopes.map((s) => MCP_SCOPE_INFO[s]?.shortLabel || s).join(', ')}
@@ -112,7 +122,9 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
                                 Copie ou envie este token agora — por segurança, ele não é armazenado em texto aberto no banco.
                             </div>
                             <p className="text-[11px] text-amber-200/80">
-                                Se o usuário perder, você poderá clicar em &ldquo;Regerar&rdquo; a qualquer momento para emitir um novo código e invalidar o anterior.
+                                {isCollectiveTropa
+                                    ? 'Este token coletivo pode ser compartilhado no grupo da tropa: ele é somente leitura sanitizada pela matrícula (sem dados sensíveis) e inclui comando pronto de alerta diário no Meta Muse.'
+                                    : 'Se o usuário perder, você poderá clicar em “Regerar” a qualquer momento para emitir um novo código e invalidar o anterior.'}
                             </p>
                         </div>
                     </div>
@@ -121,7 +133,7 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
                     <div className="p-3 rounded-xl bg-elevated border border-border flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                             <div className="text-[10px] font-bold uppercase text-secondary">
-                                Token Pessoal MCP
+                                {isCollectiveTropa ? 'Token Coletivo da Tropa (Somente Leitura)' : 'Token Pessoal MCP'}
                             </div>
                             <code className="text-xs font-mono font-bold text-emerald-400 break-all">
                                 {rawToken}

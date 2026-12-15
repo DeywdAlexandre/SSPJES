@@ -23,6 +23,34 @@ import {
     normalizeTargetServiceTitles,
 } from '../types.js';
 
+export interface LeanRosterPerson {
+    id: string;
+    id_number: string;
+    rank: string;
+    war_name: string;
+    is_volunteer: number;
+    quota_limit: number;
+    is_diaria_volunteer: number;
+    diaria_quota_limit: number;
+    is_external: boolean;
+    origin_ome: string | null;
+}
+
+export interface ReferenceBundle {
+    people: LeanRosterPerson[];
+    shiftTypes: ShiftType[];
+    diariaTypes: DiariaType[];
+    roster: MonthlyRoster | null;
+}
+
+export interface PersonMonthScheduleSlice {
+    onVacation: boolean;
+    pjesSchedules: ScheduleDoc[];
+    diariaSchedules: DiariaScheduleDoc[];
+    scheduleBlocks: ScheduleBlock[];
+    volunteerDoc: PjesVolunteerDoc | null;
+}
+
 export interface McpDataStore {
     getAllPersonnel(includeExternal?: boolean): Promise<Person[]>;
     getVacations(): Promise<P1Vacation[]>;
@@ -45,6 +73,11 @@ export interface McpDataStore {
     getScheduleBlocksByMonth(monthIso: string): Promise<ScheduleBlock[]>;
     getVolunteersByMonth(monthIso: string): Promise<PjesVolunteerDoc[]>;
     getVehicles(): Promise<Vehicle[]>;
+    getCachedReferenceBundle(monthIso: string): Promise<ReferenceBundle>;
+    getPersonMonthScheduleSlice(
+        personnelId: string,
+        monthIso: string
+    ): Promise<PersonMonthScheduleSlice>;
     findActiveMcpTokenByHash(tokenHash: string): Promise<McpTokenDoc | null>;
     touchMcpTokenUsage(tokenId: string): Promise<void>;
     setPjesSchedule(personnelId: string, dateIso: string, shiftCode: string): Promise<ScheduleDoc>;
@@ -115,7 +148,181 @@ function mapPersonDoc(id: string, d: Record<string, any>, isExternal = false): P
     };
 }
 
+const TROPA_CACHE_TTL_MS = 5 * 60 * 1000;
+const referenceBundleCache = new Map<
+    string,
+    { expiresAt: number; data?: ReferenceBundle; inFlight?: Promise<ReferenceBundle> }
+>();
+
 export class FirestoreDataStore implements McpDataStore {
+    private async getAllPersonnelLean(): Promise<LeanRosterPerson[]> {
+        const db = getAdminFirestore();
+        const fields = [
+            'id_number',
+            'rank',
+            'war_name',
+            'is_volunteer',
+            'quota_limit',
+            'is_diaria_volunteer',
+            'diaria_quota_limit',
+            'is_active',
+            'is_external',
+            'origin_ome',
+        ];
+        const [organicSnap, externalSnap] = await Promise.all([
+            db.collection('personnel').select(...fields).get(),
+            db.collection('external_personnel').select(...fields).get(),
+        ]);
+
+        const mapLean = (
+            doc: FirebaseFirestore.QueryDocumentSnapshot,
+            isExternal: boolean
+        ): LeanRosterPerson | null => {
+            const d = doc.data() || {};
+            if (d.is_active === false) return null;
+            return {
+                id: String(doc.id),
+                id_number: String(d.id_number || ''),
+                rank: String(d.rank || ''),
+                war_name: String(d.war_name || ''),
+                is_volunteer: d.is_volunteer ? 1 : 0,
+                quota_limit: Number(d.quota_limit) || 0,
+                is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
+                diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
+                is_external: isExternal || Boolean(d.is_external),
+                origin_ome: d.origin_ome ?? null,
+            };
+        };
+
+        return [
+            ...organicSnap.docs.map((doc) => mapLean(doc, false)).filter(Boolean),
+            ...externalSnap.docs.map((doc) => mapLean(doc, true)).filter(Boolean),
+        ] as LeanRosterPerson[];
+    }
+
+    async getCachedReferenceBundle(monthIso: string): Promise<ReferenceBundle> {
+        const now = Date.now();
+        const existing = referenceBundleCache.get(monthIso);
+        if (existing?.data && existing.expiresAt > now) {
+            return existing.data;
+        }
+        if (existing?.inFlight) {
+            return existing.inFlight;
+        }
+
+        const inFlight = Promise.all([
+            this.getAllPersonnelLean(),
+            this.getShiftTypes(),
+            this.getDiariaTypes(),
+            this.getRosterByMonth(monthIso),
+        ])
+            .then(([people, shiftTypes, diariaTypes, roster]) => {
+                const data: ReferenceBundle = { people, shiftTypes, diariaTypes, roster };
+                referenceBundleCache.set(monthIso, {
+                    expiresAt: Date.now() + TROPA_CACHE_TTL_MS,
+                    data,
+                });
+                return data;
+            })
+            .catch((err) => {
+                referenceBundleCache.delete(monthIso);
+                throw err;
+            });
+
+        referenceBundleCache.set(monthIso, {
+            expiresAt: now + TROPA_CACHE_TTL_MS,
+            inFlight,
+        });
+        return inFlight;
+    }
+
+    async getPersonMonthScheduleSlice(
+        personnelId: string,
+        monthIso: string
+    ): Promise<PersonMonthScheduleSlice> {
+        const db = getAdminFirestore();
+        const [yearStr, monthStr] = monthIso.split('-');
+        const targetYear = Number(yearStr);
+        const targetMonth = Number(monthStr);
+        const prefix = `${monthIso}-`;
+
+        const [schedSnap, diariaSnap, blockSnap, vacSnap, volSnap] = await Promise.all([
+            db.collection('schedules').where('personnel', '==', personnelId).get(),
+            db.collection('diaria_schedules').where('personnel', '==', personnelId).get(),
+            db.collection('schedule_blocks').where('personnel_id', '==', personnelId).get(),
+            db.collection('p1_vacations').where('personnel_id', '==', personnelId).get(),
+            db.collection('pjes_volunteers').doc(`${monthIso}_${personnelId}`).get(),
+        ]);
+
+        const pjesSchedules: ScheduleDoc[] = schedSnap.docs
+            .map((doc) => {
+                const d = doc.data() || {};
+                return {
+                    id: doc.id,
+                    personnel: String(d.personnel || ''),
+                    date_iso: String(d.date_iso || ''),
+                    shift_code: String(d.shift_code || ''),
+                };
+            })
+            .filter((s) => s.date_iso.startsWith(prefix));
+
+        const diariaSchedules: DiariaScheduleDoc[] = diariaSnap.docs
+            .map((doc) => {
+                const d = doc.data() || {};
+                return {
+                    id: doc.id,
+                    personnel: String(d.personnel || ''),
+                    date_iso: String(d.date_iso || ''),
+                    diaria_type: String(d.diaria_type || ''),
+                };
+            })
+            .filter((s) => s.date_iso.startsWith(prefix));
+
+        const scheduleBlocks: ScheduleBlock[] = blockSnap.docs
+            .map((doc) => {
+                const d = doc.data() || {};
+                return {
+                    id: doc.id,
+                    personnel_id: String(d.personnel_id || ''),
+                    date_iso: String(d.date_iso || ''),
+                    reason: (d.reason as ScheduleBlockReason) || 'BLOQUEIO_MANUAL',
+                    source: d.source || 'ADMIN',
+                    note: d.note ?? null,
+                };
+            })
+            .filter((b) => b.date_iso.startsWith(prefix));
+
+        const onVacation = vacSnap.docs.some((doc) => {
+            const d = doc.data() || {};
+            return Number(d.year) === targetYear && Number(d.month) === targetMonth;
+        });
+
+        let volunteerDoc: PjesVolunteerDoc | null = null;
+        if (volSnap.exists) {
+            const d = volSnap.data() || {};
+            volunteerDoc = {
+                id: volSnap.id,
+                personnel: String(d.personnel || personnelId),
+                month_iso: String(d.month_iso || monthIso),
+                is_volunteer: d.is_volunteer ? 1 : 0,
+                quota_limit:
+                    d.quota_limit !== undefined && d.quota_limit !== null
+                        ? Number(d.quota_limit)
+                        : 6,
+                is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
+                diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
+            };
+        }
+
+        return {
+            onVacation,
+            pjesSchedules,
+            diariaSchedules,
+            scheduleBlocks,
+            volunteerDoc,
+        };
+    }
+
     async getAllPersonnel(includeExternal = true): Promise<Person[]> {
         const db = getAdminFirestore();
         const tasks = [db.collection('personnel').get()];
@@ -410,9 +617,12 @@ export class FirestoreDataStore implements McpDataStore {
         const scopes: McpTokenScope[] = Array.isArray(d.scopes)
             ? d.scopes.filter(
                   (s: unknown): s is McpTokenScope =>
-                      s === 'read' || s === 'pjes_write' || s === 'pjes_modalities'
+                      s === 'read' ||
+                      s === 'tropa_read' ||
+                      s === 'pjes_write' ||
+                      s === 'pjes_modalities'
               )
-            : ['read'];
+            : ['tropa_read'];
 
         return {
             id: docSnap.id,
@@ -422,7 +632,7 @@ export class FirestoreDataStore implements McpDataStore {
             label: String(d.label || ''),
             token_hash: String(d.token_hash || ''),
             token_preview: String(d.token_preview || ''),
-            scopes: scopes.length > 0 ? scopes : ['read'],
+            scopes: scopes.length > 0 ? scopes : ['tropa_read'],
             is_active: d.is_active !== false,
             created_at: String(d.created_at || ''),
             created_by: String(d.created_by || ''),

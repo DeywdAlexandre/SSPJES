@@ -57,7 +57,7 @@ export function createMasterEnvActor(): McpActorContext {
         tokenId: 'master_env',
         adminId: 'mcp-master',
         adminName: 'MCP / IA (Master 9ª CIPM)',
-        scopes: new Set<McpTokenScope>(['read', 'pjes_write', 'pjes_modalities']),
+        scopes: new Set<McpTokenScope>(['read', 'tropa_read', 'pjes_write', 'pjes_modalities']),
     };
 }
 
@@ -104,11 +104,14 @@ export async function authenticateMcpRequest(
             console.warn('Falha ao atualizar last_used_at do token MCP:', err);
         });
 
-        const validScopes = new Set<McpTokenScope>(['read']);
+        const validScopes = new Set<McpTokenScope>();
         for (const s of tokenDoc.scopes || []) {
-            if (s === 'read' || s === 'pjes_write' || s === 'pjes_modalities') {
+            if (s === 'read' || s === 'tropa_read' || s === 'pjes_write' || s === 'pjes_modalities') {
                 validScopes.add(s);
             }
+        }
+        if (validScopes.size === 0) {
+            validScopes.add('tropa_read');
         }
 
         return {

@@ -8,7 +8,12 @@ import {
     updateDoc,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
-import { ALL_MCP_SCOPES, McpTokenRecord, McpTokenScope } from '../types';
+import {
+    ALL_MCP_SCOPES,
+    McpTokenRecord,
+    McpTokenScope,
+    TROPA_COLLECTIVE_UID,
+} from '../types';
 import { recordFirestoreAuditLog } from './firestoreAudit';
 import { STORAGE_KEYS, generateId, readStore, recordAuditLog, writeStore } from './storage';
 
@@ -47,16 +52,30 @@ export function buildTokenPreview(rawToken: string): string {
     return `${clean.slice(0, 8)}...${clean.slice(-6)}`;
 }
 
+const ALL_VALID_MCP_SCOPES: McpTokenScope[] = [
+    'read',
+    'tropa_read',
+    'pjes_write',
+    'pjes_modalities',
+];
+
 export function sanitizeMcpScopes(scopes: unknown): McpTokenScope[] {
-    const set = new Set<McpTokenScope>(['read']);
+    const set = new Set<McpTokenScope>();
     if (Array.isArray(scopes)) {
         for (const s of scopes) {
-            if (ALL_MCP_SCOPES.includes(s as McpTokenScope)) {
+            if (ALL_VALID_MCP_SCOPES.includes(s as McpTokenScope)) {
                 set.add(s as McpTokenScope);
             }
         }
     }
-    return Array.from(set);
+    if (set.size === 0) {
+        return ['read'];
+    }
+    if (set.has('tropa_read') && set.size === 1) {
+        return ['tropa_read'];
+    }
+    set.delete('tropa_read');
+    return Array.from(set).filter((s) => ALL_MCP_SCOPES.includes(s));
 }
 
 export function suggestMcpScopesForUser(user: any): McpTokenScope[] {
@@ -163,6 +182,16 @@ export const mcpTokenService = {
         writeStore(STORAGE_KEYS.MCP_TOKENS, records);
         recordAuditLog('mcp_tokens', id, 'create', null, { ...created, token_hash: '[REDACTED]' });
         return { record: created, rawToken };
+    },
+
+    async createCollectiveTropaToken(): Promise<{ record: McpTokenRecord; rawToken: string }> {
+        return mcpTokenService.createToken({
+            user_uid: TROPA_COLLECTIVE_UID,
+            user_name: 'Tropa Geral — 9ª CIPM',
+            user_email: 'tropa@9cipm.pm.pe.gov.br',
+            label: 'Token Coletivo da Tropa (Meta Muse)',
+            scopes: ['tropa_read'],
+        });
     },
 
     async regenerateToken(id: string): Promise<{ record: McpTokenRecord; rawToken: string }> {

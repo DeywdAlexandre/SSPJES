@@ -31,6 +31,36 @@ export function buildWhatsAppMuseMessage(params: {
     ].join('\n');
 }
 
+export function buildWhatsAppTropaGroupMessage(params: {
+    rawToken: string;
+    mcpUrl?: string;
+}): string {
+    const mcpUrl = params.mcpUrl || MCP_SERVER_URL;
+
+    return [
+        `🚔 *9ª CIPM — Acesso à Sua Escala pelo Meta Muse (IA)*`,
+        ``,
+        `Agora você pode consultar sua *Ordinária, PJES, Diárias, Cotas e Permutas* direto no Meta Muse e ainda receber *alerta automático se sua escala mudar*!`,
+        ``,
+        `⚠️ *Atenção:* este acesso é *somente leitura* e não altera nada no sistema.`,
+        ``,
+        `*Passo 1️⃣ — Conecte no Meta Muse (Web ou App):*`,
+        `Abra uma nova conversa no Meta Muse e envie exatamente o texto abaixo:`,
+        ``,
+        `"Crie um Custom Connector para o servidor MCP remoto chamado escala-9cipm. Transporte: Streamable HTTP. URL: ${mcpUrl}. Autenticação: Bearer Token no header Authorization. Peça minha credencial pelo cofre seguro, teste listando as ferramentas e salve o conector."`,
+        ``,
+        `*Passo 2️⃣ — Cole o Token Coletivo da Tropa* (quando o Muse pedir a credencial pelo cofre seguro):`,
+        '```' + params.rawToken + '```',
+        ``,
+        `*Passo 3️⃣ — Consulte sua escala pela matrícula:*`,
+        `_"Consulte minha escala usando a ferramenta consultar_minha_escala com a matrícula XXXXX-X."_`,
+        ``,
+        `*Passo 4️⃣ — Ative alerta diário automático se sua escala mudar (Opcional):*`,
+        `Envie no Muse:`,
+        `"Todo dia às 07h (fuso de Recife), consulte minha escala pela ferramenta consultar_minha_escala usando a matrícula XXXXX-X, compare o campo hash_escala e os serviços com a última verificação que você salvou na memória e me avise imediatamente caso haja qualquer inclusão, remoção ou alteração de PJES, Diária, Ordinária ou Permuta."`,
+    ].join('\n');
+}
+
 export function buildWhatsAppShareUrl(message: string): string {
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }

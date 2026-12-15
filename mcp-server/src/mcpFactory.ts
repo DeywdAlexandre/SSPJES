@@ -7,6 +7,7 @@ import {
     registerModalityWriteTools,
 } from './tools/modalityTools.js';
 import { registerReadTools } from './tools/readTools.js';
+import { registerTropaReadTool } from './tools/tropaTools.js';
 import { registerWriteTools } from './tools/writeTools.js';
 
 export function createMcp9CipmServer(
@@ -17,6 +18,10 @@ export function createMcp9CipmServer(
         name: 'mcp-9cipm',
         version: '1.1.0',
     });
+
+    if (actor.scopes.has('tropa_read') || actor.scopes.has('read')) {
+        registerTropaReadTool(server, store);
+    }
 
     if (actor.scopes.has('read')) {
         registerReadTools(server, store);

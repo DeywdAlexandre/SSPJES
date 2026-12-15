@@ -24,6 +24,7 @@ import {
     MCP_SERVER_URL,
     McpTokenRecord,
     McpTokenScope,
+    TROPA_COLLECTIVE_UID,
 } from '../../types';
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
@@ -98,12 +99,47 @@ export const MasterMcpView: React.FC = () => {
         checkServerHealth();
     }, []);
 
+    const [tropaBusy, setTropaBusy] = useState(false);
+
+    const tropaToken = useMemo(
+        () => tokens.find((t) => t.user_uid === TROPA_COLLECTIVE_UID) || null,
+        [tokens]
+    );
+
+    const individualTokens = useMemo(
+        () => tokens.filter((t) => t.user_uid !== TROPA_COLLECTIVE_UID),
+        [tokens]
+    );
+
     const summary = useMemo(() => {
         const activeCount = tokens.filter((t) => t.is_active).length;
         const totalCalls = tokens.reduce((acc, t) => acc + (t.usage_count || 0), 0);
-        const uniqueUsers = new Set(tokens.filter((t) => t.is_active).map((t) => t.user_uid)).size;
+        const uniqueUsers = new Set(
+            individualTokens.filter((t) => t.is_active).map((t) => t.user_uid)
+        ).size;
         return { activeCount, totalCalls, uniqueUsers };
-    }, [tokens]);
+    }, [tokens, individualTokens]);
+
+    const handleGenerateOrRotateTropa = async () => {
+        if (tropaToken) {
+            const ok = confirm(
+                'Gerar um novo Token Coletivo para o grupo da tropa? O código anterior deixará de funcionar imediatamente para todos os policiais.'
+            );
+            if (!ok) return;
+        }
+        setTropaBusy(true);
+        try {
+            const { record, rawToken } = tropaToken
+                ? await mcpTokenService.regenerateToken(tropaToken.id)
+                : await mcpTokenService.createCollectiveTropaToken();
+            await loadAll();
+            setShareState({ record, rawToken });
+        } catch (err: any) {
+            alert('Erro ao gerar token coletivo da tropa: ' + (err?.message || err));
+        } finally {
+            setTropaBusy(false);
+        }
+    };
 
     const handleCreateToken = async (payload: {
         user_uid: string;
@@ -245,12 +281,103 @@ export const MasterMcpView: React.FC = () => {
                 />
             </div>
 
-            {/* Lista de Integrações */}
+            {/* Token Coletivo da Tropa */}
+            <div
+                className={cn(
+                    'card-panel p-5 border flex flex-col lg:flex-row lg:items-center justify-between gap-4',
+                    tropaToken && !tropaToken.is_active
+                        ? 'border-rose-500/30 bg-rose-500/[0.03]'
+                        : 'border-cyan-500/30 bg-cyan-500/[0.04]'
+                )}
+            >
+                <div className="space-y-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+                            <Users size={18} />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-sm font-extrabold text-foreground">
+                                    Token Coletivo da Tropa (Somente Consulta Sanitizada)
+                                </h3>
+                                <span
+                                    className={cn(
+                                        'badge-pill border text-[10px] uppercase font-bold',
+                                        !tropaToken
+                                            ? 'bg-elevated text-secondary border-border'
+                                            : tropaToken.is_active
+                                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                              : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                    )}
+                                >
+                                    {!tropaToken
+                                        ? 'Não gerado'
+                                        : tropaToken.is_active
+                                          ? 'Ativo no Grupo'
+                                          : 'Desativado'}
+                                </span>
+                            </div>
+                            <p className="text-xs text-secondary mt-0.5">
+                                Envie no grupo do WhatsApp para toda a tropa consultar a própria escala (Ordinária, PJES, Diárias, Férias, Cotas e Permutas) pela matrícula e ativar alertas de mudança no Meta Muse — sem CNH, telefone ou observações internas.
+                            </p>
+                        </div>
+                    </div>
+
+                    {tropaToken && (
+                        <div className="flex flex-wrap items-center gap-4 text-[11px] text-secondary pl-11">
+                            <span>
+                                Preview:{' '}
+                                <code className="font-mono font-bold text-cyan-300">
+                                    {tropaToken.token_preview}
+                                </code>
+                            </span>
+                            <span>
+                                Consultas:{' '}
+                                <strong className="text-foreground">
+                                    {tropaToken.usage_count || 0}
+                                </strong>
+                            </span>
+                            <span>Último uso: {formatDateTime(tropaToken.last_used_at)}</span>
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 lg:pl-0">
+                    <button
+                        type="button"
+                        disabled={tropaBusy}
+                        onClick={handleGenerateOrRotateTropa}
+                        className="btn-primary text-xs py-2 px-3.5 bg-cyan-600 hover:bg-cyan-500 text-white"
+                    >
+                        <RotateCcw size={14} className={cn(tropaBusy && 'animate-spin')} />
+                        {tropaToken
+                            ? 'Rotacionar & Enviar p/ Grupo'
+                            : 'Gerar Token Coletivo da Tropa'}
+                    </button>
+                    {tropaToken && (
+                        <button
+                            type="button"
+                            onClick={() => handleToggleActive(tropaToken)}
+                            className={cn(
+                                'btn-secondary text-xs py-2 px-3',
+                                tropaToken.is_active
+                                    ? 'text-rose-400 hover:border-rose-500/40'
+                                    : 'text-emerald-400 hover:border-emerald-500/40'
+                            )}
+                        >
+                            <Power size={14} />
+                            {tropaToken.is_active ? 'Desativar' : 'Reativar'}
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Lista de Integrações Individuais */}
             {loading ? (
                 <div className="card-panel p-14 text-center text-sm text-secondary">
                     Carregando integrações MCP...
                 </div>
-            ) : tokens.length === 0 ? (
+            ) : individualTokens.length === 0 ? (
                 <div className="card-panel border-dashed p-14 text-center space-y-3">
                     <Bot size={44} className="mx-auto text-secondary/30" />
                     <div className="text-base font-bold text-foreground">
@@ -270,7 +397,7 @@ export const MasterMcpView: React.FC = () => {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {tokens.map((rec) => (
+                    {individualTokens.map((rec) => (
                         <div
                             key={rec.id}
                             className={cn(
