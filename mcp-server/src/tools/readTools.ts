@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { isCnhExpiredOn, parseRosterForMonth } from '../domain/conflicts.js';
+import {
+    evaluateStatusObsRestriction,
+    isCnhExpiredOn,
+    parseRosterForMonth,
+} from '../domain/conflicts.js';
 import { McpDataStore } from '../domain/firestoreData.js';
 import { searchPersonnel } from '../domain/search.js';
 import { getRankWeight, normalizeDriverRequirement } from '../types.js';
@@ -231,6 +235,8 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                         : null,
                 },
                 p1_situacao: {
+                    status_obs: person.status_obs || null,
+                    restricao_peculio: evaluateStatusObsRestriction(person.status_obs),
                     ferias_no_mes: onVacation,
                     afastamentos_no_mes: personAbsences,
                     funcoes_na_ordinaria: parsedRoster.personnelAssignments[person.id] || [],

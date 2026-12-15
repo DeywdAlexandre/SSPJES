@@ -119,6 +119,34 @@ export function isCnhExpiredOn(cnhValidity: string | null | undefined, dateIso: 
     return clean < dateIso;
 }
 
+export function evaluateStatusObsRestriction(
+    statusObs?: string | null
+): { code: 'FERIAS' | 'AFASTAMENTO'; message: string } | null {
+    const rawObs = String(statusObs || '').trim();
+    const obsNorm = normalizeText(rawObs);
+    if (!obsNorm || obsNorm === 'DISPONIVEL') return null;
+
+    if (/\bINDISPONIVEL\b/.test(obsNorm) && /\bFERIAS\b/.test(obsNorm)) {
+        return {
+            code: 'FERIAS',
+            message: `Indisponível por férias no Pecúlio (${rawObs}).`,
+        };
+    }
+
+    if (
+        /\b(INDISPONIVEL|LICENCA|LTS|PSIQUIATRIC[OA]|AFASTAMENTO|AFASTADO|DECISAO JUDICIAL|BAIXADO|AGREGADO|CEDIDO)\b/.test(
+            obsNorm
+        )
+    ) {
+        return {
+            code: 'AFASTAMENTO',
+            message: `Restrição/indisponibilidade no Pecúlio (${rawObs}).`,
+        };
+    }
+
+    return null;
+}
+
 export interface EvaluateConflictsParams {
     person: Person;
     dateIso: string;
@@ -203,6 +231,18 @@ export function evaluateScheduleConflicts(params: EvaluateConflictsParams): {
                 message: `Situação atual na P1 incompatível (${person.current_status}${person.status_obs ? ` — ${person.status_obs}` : ''}).`,
             });
         }
+    }
+
+    // 2b. Restrição explícita em status_obs (ex.: "INDISPONÍVEL, PORÉM LICENÇA TRAT. SAÚDE PRÓPRIA")
+    const obsRestriction = evaluateStatusObsRestriction(person.status_obs);
+    if (
+        obsRestriction &&
+        !conflicts.some((c) => c.code === obsRestriction.code)
+    ) {
+        conflicts.push({
+            code: obsRestriction.code,
+            message: obsRestriction.message,
+        });
     }
 
     // 3. Bloqueio / Permuta ('X')
