@@ -12,18 +12,26 @@ import { ALL_MCP_SCOPES, McpTokenRecord, McpTokenScope } from '../types';
 import { recordFirestoreAuditLog } from './firestoreAudit';
 import { STORAGE_KEYS, generateId, readStore, recordAuditLog, writeStore } from './storage';
 
-function bytesToBase64Url(bytes: Uint8Array): string {
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) {
-        bin += String.fromCharCode(bytes[i]);
-    }
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
+const ALPHANUMERIC_CHARS =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 export function generateRawMcpToken(): string {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    return `mcp9_${bytesToBase64Url(bytes)}`;
+    // 100% alfanumérico (sem _ ou -) para o WhatsApp nunca quebrar linha nem transformar em itálico
+    const length = 44;
+    const out: string[] = [];
+    const maxValid = 256 - (256 % ALPHANUMERIC_CHARS.length);
+    const buf = new Uint8Array(64);
+
+    while (out.length < length) {
+        crypto.getRandomValues(buf);
+        for (let i = 0; i < buf.length && out.length < length; i++) {
+            if (buf[i] < maxValid) {
+                out.push(ALPHANUMERIC_CHARS[buf[i] % ALPHANUMERIC_CHARS.length]);
+            }
+        }
+    }
+
+    return `mcp9${out.join('')}`;
 }
 
 export async function sha256Hex(value: string): Promise<string> {

@@ -23,9 +23,20 @@ export function isAuthTokenConfigured(): boolean {
     return Boolean((process.env.MCP_API_TOKEN || '').trim());
 }
 
+function sanitizeExtractedToken(raw: string): string {
+    return String(raw || '')
+        .trim()
+        // Remove prefixos "Bearer " repetidos caso o usuário tenha colado "Bearer <token>" em campo que já envia Bearer
+        .replace(/^(?:Bearer\s+)+/i, '')
+        // Remove crases/aspas acidentais de cópia do WhatsApp/Markdown
+        .replace(/^[`'"\s]+|[`'"\s]+$/g, '')
+        // Remove quebras de linha e espaços internos causados por colagem quebrada no celular
+        .replace(/\s+/g, '');
+}
+
 export function extractBearerOrQueryToken(request: Request): string {
     const authHeader = request.headers.get('authorization') || '';
-    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const bearerMatch = authHeader.match(/^Bearer\s+([\s\S]+)$/i);
     const apiKeyHeader = (request.headers.get('x-api-key') || '').trim();
 
     let queryToken = '';
@@ -36,7 +47,8 @@ export function extractBearerOrQueryToken(request: Request): string {
         queryToken = '';
     }
 
-    return (bearerMatch?.[1] || apiKeyHeader || queryToken || '').trim();
+    const raw = bearerMatch?.[1] || apiKeyHeader || queryToken || '';
+    return sanitizeExtractedToken(raw);
 }
 
 export function createMasterEnvActor(): McpActorContext {

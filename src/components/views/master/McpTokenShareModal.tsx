@@ -202,6 +202,16 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
                                     {copiedKey === 'wa' ? 'Texto Copiado!' : 'Copiar Texto'}
                                 </button>
                                 <a
+                                    href={buildWhatsAppShareUrl(rawToken)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn-secondary text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
+                                    title="Abre o WhatsApp apenas com o código do token puro (fácil de copiar no celular)"
+                                >
+                                    <KeyRound size={14} />
+                                    Só Token (WhatsApp)
+                                </a>
+                                <a
                                     href={whatsappHref}
                                     target="_blank"
                                     rel="noopener noreferrer"
