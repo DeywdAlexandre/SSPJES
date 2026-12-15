@@ -1,5 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { createMcp9CipmServer } from './server.js';
+import { createMcp9CipmServer } from './mcpFactory.js';
 
 async function main() {
     const server = createMcp9CipmServer();

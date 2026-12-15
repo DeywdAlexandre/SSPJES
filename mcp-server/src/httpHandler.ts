@@ -1,7 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CORS_HEADERS, verifyMcpAuth } from './auth.js';
 import { McpDataStore } from './domain/firestoreData.js';
-import { createMcp9CipmServer } from './server.js';
+import { createMcp9CipmServer } from './mcpFactory.js';
 
 function withCorsHeaders(response: Response): Response {
     const headers = new Headers(response.headers);
