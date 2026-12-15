@@ -1,4 +1,4 @@
-import { AuditLogPayload } from './types.js';
+import { AuditLogPayload, McpActorContext } from './types.js';
 
 export function buildMcpAuditPayload(
     collectionName: string,
@@ -6,8 +6,12 @@ export function buildMcpAuditPayload(
     action: 'create' | 'update' | 'delete',
     oldData: unknown,
     newData: unknown,
-    note?: string
+    note?: string,
+    actor?: McpActorContext
 ): AuditLogPayload {
+    const adminId = actor?.adminId || 'mcp-9cipm';
+    const adminName = actor?.adminName || 'MCP / IA (9ª CIPM)';
+
     const decoratedNew =
         note && newData && typeof newData === 'object'
             ? { ...(newData as Record<string, unknown>), mcp_note: note }
@@ -21,9 +25,9 @@ export function buildMcpAuditPayload(
         action,
         old_data: oldData ?? null,
         new_data: decoratedNew,
-        admin_id: 'mcp-9cipm',
-        admin_name: 'MCP / IA (9ª CIPM)',
-        expand: { admin_id: { name: 'MCP / IA (9ª CIPM)' } },
+        admin_id: adminId,
+        admin_name: adminName,
+        expand: { admin_id: { name: adminName } },
         created: new Date().toISOString(),
     };
 }

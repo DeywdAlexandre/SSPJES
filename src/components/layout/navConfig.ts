@@ -215,6 +215,14 @@ export const NAV_GROUPS: NavGroupConfig[] = [
                 masterOnly: true,
             },
             {
+                id: 'master-mcp',
+                tabType: 'master-mcp',
+                title: 'Integrações IA (MCP)',
+                label: 'Integrações IA (MCP)',
+                icon: 'Bot',
+                masterOnly: true,
+            },
+            {
                 id: 'master-trash',
                 tabType: 'master-trash',
                 title: 'Lixeira do Sistema',

@@ -29,6 +29,7 @@ export const STORAGE_KEYS = {
     ROBOT_SETTINGS: 'pmpe_web_robot_settings',
     AUDIT_LOGS: 'pmpe_web_audit_logs',
     USERS: 'pmpe_web_users',
+    MCP_TOKENS: 'pmpe_web_mcp_tokens',
 } as const;
 
 export const generateId = (prefix = 'rec'): string =>

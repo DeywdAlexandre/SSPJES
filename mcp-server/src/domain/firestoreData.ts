@@ -1,8 +1,12 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { buildMcpAuditPayload } from '../audit.js';
 import { getAdminFirestore } from '../firebaseAdmin.js';
 import {
     DiariaScheduleDoc,
     DiariaType,
+    McpActorContext,
+    McpTokenDoc,
+    McpTokenScope,
     MonthlyRoster,
     P1Absence,
     P1Vacation,
@@ -13,6 +17,10 @@ import {
     ScheduleDoc,
     ShiftType,
     Vehicle,
+    normalizeDriverRequirement,
+    normalizeTargetGroup,
+    normalizeTargetGroupMode,
+    normalizeTargetServiceTitles,
 } from '../types.js';
 
 export interface McpDataStore {
@@ -22,11 +30,23 @@ export interface McpDataStore {
     getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null>;
     getShiftTypes(): Promise<ShiftType[]>;
     getDiariaTypes(): Promise<DiariaType[]>;
+    createShiftType(data: Omit<ShiftType, 'id'>): Promise<ShiftType>;
+    updateShiftType(
+        id: string,
+        patch: Partial<ShiftType>
+    ): Promise<{ before: ShiftType; after: ShiftType } | null>;
+    createDiariaType(data: Omit<DiariaType, 'id'>): Promise<DiariaType>;
+    updateDiariaType(
+        id: string,
+        patch: Partial<DiariaType>
+    ): Promise<{ before: DiariaType; after: DiariaType } | null>;
     getSchedulesByMonth(monthIso: string): Promise<ScheduleDoc[]>;
     getDiariaSchedulesByMonth(monthIso: string): Promise<DiariaScheduleDoc[]>;
     getScheduleBlocksByMonth(monthIso: string): Promise<ScheduleBlock[]>;
     getVolunteersByMonth(monthIso: string): Promise<PjesVolunteerDoc[]>;
     getVehicles(): Promise<Vehicle[]>;
+    findActiveMcpTokenByHash(tokenHash: string): Promise<McpTokenDoc | null>;
+    touchMcpTokenUsage(tokenId: string): Promise<void>;
     setPjesSchedule(personnelId: string, dateIso: string, shiftCode: string): Promise<ScheduleDoc>;
     deletePjesSchedule(personnelId: string, dateIso: string): Promise<ScheduleDoc | null>;
     setDiariaSchedule(
@@ -59,7 +79,8 @@ export interface McpDataStore {
         action: 'create' | 'update' | 'delete',
         oldData: unknown,
         newData: unknown,
-        note?: string
+        note?: string,
+        actor?: McpActorContext
     ): Promise<void>;
 }
 
@@ -208,6 +229,218 @@ export class FirestoreDataStore implements McpDataStore {
                     : [],
             };
         });
+    }
+
+    async createShiftType(data: Omit<ShiftType, 'id'>): Promise<ShiftType> {
+        const db = getAdminFirestore();
+        const id = `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const payload = {
+            name: String(data.name || '').trim(),
+            abbreviation: String(data.abbreviation || '').trim().toUpperCase(),
+            start_time: String(data.start_time || '07:00'),
+            end_time: String(data.end_time || '19:00'),
+            color: String(data.color || '#4ec9b0'),
+            personnel_count: Math.max(1, Math.min(200, Math.trunc(Number(data.personnel_count) || 1))),
+            requires_driver: normalizeDriverRequirement(data.requires_driver),
+            days_mask: String(data.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: String(data.specific_days || ''),
+            custom_quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(data.custom_quota_limit) || 0))),
+            target_group_mode: normalizeTargetGroupMode(data.target_group_mode),
+            target_group: normalizeTargetGroup(data.target_group),
+            target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
+        };
+        await db.collection('shift_types').doc(id).set(payload);
+        return { id, ...payload };
+    }
+
+    async updateShiftType(
+        id: string,
+        patch: Partial<ShiftType>
+    ): Promise<{ before: ShiftType; after: ShiftType } | null> {
+        const db = getAdminFirestore();
+        const ref = db.collection('shift_types').doc(id);
+        const snap = await ref.get();
+        if (!snap.exists) return null;
+        const r = snap.data() || {};
+        const before: ShiftType = {
+            id: snap.id,
+            name: String(r.name || ''),
+            abbreviation: String(r.abbreviation || ''),
+            start_time: String(r.start_time || '07:00'),
+            end_time: String(r.end_time || '19:00'),
+            color: String(r.color || '#4ec9b0'),
+            personnel_count: Number(r.personnel_count) || 1,
+            requires_driver: normalizeDriverRequirement(r.requires_driver),
+            days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: r.specific_days || '',
+            custom_quota_limit: Number(r.custom_quota_limit) || 0,
+            target_group_mode: normalizeTargetGroupMode(r.target_group_mode),
+            target_group: normalizeTargetGroup(r.target_group),
+            target_service_titles: normalizeTargetServiceTitles(r.target_service_titles),
+        };
+
+        const cleanPatch: Record<string, any> = {};
+        if (patch.name !== undefined) cleanPatch.name = String(patch.name).trim();
+        if (patch.abbreviation !== undefined) {
+            cleanPatch.abbreviation = String(patch.abbreviation).trim().toUpperCase();
+        }
+        if (patch.start_time !== undefined) cleanPatch.start_time = String(patch.start_time);
+        if (patch.end_time !== undefined) cleanPatch.end_time = String(patch.end_time);
+        if (patch.color !== undefined) cleanPatch.color = String(patch.color);
+        if (patch.personnel_count !== undefined) {
+            cleanPatch.personnel_count = Math.max(1, Math.min(200, Math.trunc(Number(patch.personnel_count) || 1)));
+        }
+        if (patch.requires_driver !== undefined) {
+            cleanPatch.requires_driver = normalizeDriverRequirement(patch.requires_driver);
+        }
+        if (patch.days_mask !== undefined) cleanPatch.days_mask = String(patch.days_mask);
+        if (patch.specific_days !== undefined) cleanPatch.specific_days = String(patch.specific_days || '');
+        if (patch.custom_quota_limit !== undefined) {
+            cleanPatch.custom_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.custom_quota_limit) || 0)));
+        }
+        if (patch.target_group_mode !== undefined) {
+            cleanPatch.target_group_mode = normalizeTargetGroupMode(patch.target_group_mode);
+        }
+        if (patch.target_group !== undefined) {
+            cleanPatch.target_group = normalizeTargetGroup(patch.target_group);
+        }
+        if (patch.target_service_titles !== undefined) {
+            cleanPatch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
+        }
+
+        await ref.update(cleanPatch);
+        return { before, after: { ...before, ...cleanPatch } };
+    }
+
+    async createDiariaType(data: Omit<DiariaType, 'id'>): Promise<DiariaType> {
+        const db = getAdminFirestore();
+        const id = `dt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const payload = {
+            name: String(data.name || '').trim(),
+            abbreviation: String(data.abbreviation || '').trim().toUpperCase(),
+            color: String(data.color || '#f59e0b'),
+            start_time: String(data.start_time || '00:00'),
+            end_time: String(data.end_time || '23:59'),
+            value: Math.max(0, Number(data.value) || 180),
+            personnel_count: Math.max(1, Math.min(200, Math.trunc(Number(data.personnel_count) || 1))),
+            requires_driver: normalizeDriverRequirement(data.requires_driver),
+            days_mask: String(data.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: String(data.specific_days || ''),
+            custom_quota_limit: Math.max(0, Math.min(100, Math.trunc(Number(data.custom_quota_limit) || 0))),
+            target_group_mode: normalizeTargetGroupMode(data.target_group_mode),
+            target_group: normalizeTargetGroup(data.target_group),
+            target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
+        };
+        await db.collection('diaria_types').doc(id).set(payload);
+        return { id, ...payload };
+    }
+
+    async updateDiariaType(
+        id: string,
+        patch: Partial<DiariaType>
+    ): Promise<{ before: DiariaType; after: DiariaType } | null> {
+        const db = getAdminFirestore();
+        const ref = db.collection('diaria_types').doc(id);
+        const snap = await ref.get();
+        if (!snap.exists) return null;
+        const r = snap.data() || {};
+        const before: DiariaType = {
+            id: snap.id,
+            name: String(r.name || ''),
+            abbreviation: String(r.abbreviation || ''),
+            color: String(r.color || '#f59e0b'),
+            start_time: String(r.start_time || '00:00'),
+            end_time: String(r.end_time || '23:59'),
+            value: Number(r.value) || 180,
+            personnel_count: Number(r.personnel_count) || 1,
+            requires_driver: normalizeDriverRequirement(r.requires_driver),
+            days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: r.specific_days || '',
+            custom_quota_limit: Number(r.custom_quota_limit) || 0,
+            target_group_mode: normalizeTargetGroupMode(r.target_group_mode),
+            target_group: normalizeTargetGroup(r.target_group),
+            target_service_titles: normalizeTargetServiceTitles(r.target_service_titles),
+        };
+
+        const cleanPatch: Record<string, any> = {};
+        if (patch.name !== undefined) cleanPatch.name = String(patch.name).trim();
+        if (patch.abbreviation !== undefined) {
+            cleanPatch.abbreviation = String(patch.abbreviation).trim().toUpperCase();
+        }
+        if (patch.color !== undefined) cleanPatch.color = String(patch.color);
+        if (patch.start_time !== undefined) cleanPatch.start_time = String(patch.start_time);
+        if (patch.end_time !== undefined) cleanPatch.end_time = String(patch.end_time);
+        if (patch.value !== undefined) cleanPatch.value = Math.max(0, Number(patch.value) || 0);
+        if (patch.personnel_count !== undefined) {
+            cleanPatch.personnel_count = Math.max(1, Math.min(200, Math.trunc(Number(patch.personnel_count) || 1)));
+        }
+        if (patch.requires_driver !== undefined) {
+            cleanPatch.requires_driver = normalizeDriverRequirement(patch.requires_driver);
+        }
+        if (patch.days_mask !== undefined) cleanPatch.days_mask = String(patch.days_mask);
+        if (patch.specific_days !== undefined) cleanPatch.specific_days = String(patch.specific_days || '');
+        if (patch.custom_quota_limit !== undefined) {
+            cleanPatch.custom_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.custom_quota_limit) || 0)));
+        }
+        if (patch.target_group_mode !== undefined) {
+            cleanPatch.target_group_mode = normalizeTargetGroupMode(patch.target_group_mode);
+        }
+        if (patch.target_group !== undefined) {
+            cleanPatch.target_group = normalizeTargetGroup(patch.target_group);
+        }
+        if (patch.target_service_titles !== undefined) {
+            cleanPatch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
+        }
+
+        await ref.update(cleanPatch);
+        return { before, after: { ...before, ...cleanPatch } };
+    }
+
+    async findActiveMcpTokenByHash(tokenHash: string): Promise<McpTokenDoc | null> {
+        const db = getAdminFirestore();
+        const snap = await db
+            .collection('mcp_tokens')
+            .where('token_hash', '==', tokenHash)
+            .limit(1)
+            .get();
+        if (snap.empty) return null;
+        const docSnap = snap.docs[0];
+        const d = docSnap.data() || {};
+        if (d.is_active === false) return null;
+        const scopes: McpTokenScope[] = Array.isArray(d.scopes)
+            ? d.scopes.filter(
+                  (s: unknown): s is McpTokenScope =>
+                      s === 'read' || s === 'pjes_write' || s === 'pjes_modalities'
+              )
+            : ['read'];
+
+        return {
+            id: docSnap.id,
+            user_uid: String(d.user_uid || ''),
+            user_name: String(d.user_name || ''),
+            user_email: String(d.user_email || ''),
+            label: String(d.label || ''),
+            token_hash: String(d.token_hash || ''),
+            token_preview: String(d.token_preview || ''),
+            scopes: scopes.length > 0 ? scopes : ['read'],
+            is_active: d.is_active !== false,
+            created_at: String(d.created_at || ''),
+            created_by: String(d.created_by || ''),
+            revoked_at: d.revoked_at ?? null,
+            last_used_at: d.last_used_at ?? null,
+            usage_count: Number(d.usage_count) || 0,
+        };
+    }
+
+    async touchMcpTokenUsage(tokenId: string): Promise<void> {
+        const db = getAdminFirestore();
+        await db
+            .collection('mcp_tokens')
+            .doc(tokenId)
+            .update({
+                last_used_at: new Date().toISOString(),
+                usage_count: FieldValue.increment(1),
+            });
     }
 
     async getSchedulesByMonth(monthIso: string): Promise<ScheduleDoc[]> {
@@ -535,7 +768,8 @@ export class FirestoreDataStore implements McpDataStore {
         action: 'create' | 'update' | 'delete',
         oldData: unknown,
         newData: unknown,
-        note?: string
+        note?: string,
+        actor?: McpActorContext
     ): Promise<void> {
         try {
             const db = getAdminFirestore();
@@ -545,7 +779,8 @@ export class FirestoreDataStore implements McpDataStore {
                 action,
                 oldData,
                 newData,
-                note
+                note,
+                actor
             );
             await db.collection('audit_logs').add(payload);
         } catch (err) {

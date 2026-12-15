@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import type { McpDataStore } from './domain/firestoreData.js';
+import { McpActorContext, McpTokenScope } from './types.js';
 
 export const CORS_HEADERS: Record<string, string> = {
     'Access-Control-Allow-Origin': '*',
@@ -6,6 +8,10 @@ export const CORS_HEADERS: Record<string, string> = {
     'Access-Control-Allow-Headers':
         'Content-Type, Authorization, x-api-key, mcp-session-id, Accept',
 };
+
+export function sha256Hex(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+}
 
 function safeEqual(a: string, b: string): boolean {
     const hashA = createHash('sha256').update(a).digest();
@@ -17,20 +23,7 @@ export function isAuthTokenConfigured(): boolean {
     return Boolean((process.env.MCP_API_TOKEN || '').trim());
 }
 
-export function verifyMcpAuth(request: Request): {
-    ok: boolean;
-    status: number;
-    error?: string;
-} {
-    const expected = (process.env.MCP_API_TOKEN || '').trim();
-    if (!expected) {
-        return {
-            ok: false,
-            status: 500,
-            error: 'MCP_API_TOKEN não configurado no ambiente do servidor.',
-        };
-    }
-
+export function extractBearerOrQueryToken(request: Request): string {
     const authHeader = request.headers.get('authorization') || '';
     const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
     const apiKeyHeader = (request.headers.get('x-api-key') || '').trim();
@@ -43,7 +36,29 @@ export function verifyMcpAuth(request: Request): {
         queryToken = '';
     }
 
-    const provided = (bearerMatch?.[1] || apiKeyHeader || queryToken || '').trim();
+    return (bearerMatch?.[1] || apiKeyHeader || queryToken || '').trim();
+}
+
+export function createMasterEnvActor(): McpActorContext {
+    return {
+        kind: 'master_env',
+        tokenId: 'master_env',
+        adminId: 'mcp-master',
+        adminName: 'MCP / IA (Master 9ª CIPM)',
+        scopes: new Set<McpTokenScope>(['read', 'pjes_write', 'pjes_modalities']),
+    };
+}
+
+export async function authenticateMcpRequest(
+    request: Request,
+    store: McpDataStore
+): Promise<{
+    ok: boolean;
+    status: number;
+    actor?: McpActorContext;
+    error?: string;
+}> {
+    const provided = extractBearerOrQueryToken(request);
     if (!provided) {
         return {
             ok: false,
@@ -52,13 +67,57 @@ export function verifyMcpAuth(request: Request): {
         };
     }
 
-    if (!safeEqual(provided, expected)) {
+    const masterToken = (process.env.MCP_API_TOKEN || '').trim();
+    if (masterToken && safeEqual(provided, masterToken)) {
         return {
-            ok: false,
-            status: 401,
-            error: 'Token MCP inválido.',
+            ok: true,
+            status: 200,
+            actor: createMasterEnvActor(),
         };
     }
 
-    return { ok: true, status: 200 };
+    try {
+        const tokenHash = sha256Hex(provided);
+        const tokenDoc = await store.findActiveMcpTokenByHash(tokenHash);
+        if (!tokenDoc || !tokenDoc.is_active) {
+            return {
+                ok: false,
+                status: 401,
+                error: 'Token MCP inválido ou revogado.',
+            };
+        }
+
+        // Atualiza métricas de uso sem bloquear a requisição se falhar
+        store.touchMcpTokenUsage(tokenDoc.id).catch((err) => {
+            console.warn('Falha ao atualizar last_used_at do token MCP:', err);
+        });
+
+        const validScopes = new Set<McpTokenScope>(['read']);
+        for (const s of tokenDoc.scopes || []) {
+            if (s === 'read' || s === 'pjes_write' || s === 'pjes_modalities') {
+                validScopes.add(s);
+            }
+        }
+
+        return {
+            ok: true,
+            status: 200,
+            actor: {
+                kind: 'user_token',
+                tokenId: tokenDoc.id,
+                adminId: `mcp:${tokenDoc.user_uid || tokenDoc.id}`,
+                adminName: `MCP / IA — ${tokenDoc.user_name}`,
+                userUid: tokenDoc.user_uid,
+                userEmail: tokenDoc.user_email,
+                scopes: validScopes,
+            },
+        };
+    } catch (err) {
+        console.error('Erro ao validar token MCP no Firestore:', err);
+        return {
+            ok: false,
+            status: 500,
+            error: 'Erro interno ao validar credencial MCP.',
+        };
+    }
 }

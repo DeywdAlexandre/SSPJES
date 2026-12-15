@@ -29,6 +29,7 @@ import { ForceMapView } from './views/ForceMapView';
 import { MasterTrashView } from './views/MasterTrashView';
 import { MasterAuditView } from './views/MasterAuditView';
 import { MasterUsersView } from './views/MasterUsersView';
+import { MasterMcpView } from './views/MasterMcpView';
 
 interface ViewRouterProps {
     activeTab: string;
@@ -487,6 +488,9 @@ export const ViewRouter = ({
 
         case "master-users":
             return <MasterUsersView />;
+
+        case "master-mcp":
+            return <MasterMcpView />;
 
         default:
             return (

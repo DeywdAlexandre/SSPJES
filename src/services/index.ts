@@ -7,6 +7,7 @@ export { permutaService } from './permutaService';
 export { p1Service, p1AbsenceService, rosterService, boletimService } from './p1Service';
 export { vehicleService, rentalCompanyService, vehicleLogService, maintenanceService } from './fleetService';
 export { settingsService, auditService, usersService } from './systemService';
+export { mcpTokenService } from './mcpTokenService';
 export { exportFullSnapshot, importFullSnapshot } from './storage';
 export {
     getLocalStorageSummary,

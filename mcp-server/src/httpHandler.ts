@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { CORS_HEADERS, verifyMcpAuth } from './auth.js';
-import { McpDataStore } from './domain/firestoreData.js';
+import { CORS_HEADERS, authenticateMcpRequest } from './auth.js';
+import { FirestoreDataStore, McpDataStore } from './domain/firestoreData.js';
 import { createMcp9CipmServer } from './mcpFactory.js';
 
 function withCorsHeaders(response: Response): Response {
@@ -26,17 +26,19 @@ function jsonError(status: number, message: string): Response {
 }
 
 export function createMcpHttpHandler(store?: McpDataStore) {
+    const effectiveStore = store ?? new FirestoreDataStore();
+
     return async function handleMcpRequest(request: Request): Promise<Response> {
         if (request.method === 'OPTIONS') {
             return new Response(null, { status: 204, headers: CORS_HEADERS });
         }
 
-        const auth = verifyMcpAuth(request);
-        if (!auth.ok) {
+        const auth = await authenticateMcpRequest(request, effectiveStore);
+        if (!auth.ok || !auth.actor) {
             return jsonError(auth.status, auth.error || 'Não autorizado');
         }
 
-        const server = createMcp9CipmServer(store);
+        const server = createMcp9CipmServer(effectiveStore, auth.actor);
         const transport = new WebStandardStreamableHTTPServerTransport({
             sessionIdGenerator: undefined,
             enableJsonResponse: true,

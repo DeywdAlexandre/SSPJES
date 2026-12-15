@@ -119,7 +119,7 @@ export const PERMISSION_GROUPS: PermissionGroupMeta[] = [
 
 export const ALL_PERMISSION_ITEMS: PermissionItemMeta[] = PERMISSION_GROUPS.flatMap((g) => g.items);
 
-export const MASTER_ONLY_TABS = new Set(['master-users', 'master-trash', 'master-audit']);
+export const MASTER_ONLY_TABS = new Set(['master-users', 'master-mcp', 'master-trash', 'master-audit']);
 
 const TAB_ALIASES: Record<string, TabPermissionKey> = {
     dashboard: 'dashboard',

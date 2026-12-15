@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { evaluateScheduleConflicts } from '../domain/conflicts.js';
 import { McpDataStore } from '../domain/firestoreData.js';
+import { McpActorContext } from '../types.js';
 import {
     errResult,
     findPersonOrError,
@@ -10,7 +11,19 @@ import {
     resolveModality,
 } from './helpers.js';
 
-export function registerWriteTools(server: McpServer, store: McpDataStore) {
+export function registerWriteTools(
+    server: McpServer,
+    store: McpDataStore,
+    actor?: McpActorContext
+) {
+    const audit = (
+        collectionName: string,
+        recordId: string,
+        action: 'create' | 'update' | 'delete',
+        oldData: unknown,
+        newData: unknown,
+        note?: string
+    ) => store.recordAudit(collectionName, recordId, action, oldData, newData, note, actor);
     server.registerTool(
         'escalar_policial_pjes_ou_diaria',
         {
@@ -125,7 +138,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                     date_iso,
                     resolved.codeOrId
                 );
-                await store.recordAudit(
+                await audit(
                     'schedules',
                     created.id,
                     prev ? 'update' : 'create',
@@ -159,7 +172,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 date_iso,
                 resolved.codeOrId
             );
-            await store.recordAudit(
+            await audit(
                 'diaria_schedules',
                 created.id,
                 prev ? 'update' : 'create',
@@ -337,7 +350,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                         data_destino,
                         mod1Res.codeOrId
                     );
-                    await store.recordAudit(
+                    await audit(
                         'schedules',
                         `${p1.id}_${data_origem}->${data_destino}`,
                         'update',
@@ -411,7 +424,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                     store.setPjesSchedule(p1.id, data_destino, mod1Res.codeOrId),
                     store.setPjesSchedule(p2.id, data_origem, mod2Res.codeOrId),
                 ]);
-                await store.recordAudit(
+                await audit(
                     'schedules',
                     `${p1.id}_${data_origem}_SWAP_${p2.id}_${data_destino}`,
                     'update',
@@ -483,7 +496,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                     data_destino,
                     mod1Res.codeOrId
                 );
-                await store.recordAudit(
+                await audit(
                     'diaria_schedules',
                     `${p1.id}_${data_origem}->${data_destino}`,
                     'update',
@@ -553,7 +566,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 store.setDiariaSchedule(p1.id, data_destino, mod1Res.codeOrId),
                 store.setDiariaSchedule(p2.id, data_origem, mod2Res.codeOrId),
             ]);
-            await store.recordAudit(
+            await audit(
                 'diaria_schedules',
                 `${p1.id}_${data_origem}_SWAP_${p2.id}_${data_destino}`,
                 'update',
@@ -597,7 +610,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 const prev = await store.deletePjesSchedule(person.id, date_iso);
                 if (prev) {
                     removed.pjes = prev;
-                    await store.recordAudit(
+                    await audit(
                         'schedules',
                         prev.id,
                         'delete',
@@ -612,7 +625,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 const prev = await store.deleteDiariaSchedule(person.id, date_iso);
                 if (prev) {
                     removed.diaria = prev;
-                    await store.recordAudit(
+                    await audit(
                         'diaria_schedules',
                         prev.id,
                         'delete',
@@ -677,7 +690,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                         mensagem: 'Não havia bloqueio/permuta nesta data.',
                     });
                 }
-                await store.recordAudit('schedule_blocks', prev.id, 'delete', prev, null);
+                await audit('schedule_blocks', prev.id, 'delete', prev, null);
                 return okJson({
                     status: 'BLOQUEIO_REMOVIDO',
                     policial: `${person.rank} ${person.war_name}`,
@@ -704,7 +717,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 reason,
                 note || null
             );
-            await store.recordAudit('schedule_blocks', saved.id, 'update', null, saved);
+            await audit('schedule_blocks', saved.id, 'update', null, saved);
 
             const avisos: string[] = [];
             if (existingPjes) {
@@ -766,7 +779,7 @@ export function registerWriteTools(server: McpServer, store: McpDataStore) {
                 person
             );
 
-            await store.recordAudit(
+            await audit(
                 'pjes_volunteers',
                 after.id,
                 before ? 'update' : 'create',

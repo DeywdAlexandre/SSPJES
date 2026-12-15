@@ -125,6 +125,11 @@ rules_version = '2';
 // Fields: collection_name, record_id, action ('create'|'update'|'delete'),
 //   old_data, new_data, admin_id (== request.auth.uid), admin_name, expand, created
 //
+// Collection: mcp_tokens/{id}
+// Fields: id, user_uid, user_name, user_email, label, token_hash, token_preview,
+//   scopes (list 1..10), is_active (bool), created_at, created_by, revoked_at,
+//   last_used_at, usage_count (int 0..100000000)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -692,6 +697,25 @@ service cloud.firestore {
         (data.created is timestamp || (data.created is string && data.created.size() <= 40));
     }
 
+    function isValidMcpToken(data) {
+      return hasRequiredFields(data, ['user_uid', 'user_name', 'user_email', 'label', 'token_hash', 'token_preview', 'scopes', 'is_active', 'created_at', 'created_by']) &&
+        hasOnlyAllowedFields(data, ['id', 'user_uid', 'user_name', 'user_email', 'label', 'token_hash', 'token_preview', 'scopes', 'is_active', 'created_at', 'created_by', 'revoked_at', 'last_used_at', 'usage_count']) &&
+        isValidNullableString(data, 'id', 0, 128) &&
+        isValidString(data, 'user_uid', 1, 128) &&
+        isValidString(data, 'user_name', 1, 120) &&
+        isValidString(data, 'user_email', 3, 120) &&
+        isValidString(data, 'label', 1, 80) &&
+        data.token_hash is string && data.token_hash.matches('^[0-9a-f]{64}$') &&
+        isValidString(data, 'token_preview', 4, 30) &&
+        data.scopes is list && data.scopes.size() >= 1 && data.scopes.size() <= 10 &&
+        data.is_active is bool &&
+        isValidOptionalTimestampOrStr(data, 'created_at') &&
+        isValidString(data, 'created_by', 1, 128) &&
+        isValidOptionalTimestampOrStr(data, 'revoked_at') &&
+        isValidOptionalTimestampOrStr(data, 'last_used_at') &&
+        isValidOptionalInt(data, 'usage_count', 0, 100000000);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -979,6 +1003,12 @@ service cloud.firestore {
       allow read: if isMaster();
       allow create: if isRegisteredUser() && isValidAuditLog(request.resource.data);
       allow update, delete: if false;
+    }
+
+    // Tokens individuais do MCP (gerenciamento exclusivo pelo Admin Master)
+    match /mcp_tokens/{id} {
+      allow read, delete: if isMaster();
+      allow create, update: if isMaster() && isValidMcpToken(request.resource.data);
     }
 
     // Regra catch-all padrão: negar qualquer outro caminho não mapeado

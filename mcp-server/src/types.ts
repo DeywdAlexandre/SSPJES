@@ -207,6 +207,66 @@ export interface ConflictItem {
     message: string;
 }
 
+export type McpTokenScope = 'read' | 'pjes_write' | 'pjes_modalities';
+
+export interface McpTokenDoc {
+    id: string;
+    user_uid: string;
+    user_name: string;
+    user_email: string;
+    label: string;
+    token_hash: string;
+    token_preview: string;
+    scopes: McpTokenScope[];
+    is_active: boolean;
+    created_at: string;
+    created_by: string;
+    revoked_at?: string | null;
+    last_used_at?: string | null;
+    usage_count?: number;
+}
+
+export interface McpActorContext {
+    kind: 'master_env' | 'user_token';
+    tokenId: string;
+    adminId: string;
+    adminName: string;
+    userUid?: string;
+    userEmail?: string;
+    scopes: Set<McpTokenScope>;
+}
+
+export function normalizeTargetGroupMode(value: unknown): TargetGroupMode {
+    if (value === 'PRIORITY' || value === 'EXCLUSIVE') return value;
+    return 'NONE';
+}
+
+export function normalizeTargetGroup(value: unknown): TargetGroup {
+    if (value === 'EXPEDIENTE' || value === 'OPERACIONAL' || value === 'OFICIAIS') {
+        return value;
+    }
+    return 'ALL';
+}
+
+export function normalizeTargetServiceTitles(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+        const clean = String(item || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase()
+            .trim()
+            .replace(/\s+/g, ' ');
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        unique.push(clean);
+        if (unique.length >= 30) break;
+    }
+    return unique;
+}
+
 export function normalizeDriverRequirement(value: unknown): DriverRequirement {
     if (value === 2 || value === '2') return 2;
     if (value === 1 || value === '1' || value === true) return 1;

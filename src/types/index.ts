@@ -262,7 +262,8 @@ export type TabType =
     | 'settings'
     | 'master-trash'
     | 'master-audit'
-    | 'master-users';
+    | 'master-users'
+    | 'master-mcp';
 
 export interface Tab {
     id: string;
@@ -306,4 +307,5 @@ export interface SchedulingRules {
 
 export * from './fleet';
 export * from './permuta';
+export * from './mcp';
 
