@@ -1,0 +1,555 @@
+import { buildMcpAuditPayload } from '../audit.js';
+import { getAdminFirestore } from '../firebaseAdmin.js';
+import {
+    DiariaScheduleDoc,
+    DiariaType,
+    MonthlyRoster,
+    P1Absence,
+    P1Vacation,
+    Person,
+    PjesVolunteerDoc,
+    ScheduleBlock,
+    ScheduleBlockReason,
+    ScheduleDoc,
+    ShiftType,
+    Vehicle,
+} from '../types.js';
+
+export interface McpDataStore {
+    getAllPersonnel(includeExternal?: boolean): Promise<Person[]>;
+    getVacations(): Promise<P1Vacation[]>;
+    getAbsences(): Promise<P1Absence[]>;
+    getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null>;
+    getShiftTypes(): Promise<ShiftType[]>;
+    getDiariaTypes(): Promise<DiariaType[]>;
+    getSchedulesByMonth(monthIso: string): Promise<ScheduleDoc[]>;
+    getDiariaSchedulesByMonth(monthIso: string): Promise<DiariaScheduleDoc[]>;
+    getScheduleBlocksByMonth(monthIso: string): Promise<ScheduleBlock[]>;
+    getVolunteersByMonth(monthIso: string): Promise<PjesVolunteerDoc[]>;
+    getVehicles(): Promise<Vehicle[]>;
+    setPjesSchedule(personnelId: string, dateIso: string, shiftCode: string): Promise<ScheduleDoc>;
+    deletePjesSchedule(personnelId: string, dateIso: string): Promise<ScheduleDoc | null>;
+    setDiariaSchedule(
+        personnelId: string,
+        dateIso: string,
+        diariaTypeId: string
+    ): Promise<DiariaScheduleDoc>;
+    deleteDiariaSchedule(personnelId: string, dateIso: string): Promise<DiariaScheduleDoc | null>;
+    setScheduleBlock(
+        personnelId: string,
+        dateIso: string,
+        reason: ScheduleBlockReason,
+        note: string | null
+    ): Promise<ScheduleBlock>;
+    deleteScheduleBlock(personnelId: string, dateIso: string): Promise<ScheduleBlock | null>;
+    upsertVolunteer(
+        personnelId: string,
+        monthIso: string,
+        patch: {
+            is_volunteer?: boolean;
+            quota_limit?: number;
+            is_diaria_volunteer?: boolean;
+            diaria_quota_limit?: number;
+        },
+        fallbackPerson?: Person
+    ): Promise<{ before: PjesVolunteerDoc | null; after: PjesVolunteerDoc }>;
+    recordAudit(
+        collectionName: string,
+        recordId: string,
+        action: 'create' | 'update' | 'delete',
+        oldData: unknown,
+        newData: unknown,
+        note?: string
+    ): Promise<void>;
+}
+
+function mapPersonDoc(id: string, d: Record<string, any>, isExternal = false): Person {
+    return {
+        id: String(id),
+        full_name: d.full_name ?? null,
+        id_number: String(d.id_number || ''),
+        rank: String(d.rank || ''),
+        war_name: String(d.war_name || ''),
+        role: d.role ?? null,
+        is_volunteer: d.is_volunteer ? 1 : 0,
+        quota_limit: Number(d.quota_limit) || 0,
+        is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
+        diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
+        current_status: String(d.current_status || 'ATIVO'),
+        status_start_date: d.status_start_date ?? null,
+        status_end_date: d.status_end_date ?? null,
+        status_obs: d.status_obs ?? null,
+        is_driver: d.is_driver ? 1 : 0,
+        cnh_number: d.cnh_number ?? null,
+        cnh_category: d.cnh_category ?? null,
+        cnh_validity: d.cnh_validity ?? null,
+        driver_bi_designation: d.driver_bi_designation ?? null,
+        ccve_status: d.ccve_status ?? null,
+        ccve_validity: d.ccve_validity ?? null,
+        is_active: d.is_active !== false,
+        is_external: isExternal || Boolean(d.is_external),
+        origin_ome: d.origin_ome ?? null,
+        phone: d.phone ?? null,
+        notes: d.notes ?? null,
+    };
+}
+
+export class FirestoreDataStore implements McpDataStore {
+    async getAllPersonnel(includeExternal = true): Promise<Person[]> {
+        const db = getAdminFirestore();
+        const tasks = [db.collection('personnel').get()];
+        if (includeExternal) {
+            tasks.push(db.collection('external_personnel').get());
+        }
+
+        const snaps = await Promise.all(tasks);
+        const organic = snaps[0].docs
+            .map((doc) => mapPersonDoc(doc.id, doc.data(), false))
+            .filter((p) => p.is_active !== false);
+
+        const external = snaps[1]
+            ? snaps[1].docs
+                  .map((doc) => mapPersonDoc(doc.id, doc.data(), true))
+                  .filter((p) => p.is_active !== false)
+            : [];
+
+        return [...organic, ...external];
+    }
+
+    async getVacations(): Promise<P1Vacation[]> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('p1_vacations').get();
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel_id: String(d.personnel_id || ''),
+                year: Number(d.year) || 0,
+                month: Number(d.month) || 0,
+            };
+        });
+    }
+
+    async getAbsences(): Promise<P1Absence[]> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('p1_absences').get();
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel_id: String(d.personnel_id || ''),
+                type: String(d.type || ''),
+                start_date: String(d.start_date || ''),
+                end_date: d.end_date || null,
+                observations: d.observations || null,
+            };
+        });
+    }
+
+    async getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('p1_rosters').doc(monthIso).get();
+        if (!snap.exists) return null;
+        const data = snap.data() || {};
+        return {
+            id: monthIso,
+            services: Array.isArray(data.services) ? data.services : [],
+        };
+    }
+
+    async getShiftTypes(): Promise<ShiftType[]> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('shift_types').get();
+        return snap.docs.map((doc) => {
+            const r = doc.data();
+            return {
+                id: doc.id,
+                name: String(r.name || ''),
+                abbreviation: String(r.abbreviation || ''),
+                start_time: String(r.start_time || '07:00'),
+                end_time: String(r.end_time || '19:00'),
+                color: String(r.color || '#4ec9b0'),
+                personnel_count: Number(r.personnel_count) || 1,
+                requires_driver: r.requires_driver ?? 0,
+                days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+                specific_days: r.specific_days || '',
+                custom_quota_limit: Number(r.custom_quota_limit) || 0,
+                target_group_mode: r.target_group_mode || 'NONE',
+                target_group: r.target_group || 'ALL',
+                target_service_titles: Array.isArray(r.target_service_titles)
+                    ? r.target_service_titles
+                    : [],
+            };
+        });
+    }
+
+    async getDiariaTypes(): Promise<DiariaType[]> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('diaria_types').get();
+        return snap.docs.map((doc) => {
+            const r = doc.data();
+            return {
+                id: doc.id,
+                name: String(r.name || ''),
+                abbreviation: String(r.abbreviation || ''),
+                color: String(r.color || '#f59e0b'),
+                start_time: String(r.start_time || '00:00'),
+                end_time: String(r.end_time || '23:59'),
+                value: Number(r.value) || 180,
+                personnel_count: Number(r.personnel_count) || 1,
+                requires_driver: r.requires_driver ?? 0,
+                days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+                specific_days: r.specific_days || '',
+                custom_quota_limit: Number(r.custom_quota_limit) || 0,
+                target_group_mode: r.target_group_mode || 'NONE',
+                target_group: r.target_group || 'ALL',
+                target_service_titles: Array.isArray(r.target_service_titles)
+                    ? r.target_service_titles
+                    : [],
+            };
+        });
+    }
+
+    async getSchedulesByMonth(monthIso: string): Promise<ScheduleDoc[]> {
+        const db = getAdminFirestore();
+        const start = `${monthIso}-01`;
+        const end = `${monthIso}-31`;
+        const snap = await db
+            .collection('schedules')
+            .where('date_iso', '>=', start)
+            .where('date_iso', '<=', end)
+            .get();
+
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel: String(d.personnel || ''),
+                date_iso: String(d.date_iso || ''),
+                shift_code: String(d.shift_code || ''),
+            };
+        });
+    }
+
+    async getDiariaSchedulesByMonth(monthIso: string): Promise<DiariaScheduleDoc[]> {
+        const db = getAdminFirestore();
+        const start = `${monthIso}-01`;
+        const end = `${monthIso}-31`;
+        const snap = await db
+            .collection('diaria_schedules')
+            .where('date_iso', '>=', start)
+            .where('date_iso', '<=', end)
+            .get();
+
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel: String(d.personnel || ''),
+                date_iso: String(d.date_iso || ''),
+                diaria_type: String(d.diaria_type || ''),
+            };
+        });
+    }
+
+    async getScheduleBlocksByMonth(monthIso: string): Promise<ScheduleBlock[]> {
+        const db = getAdminFirestore();
+        const start = `${monthIso}-01`;
+        const end = `${monthIso}-31`;
+        const snap = await db
+            .collection('schedule_blocks')
+            .where('date_iso', '>=', start)
+            .where('date_iso', '<=', end)
+            .get();
+
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel_id: String(d.personnel_id || ''),
+                date_iso: String(d.date_iso || ''),
+                reason: (d.reason as ScheduleBlockReason) || 'BLOQUEIO_MANUAL',
+                source: d.source || 'ADMIN',
+                note: d.note ?? null,
+            };
+        });
+    }
+
+    async getVolunteersByMonth(monthIso: string): Promise<PjesVolunteerDoc[]> {
+        const db = getAdminFirestore();
+        const snap = await db
+            .collection('pjes_volunteers')
+            .where('month_iso', '==', monthIso)
+            .get();
+
+        return snap.docs.map((doc) => {
+            const d = doc.data();
+            return {
+                id: doc.id,
+                personnel: String(d.personnel || ''),
+                month_iso: String(d.month_iso || ''),
+                is_volunteer: d.is_volunteer ? 1 : 0,
+                quota_limit:
+                    d.quota_limit !== undefined && d.quota_limit !== null
+                        ? Number(d.quota_limit)
+                        : 6,
+                is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
+                diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
+            };
+        });
+    }
+
+    async getVehicles(): Promise<Vehicle[]> {
+        const db = getAdminFirestore();
+        const snap = await db.collection('vehicles').get();
+        return snap.docs
+            .map((doc) => {
+                const r = doc.data();
+                return {
+                    id: doc.id,
+                    prefix: String(r.prefix || ''),
+                    plate: String(r.plate || ''),
+                    model: String(r.model || ''),
+                    vehicle_type: r.vehicle_type || 'VIATURA',
+                    year: r.year || '',
+                    sector: r.sector || '',
+                    ownership: r.ownership || 'PROPRIA',
+                    rental_company_id: r.rental_company_id || '',
+                    rental_company_name: r.rental_company_name || '',
+                    status: r.status || 'DISPONIVEL',
+                    km: Number(r.km) || 0,
+                    fuel_level: String(r.fuel_level || 'CHEIO'),
+                    oil_change_interval_km:
+                        r.oil_change_interval_km !== undefined
+                            ? Number(r.oil_change_interval_km)
+                            : 10000,
+                    oil_change_interval_months:
+                        r.oil_change_interval_months !== undefined
+                            ? Number(r.oil_change_interval_months)
+                            : 6,
+                    last_oil_change_km:
+                        r.last_oil_change_km !== undefined && r.last_oil_change_km !== null
+                            ? Number(r.last_oil_change_km)
+                            : undefined,
+                    last_oil_change_date: r.last_oil_change_date || '',
+                    maintenance_since: r.maintenance_since || '',
+                    maintenance_reason: r.maintenance_reason || '',
+                    notes: r.notes || '',
+                    assigned_driver_ids: Array.isArray(r.assigned_driver_ids)
+                        ? r.assigned_driver_ids.map(String)
+                        : [],
+                    is_active: r.is_active !== false,
+                } as Vehicle;
+            })
+            .filter((v) => v.is_active !== false);
+    }
+
+    async setPjesSchedule(
+        personnelId: string,
+        dateIso: string,
+        shiftCode: string
+    ): Promise<ScheduleDoc> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const payload = {
+            personnel: personnelId,
+            date_iso: dateIso,
+            shift_code: shiftCode.trim().toUpperCase(),
+        };
+        await db.collection('schedules').doc(docId).set(payload);
+        return { id: docId, ...payload };
+    }
+
+    async deletePjesSchedule(
+        personnelId: string,
+        dateIso: string
+    ): Promise<ScheduleDoc | null> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const ref = db.collection('schedules').doc(docId);
+        const snap = await ref.get();
+        if (!snap.exists) return null;
+        const prev = snap.data() as Omit<ScheduleDoc, 'id'>;
+        await ref.delete();
+        return { id: docId, ...prev };
+    }
+
+    async setDiariaSchedule(
+        personnelId: string,
+        dateIso: string,
+        diariaTypeId: string
+    ): Promise<DiariaScheduleDoc> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const payload = {
+            personnel: personnelId,
+            date_iso: dateIso,
+            diaria_type: diariaTypeId,
+        };
+        await db.collection('diaria_schedules').doc(docId).set(payload);
+        return { id: docId, ...payload };
+    }
+
+    async deleteDiariaSchedule(
+        personnelId: string,
+        dateIso: string
+    ): Promise<DiariaScheduleDoc | null> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const ref = db.collection('diaria_schedules').doc(docId);
+        const snap = await ref.get();
+        if (!snap.exists) return null;
+        const prev = snap.data() as Omit<DiariaScheduleDoc, 'id'>;
+        await ref.delete();
+        return { id: docId, ...prev };
+    }
+
+    async setScheduleBlock(
+        personnelId: string,
+        dateIso: string,
+        reason: ScheduleBlockReason,
+        note: string | null
+    ): Promise<ScheduleBlock> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const cleanNote = note ? String(note).trim().slice(0, 300) : null;
+        const nowIso = new Date().toISOString();
+        const payload = {
+            personnel_id: personnelId,
+            date_iso: dateIso,
+            reason,
+            source: 'ADMIN' as const,
+            note: cleanNote,
+            updated_at: nowIso,
+            created_at: nowIso,
+        };
+        await db.collection('schedule_blocks').doc(docId).set(payload, { merge: true });
+        return {
+            id: docId,
+            personnel_id: personnelId,
+            date_iso: dateIso,
+            reason,
+            source: 'ADMIN',
+            note: cleanNote,
+        };
+    }
+
+    async deleteScheduleBlock(
+        personnelId: string,
+        dateIso: string
+    ): Promise<ScheduleBlock | null> {
+        const db = getAdminFirestore();
+        const docId = `${personnelId}_${dateIso}`;
+        const ref = db.collection('schedule_blocks').doc(docId);
+        const snap = await ref.get();
+        if (!snap.exists) return null;
+        const d = snap.data() || {};
+        await ref.delete();
+        return {
+            id: docId,
+            personnel_id: String(d.personnel_id || personnelId),
+            date_iso: String(d.date_iso || dateIso),
+            reason: (d.reason as ScheduleBlockReason) || 'BLOQUEIO_MANUAL',
+            source: d.source || 'ADMIN',
+            note: d.note ?? null,
+        };
+    }
+
+    async upsertVolunteer(
+        personnelId: string,
+        monthIso: string,
+        patch: {
+            is_volunteer?: boolean;
+            quota_limit?: number;
+            is_diaria_volunteer?: boolean;
+            diaria_quota_limit?: number;
+        },
+        fallbackPerson?: Person
+    ): Promise<{ before: PjesVolunteerDoc | null; after: PjesVolunteerDoc }> {
+        const db = getAdminFirestore();
+        const docId = `${monthIso}_${personnelId}`;
+        const ref = db.collection('pjes_volunteers').doc(docId);
+        const snap = await ref.get();
+
+        const prevData = snap.exists ? snap.data() || null : null;
+        const before: PjesVolunteerDoc | null = prevData
+            ? {
+                  id: docId,
+                  personnel: String(prevData.personnel || personnelId),
+                  month_iso: String(prevData.month_iso || monthIso),
+                  is_volunteer: prevData.is_volunteer ? 1 : 0,
+                  quota_limit: Number(prevData.quota_limit) || 0,
+                  is_diaria_volunteer: prevData.is_diaria_volunteer ? 1 : 0,
+                  diaria_quota_limit: Number(prevData.diaria_quota_limit) || 0,
+              }
+            : null;
+
+        const baseIsVol = before
+            ? before.is_volunteer
+            : fallbackPerson?.is_volunteer
+              ? 1
+              : 0;
+        const baseQuota = before
+            ? before.quota_limit
+            : fallbackPerson?.quota_limit ?? 6;
+        const baseIsDiariaVol = before
+            ? before.is_diaria_volunteer
+            : fallbackPerson?.is_diaria_volunteer
+              ? 1
+              : 0;
+        const baseDiariaQuota = before
+            ? before.diaria_quota_limit
+            : fallbackPerson?.diaria_quota_limit ?? 0;
+
+        const payload = {
+            personnel: personnelId,
+            month_iso: monthIso,
+            is_volunteer:
+                patch.is_volunteer !== undefined ? (patch.is_volunteer ? 1 : 0) : baseIsVol,
+            quota_limit:
+                patch.quota_limit !== undefined
+                    ? Math.max(0, Math.min(100, Math.trunc(patch.quota_limit)))
+                    : baseQuota,
+            is_diaria_volunteer:
+                patch.is_diaria_volunteer !== undefined
+                    ? patch.is_diaria_volunteer
+                        ? 1
+                        : 0
+                    : baseIsDiariaVol,
+            diaria_quota_limit:
+                patch.diaria_quota_limit !== undefined
+                    ? Math.max(0, Math.min(100, Math.trunc(patch.diaria_quota_limit)))
+                    : baseDiariaQuota,
+        };
+
+        await ref.set(payload, { merge: true });
+        return {
+            before,
+            after: { id: docId, ...payload },
+        };
+    }
+
+    async recordAudit(
+        collectionName: string,
+        recordId: string,
+        action: 'create' | 'update' | 'delete',
+        oldData: unknown,
+        newData: unknown,
+        note?: string
+    ): Promise<void> {
+        try {
+            const db = getAdminFirestore();
+            const payload = buildMcpAuditPayload(
+                collectionName,
+                recordId,
+                action,
+                oldData,
+                newData,
+                note
+            );
+            await db.collection('audit_logs').add(payload);
+        } catch (err) {
+            console.warn('Falha ao gravar audit_log via MCP:', err);
+        }
+    }
+}
