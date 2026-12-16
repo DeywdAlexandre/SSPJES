@@ -1,7 +1,10 @@
 import { auth } from '../lib/firebase';
 
+const DEFAULT_CLOUDFLARE_BACKUP_URL = 'https://backup-9cipm.deywd12.workers.dev';
+
 export const CLOUDFLARE_BACKUP_URL: string =
-    (import.meta.env.VITE_CLOUDFLARE_BACKUP_URL as string | undefined)?.trim() || '';
+    (import.meta.env.VITE_CLOUDFLARE_BACKUP_URL as string | undefined)?.trim() ||
+    DEFAULT_CLOUDFLARE_BACKUP_URL;
 
 export interface CloudBackupListItem {
     key: string;
