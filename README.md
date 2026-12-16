@@ -61,7 +61,7 @@ Plataforma web administrativa da **9ª Companhia Independente de Polícia Milita
 - **Usuários & Permissões (`MasterUsersView`):** Gestão de convites fechados (`user_invites`), RBAC granular por aba (`none` / `view` / `edit` em 22 permissões) e proteção hierárquica do **Master Principal** (`deywd12@gmail.com`).
 - **Integrações IA — MCP (`MasterMcpView`):** Emissão/revogação de tokens individuais (`mcp_tokens`), **Modo Tropa** somente leitura para compartilhamento coletivo e textos prontos para envio via WhatsApp (Meta Muse / Antigravity).
 - **Lixeira (`MasterTrashView`) & Auditoria (`MasterAuditView`):** Soft delete recuperável e trilha imutável de auditoria (`audit_logs`).
-- **Configurações & Backup (`SettingsView` + `CloudflareBackupCard`):** Tema, heurísticas do robô, exportação/restauração JSON v2.1 e **Backup Automático/Manual na Cloudflare R2** (exclusivo do Master Principal).
+- **Configurações & Backup (`SettingsView` + `CloudflareBackupCard`):** Tema, heurísticas do robô, exportação/restauração JSON v2.1 (com escolha entre **Restauração Aditiva** ou **Restauração Limpa**) e **Backup Automático/Manual na Cloudflare R2** (exclusivo do Master Principal).
 
 ---
 
@@ -75,17 +75,17 @@ EscalasPjes-Web/
 │   │   ├── modals/             # Modais compartilhados (ShiftModal, MasterPinModal, etc.)
 │   │   ├── ui/                 # Componentes base de interface
 │   │   ├── views/              # Telas dos módulos P1, PJES, SS-TRANS, Master e Pública
-│   │   └── ViewRouter.tsx      # Roteador de abas e verificação RBAC
+│   │   └── ViewRouter.tsx      # Roteador com React.lazy() + Suspense e code splitting
 │   ├── context/                # AuthContext, TabContext
 │   ├── hooks/                  # usePersonnel, useExternalPersonnel, useSchedules, useRosters, etc.
-│   ├── lib/                    # firebase.ts, permissions.ts, logger.ts
-│   ├── logic/                  # pjesAlgorithm.ts, conflictService.ts, pdfExport, etc.
+│   ├── lib/                    # firebase.ts (persistentLocalCache), permissions.ts, logger.ts
+│   ├── logic/                  # pjesAlgorithm.ts, statusObsRules.ts, conflictService.ts, pdfExport, etc.
 │   ├── services/               # Serviços Firestore, memoryCache.ts, migrationService.ts, cloudBackupService.ts
 │   ├── types/                  # Modelos e normalizadores TypeScript
 │   └── App.tsx
-├── mcp-server/                 # Servidor MCP remoto (Vercel, 14 tools, Modo Tropa, cache + rate limit)
+├── mcp-server/                 # Servidor MCP remoto (Vercel, 15 tools, lote, Modo Tropa, write-through e rate limit)
 ├── cloudflare-backup-worker/   # Cloudflare Worker + R2 backup diário/mensal
-├── docs/                       # MAPA_DO_SISTEMA.md e DATABASE_FIREBASE.md
+├── docs/                       # MAPA_DO_SISTEMA.md, DATABASE_FIREBASE.md e ROADMAP_MELHORIAS.md
 ├── firestore.rules             # Regras de segurança Cloud Firestore (RBAC + Master Principal)
 ├── firebase.json               # Configuração Firebase Hosting + Firestore
 ├── README.md
@@ -126,6 +126,7 @@ Configure as variáveis `VITE_FIREBASE_*` em `.env.local` (opcionalmente `VITE_C
 
 - [docs/MAPA_DO_SISTEMA.md](docs/MAPA_DO_SISTEMA.md) — Arquitetura geral, árvore de navegação, catálogo detalhado de telas e inventário de arquivos.
 - [docs/DATABASE_FIREBASE.md](docs/DATABASE_FIREBASE.md) — Diagrama ER, esquema de todas as coleções/subcoleções, matriz RBAC, cache e política de backup.
+- [docs/ROADMAP_MELHORIAS.md](docs/ROADMAP_MELHORIAS.md) — Registro das melhorias entregues (Fases 1 e 2 + Lote MCP) e backlog pausado das Fases 3, 4 e 5.
 - [ROBOT_LOGIC.md](ROBOT_LOGIC.md) — Filtros rígidos, modos de motorista, grupos-alvo, heurísticas de pontuação e diagnóstico do motor PJES/Diárias.
-- [mcp-server/README.md](mcp-server/README.md) — Catálogo das 14 ferramentas MCP, Modo Tropa, proteção de cota Firestore e integração Meta Muse / Antigravity.
+- [mcp-server/README.md](mcp-server/README.md) — Catálogo das 15 ferramentas MCP (incluindo importação em lote), Modo Tropa, proteção de cota Firestore e integração Meta Muse / Antigravity.
 - [cloudflare-backup-worker/README.md](cloudflare-backup-worker/README.md) — Worker Cloudflare R2, autenticação RS256 Master Principal, Cron diário e retenção 30/12.

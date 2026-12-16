@@ -31,7 +31,7 @@ Nenhum policial avança para a etapa de pontuação se violar qualquer uma das t
    - No modo `DIARIAS`: exige `vol.is_diaria_volunteer` ativo e `personShiftCounts[id] + weight <= vol.diaria_quota_limit`.
 2. **Bloqueio de Mês Inteiro:**
    - **Férias no mês (`p1_vacations`):** policial com registro para `month` e `year` vigentes é bloqueado integralmente.
-   - **Observação de Efetivo (`personnel.status_obs`):** se `status_obs` normalizado contiver `INDISPONIVEL` (incluindo menção a férias na observação), fica bloqueado no mês inteiro.
+   - **Observação de Efetivo (`personnel.status_obs` via [`src/logic/statusObsRules.ts`](src/logic/statusObsRules.ts)):** bloqueia integralmente o mês sempre que `status_obs` normalizado indicar impedimento (`INDISPONIVEL`, `LICENCA`, `LTS`, `PSIQUIATRICO`/`PSIQUIATRICA`, `AFASTAMENTO`, `AFASTADO`, `DECISAO JUDICIAL`, `BAIXADO`, `AGREGADO`, `CEDIDO` ou `FERIAS`), registrando o motivo exato no diagnóstico.
 3. **Afastamentos Parciais (`p1_absences`):**
    - Verifica dia a dia se `dateIso >= start_date && (end_date === null || dateIso <= end_date)`, permitindo escalar o policial normalmente nos dias do mês fora do afastamento.
 4. **Bloqueio Manual / Permutas (`schedule_blocks`):**

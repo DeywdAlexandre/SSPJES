@@ -9,9 +9,9 @@ Documentação completa do modelo de dados em produção no projeto **`cipm-c5ba
 ## 1. Visão Geral e Estratégia de Otimização
 
 - **Motor Principal:** Cloud Firestore (NoSQL orientado a documentos) com acesso protegido por Firebase Authentication (Google Sign-In e E-mail/Senha) restrito a usuários convidados (`user_invites`).
-- **Otimização de Leituras (Plano Blaze):**
-  - **Frontend:** cache em memória com TTL e invalidação coordenada via [`src/services/memoryCache.ts`](../src/services/memoryCache.ts), somado a flags por aba (`getDomainReadFlags`) que evitam carregar coleções sem permissão de visualização.
-  - **Servidor MCP:** cache TTL em memória ([`mcp-server/src/domain/ttlCache.ts`](../mcp-server/src/domain/ttlCache.ts)) e consultas pontuais por policial (`getPersonById`, `getPersonMonthScheduleSlice`) + rate limiter deslizante (HTTP `429`).
+- **Otimização de Leituras (Plano Blaze) & Travas Temporais:**
+  - **Frontend:** cache persistente offline multi-aba (`persistentLocalCache` + `persistentMultipleTabManager` em [`src/lib/firebase.ts`](../src/lib/firebase.ts)), cache TTL em memória ([`src/services/memoryCache.ts`](../src/services/memoryCache.ts)), flags por aba (`getDomainReadFlags`) e **travas temporais** para não ler históricos de vários anos (`p1_vacations` com `year >= anoSelecionado - 1`, `p1_absences` abertas + janela ativa, `p1_boletins` com `limit(60)` e `maintenance_notes` abertas + `80` recentes).
+  - **Servidor MCP:** cache TTL em memória ([`mcp-server/src/domain/ttlCache.ts`](../mcp-server/src/domain/ttlCache.ts)) com atualização **write-through** após escritas, trava mensal via range `FieldPath.documentId()` em `getPersonMonthScheduleSlice`, filtros temporais em férias/afastamentos, gravação em lote `applyBulkImport` (`db.batch()` até 400 ops) e rate limiter deslizante (HTTP `429`).
 - **Backup Automático:** Worker na Cloudflare (`backup-9cipm`) realiza exportação completa diária às `03:00` (Recife) para o bucket **Cloudflare R2** `backups-9cipm` em formato `.json.gz` (versão `2.1`).
 
 ---
@@ -113,6 +113,7 @@ erDiagram
 
 - **Exportação Automática (Cloudflare Worker):** exporta 20 coleções principais (incluindo subcoleções `p1_boletins/*/sections` e `permuta_campaigns/*/submissions`, além de `users` e `user_invites`) em snapshot JSON v2.1 comprimido com gzip (`.json.gz`), com retenção automática de **30 backups diários** e **12 backups mensais**.
 - **Exportação Manual via Interface (`migrationService.ts` v2.1):** exporta as coleções operacionais + subcoleções diretamente pelo navegador do administrador.
-- **Comportamento da Restauração (`importFirestoreSnapshot`):**
-  - Grava os registros em lotes no Firestore com **`{ merge: true }`** (restauração aditiva/incremental) e limpa `memoryCache.ts` ao concluir.
-  - Por segurança operacional, `users`, `user_invites` e `mcp_tokens` **não são restaurados pelo cliente web** para evitar sobrescrever permissões ou invalidar sessões em produção.
+- **Modos de Restauração (`importFirestoreSnapshot` + `BackupRestoreModeModal.tsx`):**
+  - **Modo Aditivo (`merge`, padrão/recomendado):** grava e atualiza os registros do snapshot com `{ merge: true }`, preservando qualquer escala ou cadastro criado depois do backup.
+  - **Modo Limpo (`replace`, destrutivo — exige digitar `LIMPAR`):** executa *upsert-then-prune* nas 18 coleções operacionais (incluindo subcoleções `sections` e `submissions`), removendo registros criados após o snapshot para espelhar exatamente o estado daquele backup.
+  - **Proteção de Credenciais:** em **ambos os modos**, `users`, `user_invites`, `mcp_tokens` e `audit_logs` nunca são removidos nem sobrescritos pelo restaurador web, e `memoryCache.ts` é limpo ao término.

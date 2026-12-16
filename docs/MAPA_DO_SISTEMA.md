@@ -135,10 +135,10 @@ flowchart LR
 | Tela (`tabType`) | Componente | Funcionalidades Principais |
 | :--- | :--- | :--- |
 | **Usuários & Permissões** (`master-users`) | `MasterUsersView.tsx` | Emissão de convites (`user_invites`), edição granular de 22 permissões por aba (`none`/`view`/`edit`), promoção/rebaixamento de Masters e **blindagem do Master Principal**. |
-| **Integrações IA (MCP)** (`master-mcp`) | `MasterMcpView.tsx` | Geração, renovação e revogação de tokens MCP individuais (`mcp_tokens`), **Modo Tropa** somente leitura para divulgação à tropa e cópia pronta de instruções para WhatsApp (Meta Muse / Antigravity). |
+| **Integrações IA (MCP)** (`master-mcp`) | `MasterMcpView.tsx` | Geração, renovação e revogação de tokens MCP individuais (`mcp_tokens`), **Modo Tropa** somente leitura para divulgação à tropa e cópia pronta de instruções para WhatsApp (Meta Muse / Antigravity). Conectado ao endpoint de 15 tools (inclui importação em lote). |
 | **Lixeira** (`master-trash`) | `MasterTrashView.tsx` | Restauração ou exclusão definitiva de registros marcados com `deleted_at`. |
 | **Auditoria** (`master-audit`) | `MasterAuditView.tsx` | Consulta à coleção imutável `audit_logs` (ações via web e MCP). |
-| **Configurações** (`settings`) | `SettingsView.tsx` | Tema visual, ajustes operacionais, exportação/restauração manual JSON v2.1 e card **`CloudflareBackupCard`** (backup automático/manual R2, listagem de snapshots diários/mensais e download/restauração para o Master Principal). |
+| **Configurações** (`settings`) | `SettingsView.tsx` | Tema visual, ajustes operacionais, exportação/restauração JSON v2.1 com escolha via `BackupRestoreModeModal` (**Aditivo** ou **Limpo**) e card **`CloudflareBackupCard`** (backup automático/manual R2, listagem de snapshots diários/mensais e download/restauração para o Master Principal). |
 
 ---
 
@@ -159,17 +159,17 @@ EscalasPjes-Web/
 │   │   │   ├── settings/    # CloudflareBackupCard.tsx, backups e preferências
 │   │   │   ├── sstrans/     # DriverExcelImportModal, cards de motoristas
 │   │   │   └── *.tsx        # Views principais roteadas pelo ViewRouter
-│   │   └── ViewRouter.tsx
+│   │   └── ViewRouter.tsx   # Roteamento com React.lazy() + Suspense e code splitting
 │   ├── context/             # AuthContext.tsx, TabContext.tsx
 │   ├── hooks/               # Hooks de domínio (usePersonnel, useSchedules, useRosters, etc.)
-│   ├── lib/                 # firebase.ts, permissions.ts, logger.ts
-│   ├── logic/               # pjesAlgorithm.ts, conflictService.ts, exportadores
+│   ├── lib/                 # firebase.ts (persistentLocalCache), permissions.ts, logger.ts
+│   ├── logic/               # pjesAlgorithm.ts, statusObsRules.ts, conflictService.ts, exportadores
 │   ├── services/            # Camada Firestore, memoryCache.ts, migrationService.ts, cloudBackupService.ts
 │   ├── types/               # index.ts e normalizadores de domínio
 │   └── App.tsx
-├── mcp-server/              # Servidor MCP remoto na Vercel (14 tools, Modo Tropa, cache e rate limit)
+├── mcp-server/              # Servidor MCP remoto na Vercel (15 tools, lote, Modo Tropa, write-through e rate limit)
 ├── cloudflare-backup-worker/# Worker Cloudflare R2 + Cron diário + verificação JWT RS256
-├── docs/                    # MAPA_DO_SISTEMA.md e DATABASE_FIREBASE.md
+├── docs/                    # MAPA_DO_SISTEMA.md, DATABASE_FIREBASE.md e ROADMAP_MELHORIAS.md
 ├── firestore.rules          # Segurança granular por aba + proteção Master Principal
 └── firebase.json            # Configuração Hosting SPA + Firestore Rules
 ```
