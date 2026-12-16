@@ -43,11 +43,41 @@ export const useScheduleBlocks = (currentMonth: string, enabled = true) => {
             source: ScheduleBlockSource = 'ADMIN'
         ) => {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
-            const saved = await scheduleBlockService.setBlock(personnelId, dateIso, reason, source, note);
-            setBlocks((prev) => ({
-                ...prev,
-                [`${personnelId}-${day}`]: saved,
-            }));
+            const key = `${personnelId}-${day}`;
+            let previousBlock: ScheduleBlock | undefined;
+
+            const optimistic: ScheduleBlock = {
+                id: `${personnelId}_${dateIso}`,
+                personnel_id: personnelId,
+                date_iso: dateIso,
+                reason,
+                source,
+                note,
+            };
+
+            setBlocks((prev) => {
+                previousBlock = prev[key];
+                return {
+                    ...prev,
+                    [key]: optimistic,
+                };
+            });
+
+            try {
+                const saved = await scheduleBlockService.setBlock(personnelId, dateIso, reason, source, note);
+                setBlocks((prev) => ({
+                    ...prev,
+                    [key]: saved,
+                }));
+            } catch (err) {
+                setBlocks((prev) => {
+                    const next = { ...prev };
+                    if (previousBlock === undefined) delete next[key];
+                    else next[key] = previousBlock;
+                    return next;
+                });
+                throw err;
+            }
         },
         [currentMonth]
     );
@@ -55,12 +85,26 @@ export const useScheduleBlocks = (currentMonth: string, enabled = true) => {
     const removeBlock = useCallback(
         async (personnelId: string, day: number) => {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
-            await scheduleBlockService.removeBlock(personnelId, dateIso);
+            const key = `${personnelId}-${day}`;
+            let previousBlock: ScheduleBlock | undefined;
+
             setBlocks((prev) => {
+                previousBlock = prev[key];
+                if (!previousBlock) return prev;
                 const next = { ...prev };
-                delete next[`${personnelId}-${day}`];
+                delete next[key];
                 return next;
             });
+
+            try {
+                await scheduleBlockService.removeBlock(personnelId, dateIso);
+            } catch (err) {
+                setBlocks((prev) => {
+                    if (previousBlock === undefined) return prev;
+                    return { ...prev, [key]: previousBlock };
+                });
+                throw err;
+            }
         },
         [currentMonth]
     );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { cn } from '../../lib/utils';
 import { DiariaType } from '../../types';
 import { Pencil, Trash2 } from 'lucide-react';
@@ -17,7 +17,7 @@ interface DiariaSummaryProps {
     onAdd: () => void;
 }
 
-export const DiariaSummary = ({
+const DiariaSummaryComponent = ({
     diariaTypes,
     diarias,
     daysInMonth,
@@ -30,6 +30,62 @@ export const DiariaSummary = ({
 }: DiariaSummaryProps) => {
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-grade');
+
+    const daysArray = useMemo(
+        () => Array.from({ length: daysInMonth }, (_, i) => i + 1),
+        [daysInMonth]
+    );
+
+    const weekdays = useMemo(() => {
+        const arr = new Array<number>(daysInMonth + 1).fill(0);
+        for (let d = 1; d <= daysInMonth; d++) {
+            arr[d] = new Date(year, month - 1, d).getDay();
+        }
+        return arr;
+    }, [year, month, daysInMonth]);
+
+    const { countsByTypeDay, totalsByType } = useMemo(() => {
+        const byTypeDay = new Map<string, number>();
+        const byType = new Map<string, number>();
+
+        for (const [key, typeId] of Object.entries(diarias || {})) {
+            if (!typeId) continue;
+            const lastDash = key.lastIndexOf('-');
+            if (lastDash <= 0) continue;
+            const day = parseInt(key.slice(lastDash + 1), 10);
+            if (!Number.isInteger(day) || day < 1 || day > daysInMonth) continue;
+
+            const cellKey = `${typeId}|${day}`;
+            byTypeDay.set(cellKey, (byTypeDay.get(cellKey) || 0) + 1);
+            byType.set(typeId, (byType.get(typeId) || 0) + 1);
+        }
+
+        return { countsByTypeDay: byTypeDay, totalsByType: byType };
+    }, [diarias, daysInMonth]);
+
+    const targetDaysByTypeId = useMemo(() => {
+        const map = new Map<string, Set<number>>();
+        for (const dt of diariaTypes) {
+            const set = new Set<number>();
+            if (dt.specific_days && dt.specific_days.length > 0) {
+                for (const raw of dt.specific_days.split(',')) {
+                    const n = Number(raw);
+                    if (n >= 1 && n <= daysInMonth) set.add(n);
+                }
+            } else {
+                const maskSet = new Set(
+                    dt.days_mask
+                        ? dt.days_mask.split(',').map(Number)
+                        : [0, 1, 2, 3, 4, 5, 6]
+                );
+                for (let d = 1; d <= daysInMonth; d++) {
+                    if (maskSet.has(weekdays[d])) set.add(d);
+                }
+            }
+            map.set(dt.id, set);
+        }
+        return map;
+    }, [diariaTypes, daysInMonth, weekdays]);
 
     return (
         <div className="bg-sidebar flex flex-col">
@@ -65,15 +121,15 @@ export const DiariaSummary = ({
                                 Meta / Real / Saldo
                             </th>
 
-                            {Array.from({ length: daysInMonth }, (_, i) => (
+                            {daysArray.map((day) => (
                                 <th
-                                    key={i + 1}
+                                    key={day}
                                     className={cn(
                                         'px-0 py-2 border-b border-r border-border text-center text-secondary w-8 font-semibold',
-                                        isWeekend(i + 1) && 'bg-warning/10'
+                                        isWeekend(day) && 'bg-warning/10'
                                     )}
                                 >
-                                    {i + 1}
+                                    {day}
                                 </th>
                             ))}
                         </tr>
@@ -81,17 +137,16 @@ export const DiariaSummary = ({
                     <tbody className="divide-y divide-border/40">
                         {diariaTypes.map((dt) => {
                             const weight = getShiftWeight(dt);
-                            const monthTotal =
-                                Object.values(diarias).filter((val) => val === dt.id).length * weight;
-
+                            const monthTotal = (totalsByType.get(dt.id) || 0) * weight;
                             const expected = getExpectedQuota(dt, year, month);
                             const diff = monthTotal - expected;
+                            const targetSet = targetDaysByTypeId.get(dt.id);
 
                             return (
-                                <tr key={dt.id} className="hover:bg-surface-hover group transition-colors">
+                                <tr key={dt.id} className="hover:bg-surface-hover group">
                                     <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-20 group-hover:bg-surface-hover">
                                         {canEdit && (
-                                            <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100">
                                                 <button
                                                     onClick={() => onEdit(dt)}
                                                     className="p-1 hover:text-foreground text-secondary cursor-pointer"
@@ -141,27 +196,10 @@ export const DiariaSummary = ({
                                         </div>
                                     </td>
 
-                                    {Array.from({ length: daysInMonth }, (_, i) => {
-                                        const day = i + 1;
-                                        const date = new Date(year, month - 1, day);
-                                        const weekday = date.getDay();
-
-                                        let isTargetDay = false;
-                                        if (dt.specific_days && dt.specific_days.length > 0) {
-                                            const specificDates = dt.specific_days.split(',').map(Number);
-                                            if (specificDates.includes(day)) isTargetDay = true;
-                                        } else {
-                                            const mask = dt.days_mask
-                                                ? dt.days_mask.split(',').map(Number)
-                                                : [0, 1, 2, 3, 4, 5, 6];
-                                            if (mask.includes(weekday)) isTargetDay = true;
-                                        }
-
+                                    {daysArray.map((day) => {
+                                        const isTargetDay = Boolean(targetSet?.has(day));
                                         const required = isTargetDay ? dt.personnel_count || 1 : 0;
-                                        const count = Object.keys(diarias).filter((key) => {
-                                            const d = key.slice(key.lastIndexOf('-') + 1);
-                                            return parseInt(d, 10) === day && diarias[key] === dt.id;
-                                        }).length;
+                                        const count = countsByTypeDay.get(`${dt.id}|${day}`) || 0;
 
                                         const isDeficit = isTargetDay && count < required;
                                         const isComplete = isTargetDay && count >= required && count > 0;
@@ -170,7 +208,7 @@ export const DiariaSummary = ({
                                             <td
                                                 key={day}
                                                 className={cn(
-                                                    'p-0 border-r border-border/20 text-center h-8 transition-colors font-mono',
+                                                    'p-0 border-r border-border/20 text-center h-8 font-mono',
                                                     count > 0
                                                         ? 'bg-amber-500/10 text-amber-500 font-bold'
                                                         : 'text-secondary/35',
@@ -181,7 +219,7 @@ export const DiariaSummary = ({
                                                 )}
                                                 title={isTargetDay ? `Meta: ${required} | Realizado: ${count}` : ''}
                                             >
-                                                {count || 0}
+                                                {count}
                                             </td>
                                         );
                                     })}
@@ -207,3 +245,5 @@ export const DiariaSummary = ({
         </div>
     );
 };
+
+export const DiariaSummary = memo(DiariaSummaryComponent);

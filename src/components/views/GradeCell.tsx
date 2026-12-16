@@ -1,158 +1,79 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
-import { checkShiftConflict } from '../../logic/conflictService';
-import { useAuth } from '../../context/AuthContext';
-import { ScheduleBlock } from '../../types';
+import { DiariaType, ScheduleBlockReason } from '../../types';
 
-interface GradeCellProps {
+export interface GradeCellProps {
     personId: string;
     day: number;
     value: string;
+    diariaTypeId: string | null;
+    diariaAbbrev: string;
+    diariaName: string;
     isOrdinaryDuty: boolean;
-    officeService: { start: number, end: number } | null;
+    officeStart: number | null;
+    officeEnd: number | null;
     isWeekend: boolean;
     isHighlighted: boolean;
-    diariaTypeId: string | null;
-    diariaTypes: any[];
-    shiftTypes: any[];
-    pjesSchedules: Record<string, string>;
-    ordinaryOperationalDays: Record<string, number[]>;
-    ordinaryOfficeServices: Record<string, Record<number, { start: number, end: number }>>;
-    diariaSchedules: Record<string, string>;
-    manualBlock?: ScheduleBlock | null;
-    scheduleBlocks?: Record<string, ScheduleBlock>;
+    blockReason: ScheduleBlockReason | null;
+    blockNote: string | null;
     viewMode: 'PJES' | 'DIARIAS' | 'AMBOS';
-    onUpdatePJES: (val: string) => void;
-    onUpdateDiaria: (typeId: string | null) => void;
-    onToggleBlock?: (shouldBlock: boolean) => void;
+    canEdit: boolean;
+    diariaTypes: DiariaType[];
+    onCommitPjes: (personId: string, day: number, rawVal: string) => boolean;
+    onCommitDiaria: (
+        personId: string,
+        day: number,
+        rawAbbrOrId: string | null,
+        byAbbrev?: boolean
+    ) => boolean;
+    onToggleBlock: (personId: string, day: number, shouldBlock: boolean) => void;
 }
 
-export const GradeCell = ({
+const GradeCellComponent: React.FC<GradeCellProps> = ({
     personId,
     day,
     value,
+    diariaTypeId,
+    diariaAbbrev,
+    diariaName,
     isOrdinaryDuty,
-    officeService,
+    officeStart,
+    officeEnd,
     isWeekend,
     isHighlighted,
-    diariaTypeId,
-    diariaTypes,
-    shiftTypes,
-    pjesSchedules,
-    ordinaryOperationalDays,
-    ordinaryOfficeServices,
-    diariaSchedules,
-    manualBlock = null,
-    scheduleBlocks,
+    blockReason,
+    blockNote,
     viewMode,
-    onUpdatePJES,
-    onUpdateDiaria,
-    onToggleBlock
-}: GradeCellProps) => {
-    const [localValue, setLocalValue] = useState(value);
-    const { canEditTab } = useAuth();
-    const canEdit = canEditTab('pjes-grade');
+    canEdit,
+    diariaTypes,
+    onCommitPjes,
+    onCommitDiaria,
+    onToggleBlock,
+}) => {
+    const [isEditing, setIsEditing] = useState(false);
+    const [isHovered, setIsHovered] = useState(false);
+    const [draftValue, setDraftValue] = useState('');
+    const inputRef = useRef<HTMLInputElement | null>(null);
 
-    // Sync local state when the prop changes (e.g., from robot or other source)
+    const displayValue = viewMode === 'DIARIAS' ? diariaAbbrev : value;
+
     useEffect(() => {
-        if (viewMode === 'DIARIAS') {
-            const dt = diariaTypes.find(t => t.id === diariaTypeId);
-            setLocalValue(dt?.abbreviation || '');
-        } else {
-            setLocalValue(value);
-        }
-    }, [value, diariaTypeId, viewMode, diariaTypes]);
-
-    const handlePJESUpdate = (newVal: string) => {
-        if (!newVal) {
-            onUpdatePJES('');
-            return;
-        }
-
-        const st = shiftTypes.find(s => s.abbreviation === newVal);
-        if (st) {
-            // Check conflict except with itself
-            const tempSchedules = { ...pjesSchedules };
-            delete tempSchedules[`${personId}-${day}`];
-
-            const conflict = checkShiftConflict(
-                personId, day, st.start_time, st.end_time,
-                tempSchedules, diariaSchedules, shiftTypes, diariaTypes,
-                ordinaryOperationalDays, ordinaryOfficeServices, scheduleBlocks
-            );
-
-            if (conflict.hasConflict) {
-                alert(`Impossível escalar: ${conflict.reason}`);
-                setLocalValue(value); // Revert to previous value
-                return;
-            }
-        }
-        onUpdatePJES(newVal);
-    };
-
-    const handleDiariaUpdate = (typeId: string | null) => {
-        if (typeId === null) {
-            onUpdateDiaria(null);
-            return;
-        }
-
-        const dt = diariaTypes.find(t => t.id === typeId);
-        if (dt) {
-            // Check conflict except with itself (if it was already a diária)
-            const tempDiarias = { ...diariaSchedules };
-            delete tempDiarias[`${personId}-${day}`];
-
-            const conflict = checkShiftConflict(
-                personId, day, dt.start_time || "00:00", dt.end_time || "23:59",
-                pjesSchedules, tempDiarias, shiftTypes, diariaTypes,
-                ordinaryOperationalDays, ordinaryOfficeServices, scheduleBlocks
-            );
-
-            if (conflict.hasConflict) {
-                alert(`Impossível lançar diária: ${conflict.reason}`);
-                const prevDt = diariaTypes.find(t => t.id === diariaTypeId);
-                setLocalValue(prevDt?.abbreviation || '');
-                return;
-            }
-        }
-        onUpdateDiaria(typeId);
-    };
-
-    const handleBlur = (newVal: string) => {
-        const cleanVal = newVal.trim().toUpperCase();
-        if (cleanVal === 'X') {
-            if (canEdit && onToggleBlock) {
-                onToggleBlock(true);
-            }
-            setLocalValue('');
-            return;
-        }
-
-        if (viewMode === 'DIARIAS') {
-            if (!cleanVal) {
-                handleDiariaUpdate(null);
-            } else {
-                const dt = diariaTypes.find(t => t.abbreviation === cleanVal);
-                if (dt) {
-                    handleDiariaUpdate(dt.id);
-                } else {
-                    alert(`Modalidade de diária não encontrada: ${cleanVal}`);
-                    const prevDt = diariaTypes.find(t => t.id === diariaTypeId);
-                    setLocalValue(prevDt?.abbreviation || '');
-                }
-            }
-        } else {
-            // PJES or AMBOS (Ambos keeps PJES priority for manual text input)
-            handlePJESUpdate(cleanVal);
-        }
-    };
+        if (!isEditing) return;
+        setDraftValue(displayValue);
+        const timer = window.requestAnimationFrame(() => {
+            inputRef.current?.select();
+        });
+        return () => window.cancelAnimationFrame(timer);
+    }, [isEditing, displayValue]);
 
     if (isOrdinaryDuty) {
         return (
-            <td className={cn(
-                "p-0 border-r border-border/30 relative w-8 h-8 select-none cursor-not-allowed italic bg-surface-hover/50",
-                isWeekend && "bg-warning/10"
-            )}>
+            <td
+                className={cn(
+                    'p-0 border-r border-border/30 relative w-8 h-8 select-none cursor-not-allowed italic bg-surface-hover/50',
+                    isWeekend && 'bg-warning/10'
+                )}
+            >
                 <div
                     className="w-full h-full flex items-center justify-center text-secondary/50 font-bold text-xs"
                     title="Escala Ordinária (24h)"
@@ -163,24 +84,26 @@ export const GradeCell = ({
         );
     }
 
-    if (manualBlock && manualBlock.reason !== 'PERMUTA_SAI') {
+    if (blockReason && blockReason !== 'PERMUTA_SAI') {
         const defaultReasonText =
-            manualBlock.reason === 'PERMUTA_ENTRA'
+            blockReason === 'PERMUTA_ENTRA'
                 ? 'Permuta declarada (X)'
                 : 'Dia bloqueado manualmente (X - Não escalar)';
-        const blockTitle = `${manualBlock.note || defaultReasonText}${canEdit ? ' · Clique ou botão direito para liberar' : ''}`;
+        const blockTitle = `${blockNote || defaultReasonText}${
+            canEdit ? ' · Clique ou botão direito para liberar' : ''
+        }`;
         return (
             <td
-                onClick={() => canEdit && onToggleBlock?.(false)}
+                onClick={() => canEdit && onToggleBlock(personId, day, false)}
                 onContextMenu={(e) => {
                     e.preventDefault();
-                    if (canEdit) onToggleBlock?.(false);
+                    if (canEdit) onToggleBlock(personId, day, false);
                 }}
                 title={blockTitle}
                 className={cn(
-                    "p-0 border-r border-border/30 relative w-8 h-8 select-none bg-rose-500/12 transition-colors",
-                    isWeekend && "bg-rose-500/15",
-                    canEdit ? "cursor-pointer hover:bg-rose-500/22" : "cursor-default"
+                    'p-0 border-r border-border/30 relative w-8 h-8 select-none bg-rose-500/12',
+                    isWeekend && 'bg-rose-500/15',
+                    canEdit ? 'cursor-pointer hover:bg-rose-500/22' : 'cursor-default'
                 )}
             >
                 <div className="w-full h-full flex items-center justify-center text-rose-500 font-extrabold text-xs">
@@ -190,75 +113,139 @@ export const GradeCell = ({
         );
     }
 
-    const currentDiaria = diariaTypes.find(dt => dt.id === diariaTypeId);
+    const commitEdit = () => {
+        const cleanVal = draftValue.trim().toUpperCase();
+        setIsEditing(false);
+
+        if (cleanVal === displayValue) return;
+
+        if (cleanVal === 'X') {
+            if (canEdit) onToggleBlock(personId, day, true);
+            return;
+        }
+
+        if (viewMode === 'DIARIAS') {
+            onCommitDiaria(personId, day, cleanVal || null, true);
+        } else {
+            onCommitPjes(personId, day, cleanVal);
+        }
+    };
+
+    const hasOffice = officeStart !== null && officeEnd !== null;
+    const officeTitle = hasOffice
+        ? `Expediente (${Math.floor(officeStart / 60)}:${String(officeStart % 60).padStart(
+              2,
+              '0'
+          )} - ${Math.floor(officeEnd / 60)}:${String(officeEnd % 60).padStart(2, '0')})`
+        : undefined;
 
     return (
         <td
+            onMouseEnter={canEdit ? () => setIsHovered(true) : undefined}
+            onMouseLeave={canEdit ? () => setIsHovered(false) : undefined}
             onContextMenu={(e) => {
-                if (!canEdit || !onToggleBlock) return;
+                if (!canEdit) return;
                 e.preventDefault();
-                onToggleBlock(true);
+                onToggleBlock(personId, day, true);
             }}
             className={cn(
-                "p-0 border-r border-border/30 relative group/cell h-8",
-                isWeekend && "bg-warning/5",
-                officeService && "bg-primary/5",
-                isHighlighted && "bg-primary/25 ring-1 ring-inset ring-primary z-10"
+                'p-0 border-r border-border/30 relative h-8 w-8',
+                isWeekend && 'bg-warning/5',
+                hasOffice && 'bg-primary/5',
+                isHighlighted && 'bg-primary/25 ring-1 ring-inset ring-primary z-10'
             )}
         >
-            {officeService && (
+            {hasOffice && (
                 <div
                     className="absolute top-0.5 right-0.5 text-[8px] font-bold text-primary/50 select-none pointer-events-none"
-                    title={`Expediente (${Math.floor(officeService.start / 60)}:${String(officeService.start % 60).padStart(2, '0')} - ${Math.floor(officeService.end / 60)}:${String(officeService.end % 60).padStart(2, '0')})`}
+                    title={officeTitle}
                 >
                     EXP
                 </div>
             )}
 
-            {/* Diária Marker / Toggle */}
             {diariaTypeId ? (
                 <div
-                    onClick={() => canEdit && handleDiariaUpdate(null)}
+                    onClick={() => canEdit && onCommitDiaria(personId, day, null, false)}
                     className={cn(
-                        "absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber-500 border-l-transparent z-30",
-                        canEdit ? "cursor-pointer hover:border-t-danger" : "cursor-default",
-                        "transition-colors",
-                        viewMode !== 'PJES' && "opacity-0"
+                        'absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber-500 border-l-transparent z-30',
+                        canEdit ? 'cursor-pointer hover:border-t-danger' : 'cursor-default',
+                        viewMode !== 'PJES' && 'opacity-0 pointer-events-none'
                     )}
-                    title={`Diária: ${currentDiaria?.name}${canEdit ? ' (Clique para remover)' : ''}`}
+                    title={`Diária: ${diariaName}${canEdit ? ' (Clique para remover)' : ''}`}
                 />
-            ) : canEdit && (viewMode === 'DIARIAS' || viewMode === 'AMBOS') && (
-                <div className="absolute top-0 right-0 z-30 opacity-0 group-hover/cell:opacity-100 transition-opacity">
-                    <select
-                        className="w-4 h-4 bg-transparent border-none cursor-pointer text-[8px] text-amber-500 font-bold focus:outline-none appearance-none"
-                        onChange={(e) => handleDiariaUpdate(e.target.value || null)}
-                        value=""
-                        title="Adicionar Diária"
-                    >
-                        <option value="">+</option>
-                        {diariaTypes.map(dt => <option key={dt.id} value={dt.id}>{dt.abbreviation}</option>)}
-                    </select>
-                </div>
+            ) : (
+                isHovered &&
+                canEdit &&
+                (viewMode === 'DIARIAS' || viewMode === 'AMBOS') && (
+                    <div className="absolute top-0 right-0 z-30">
+                        <select
+                            className="w-4 h-4 bg-transparent border-none cursor-pointer text-[8px] text-amber-500 font-bold focus:outline-none appearance-none"
+                            onChange={(e) => {
+                                onCommitDiaria(personId, day, e.target.value || null, false);
+                                setIsHovered(false);
+                            }}
+                            value=""
+                            title="Adicionar Diária"
+                        >
+                            <option value="">+</option>
+                            {diariaTypes.map((dt) => (
+                                <option key={dt.id} value={dt.id}>
+                                    {dt.abbreviation}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )
             )}
 
-            {/* Main Content (PJES / DIARIA Input) */}
-            <div className="w-full h-full relative group/cell">
+            {isEditing ? (
                 <input
+                    ref={inputRef}
+                    autoFocus
                     maxLength={4}
                     placeholder="-"
-                    list={viewMode === 'DIARIAS' ? "diaria-codes" : "pjes-codes"}
-                    value={localValue}
-                    onChange={(e) => setLocalValue(e.target.value.toUpperCase())}
-                    disabled={!canEdit}
+                    list={viewMode === 'DIARIAS' ? 'diaria-codes' : 'pjes-codes'}
+                    value={draftValue}
+                    onChange={(e) => setDraftValue(e.target.value.toUpperCase())}
+                    onBlur={commitEdit}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            (e.target as HTMLInputElement).blur();
+                        } else if (e.key === 'Escape') {
+                            setIsEditing(false);
+                        }
+                    }}
                     className={cn(
-                        "w-full h-8 bg-transparent text-center focus:bg-primary/15 focus:outline-none border-none placeholder:text-secondary/30 uppercase text-[10px] transition-all relative z-20 disabled:cursor-not-allowed",
-                        viewMode === 'DIARIAS' ? "text-amber-500 font-bold" : "text-foreground font-semibold",
-                        diariaTypeId && viewMode === 'PJES' && "border-b-2 border-amber-500/50"
+                        'w-full h-8 bg-primary/15 text-center focus:outline-none border-none uppercase text-[10px] relative z-20',
+                        viewMode === 'DIARIAS'
+                            ? 'text-amber-500 font-bold'
+                            : 'text-foreground font-semibold',
+                        diariaTypeId && viewMode === 'PJES' && 'border-b-2 border-amber-500/50'
                     )}
-                    onBlur={() => handleBlur(localValue)}
-                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                 />
-            </div>
+            ) : (
+                <div
+                    tabIndex={canEdit ? 0 : -1}
+                    role={canEdit ? 'button' : undefined}
+                    onClick={() => canEdit && setIsEditing(true)}
+                    onFocus={() => canEdit && setIsEditing(true)}
+                    className={cn(
+                        'w-full h-8 flex items-center justify-center text-center uppercase text-[10px] select-none relative z-20',
+                        canEdit ? 'cursor-text hover:bg-primary/10' : 'cursor-not-allowed',
+                        !displayValue
+                            ? 'text-secondary/30'
+                            : viewMode === 'DIARIAS'
+                            ? 'text-amber-500 font-bold'
+                            : 'text-foreground font-semibold',
+                        diariaTypeId && viewMode === 'PJES' && 'border-b-2 border-amber-500/50'
+                    )}
+                >
+                    {displayValue || '-'}
+                </div>
+            )}
         </td>
     );
 };
+
+export const GradeCell = memo(GradeCellComponent);

@@ -37,6 +37,11 @@ Documento de acompanhamento das melhorias levantadas na auditoria geral de **16/
 - Criada a 15ª ferramenta MCP **`importar_lancamentos_em_lote`** ([`mcp-server/src/tools/bulkTools.ts`](../mcp-server/src/tools/bulkTools.ts) + `applyBulkImport` em `firestoreData.ts`).
 - Aceita até **250 lançamentos por chamada** (`PJES`, `DIARIA`, `BLOQUEIO_X`), grava em `db.batch()` (chunks de 400), gera **1 único `audit_log` consolidado** e, por padrão (`permitir_conflitos_e_excesso_cota: true`), grava mesmo quando há conflitos ou estouro de cota retornando `alertas_de_conflito` para conferência no site.
 
+### E. Otimização de Performance e Fluidez da Grade PJES (`PjesGradeView`)
+- **Updates otimistas com rollback:** [`useSchedules.ts`](../src/hooks/useSchedules.ts), [`useDiariaSchedules.ts`](../src/hooks/useDiariaSchedules.ts) e [`useScheduleBlocks.ts`](../src/hooks/useScheduleBlocks.ts) passam a refletir cliques/digitações instantaneamente (`0 ms`) com reversão automática em caso de erro de rede.
+- **DOM leve + `React.memo` na célula ([`GradeCell.tsx`](../src/components/views/GradeCell.tsx)):** substituídos ~3.100 `<input list>` + `<select>` ativos por células estáticas ultraleves com montagem de `<input>`/`<select>` apenas sob demanda (ao clicar/focar ou passar o mouse), removendo também `useAuth()` por célula.
+- **Pré-cálculos O(K) e callbacks estáveis ([`PjesGradeView.tsx`](../src/components/views/PjesGradeView.tsx), [`PjesTotalsSection.tsx`](../src/components/views/pjes/PjesTotalsSection.tsx), [`DiariaSummary.tsx`](../src/components/views/DiariaSummary.tsx)):** contagens mensais, dias de fim de semana, readiness do efetivo e metas por modalidade pré-computadas em `useMemo`, além de remoção do `animate-pulse` contínuo na GPU e memoização das tabelas de resumo.
+
 ---
 
 ## 2. Backlog Pausado — O que Fazer Quando Retomarmos

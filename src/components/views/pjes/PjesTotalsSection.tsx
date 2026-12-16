@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { ScheduleMap, ShiftType } from '../../../types';
 import { cn } from '../../../lib/utils';
@@ -19,7 +19,7 @@ interface PjesTotalsSectionProps {
     onDeleteShiftType: (id: string) => void;
 }
 
-export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
+const PjesTotalsSectionComponent: React.FC<PjesTotalsSectionProps> = ({
     shiftTypes,
     filteredSchedules,
     daysInMonth,
@@ -33,6 +33,69 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
     onEditShiftType,
     onDeleteShiftType,
 }) => {
+    const daysArray = useMemo(
+        () => Array.from({ length: daysInMonth }, (_, i) => i + 1),
+        [daysInMonth]
+    );
+
+    const weekdays = useMemo(() => {
+        const arr = new Array<number>(daysInMonth + 1).fill(0);
+        for (let d = 1; d <= daysInMonth; d++) {
+            arr[d] = new Date(year, month - 1, d).getDay();
+        }
+        return arr;
+    }, [year, month, daysInMonth]);
+
+    const { countsByAbbrevDay, totalsByAbbrev, dailyTotals } = useMemo(() => {
+        const byAbbrevDay = new Map<string, number>();
+        const byAbbrev = new Map<string, number>();
+        const perDay = new Array<number>(daysInMonth + 1).fill(0);
+
+        for (const [key, rawAbbrev] of Object.entries(filteredSchedules)) {
+            const abbrev = (rawAbbrev || '').trim();
+            if (!abbrev) continue;
+            const lastDash = key.lastIndexOf('-');
+            if (lastDash <= 0) continue;
+            const day = parseInt(key.slice(lastDash + 1), 10);
+            if (!Number.isInteger(day) || day < 1 || day > daysInMonth) continue;
+
+            const cellKey = `${abbrev}|${day}`;
+            byAbbrevDay.set(cellKey, (byAbbrevDay.get(cellKey) || 0) + 1);
+            byAbbrev.set(abbrev, (byAbbrev.get(abbrev) || 0) + 1);
+            perDay[day]++;
+        }
+
+        return {
+            countsByAbbrevDay: byAbbrevDay,
+            totalsByAbbrev: byAbbrev,
+            dailyTotals: perDay,
+        };
+    }, [filteredSchedules, daysInMonth]);
+
+    const targetDaysByShiftId = useMemo(() => {
+        const map = new Map<string, Set<number>>();
+        for (const st of shiftTypes) {
+            const set = new Set<number>();
+            if (st.specific_days && st.specific_days.length > 0) {
+                for (const raw of st.specific_days.split(',')) {
+                    const n = Number(raw);
+                    if (n >= 1 && n <= daysInMonth) set.add(n);
+                }
+            } else {
+                const maskSet = new Set(
+                    st.days_mask
+                        ? st.days_mask.split(',').map(Number)
+                        : [0, 1, 2, 3, 4, 5, 6]
+                );
+                for (let d = 1; d <= daysInMonth; d++) {
+                    if (maskSet.has(weekdays[d])) set.add(d);
+                }
+            }
+            map.set(st.id, set);
+        }
+        return map;
+    }, [shiftTypes, daysInMonth, weekdays]);
+
     return (
         <div className={cn('flex flex-col', hidden && 'hidden')}>
             <div className="px-4 py-2 bg-elevated flex items-center justify-between border-b border-border gap-3">
@@ -72,15 +135,15 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
                                 Meta / Real / Saldo
                             </th>
 
-                            {Array.from({ length: daysInMonth }, (_, i) => (
+                            {daysArray.map((day) => (
                                 <th
-                                    key={i + 1}
+                                    key={day}
                                     className={cn(
                                         'px-0 py-2 border-b border-r border-border text-center text-secondary w-8 font-semibold',
-                                        isWeekend(i + 1) && 'bg-warning/10'
+                                        isWeekend(day) && 'bg-warning/10'
                                     )}
                                 >
-                                    {i + 1}
+                                    {day}
                                 </th>
                             ))}
                         </tr>
@@ -89,25 +152,23 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
                     <tbody className="divide-y divide-border/40">
                         {shiftTypes.map((st) => {
                             const weight = getShiftWeight(st);
-                            const monthTotal =
-                                Object.values(filteredSchedules).filter((val) => val === st.abbreviation)
-                                    .length * weight;
-
+                            const monthTotal = (totalsByAbbrev.get(st.abbreviation) || 0) * weight;
                             const expected = getExpectedQuota(st, year, month);
                             const diff = monthTotal - expected;
                             const isHighlighted = highlightAbbrev === st.abbreviation;
+                            const targetSet = targetDaysByShiftId.get(st.id);
 
                             return (
                                 <tr
                                     key={st.id}
                                     className={cn(
-                                        'hover:bg-surface-hover group transition-colors',
+                                        'hover:bg-surface-hover group',
                                         isHighlighted && 'bg-primary/10 border-l-4 border-l-primary'
                                     )}
                                 >
                                     <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-20 group-hover:bg-surface-hover">
                                         {canEdit && (
-                                            <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100">
                                                 <button
                                                     type="button"
                                                     onClick={() => onEditShiftType(st)}
@@ -166,27 +227,10 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
                                         </div>
                                     </td>
 
-                                    {Array.from({ length: daysInMonth }, (_, i) => {
-                                        const day = i + 1;
-                                        const date = new Date(year, month - 1, day);
-                                        const weekday = date.getDay();
-
-                                        let isTargetDay = false;
-                                        if (st.specific_days && st.specific_days.length > 0) {
-                                            const specificDates = st.specific_days.split(',').map(Number);
-                                            if (specificDates.includes(day)) isTargetDay = true;
-                                        } else {
-                                            const mask = st.days_mask
-                                                ? st.days_mask.split(',').map(Number)
-                                                : [0, 1, 2, 3, 4, 5, 6];
-                                            if (mask.includes(weekday)) isTargetDay = true;
-                                        }
-
+                                    {daysArray.map((day) => {
+                                        const isTargetDay = Boolean(targetSet?.has(day));
                                         const required = isTargetDay ? st.personnel_count || 1 : 0;
-                                        const count = Object.keys(filteredSchedules).filter((key) => {
-                                            const d = key.slice(key.lastIndexOf('-') + 1);
-                                            return parseInt(d, 10) === day && filteredSchedules[key] === st.abbreviation;
-                                        }).length;
+                                        const count = countsByAbbrevDay.get(`${st.abbreviation}|${day}`) || 0;
 
                                         const isDeficit = isTargetDay && count < required;
                                         const isComplete = isTargetDay && count >= required && count > 0;
@@ -195,17 +239,17 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
                                             <td
                                                 key={day}
                                                 className={cn(
-                                                    'p-0 border-r border-border/20 text-center h-8 transition-colors font-mono',
+                                                    'p-0 border-r border-border/20 text-center h-8 font-mono',
                                                     isComplete
                                                         ? 'bg-emerald-500/12 text-emerald-500 font-bold'
                                                         : isDeficit
-                                                            ? 'bg-rose-500/15 text-rose-500 font-bold animate-pulse'
+                                                            ? 'bg-rose-500/15 text-rose-500 font-bold ring-1 ring-inset ring-rose-500/30'
                                                             : 'text-secondary/35',
                                                     isWeekend(day) && 'bg-warning/5'
                                                 )}
                                                 title={isDeficit ? `Vagas não preenchidas: ${count}/${required}` : ''}
                                             >
-                                                {count || 0}
+                                                {count}
                                             </td>
                                         );
                                     })}
@@ -221,24 +265,17 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
                                 Total de Policiais em Atividade PJES (Diário)
                             </td>
 
-                            {Array.from({ length: daysInMonth }, (_, i) => {
-                                const dailyTotal = Object.keys(filteredSchedules).filter((key) => {
-                                    const day = key.slice(key.lastIndexOf('-') + 1);
-                                    return parseInt(day, 10) === i + 1 && filteredSchedules[key] !== '';
-                                }).length;
-
-                                return (
-                                    <td
-                                        key={i + 1}
-                                        className={cn(
-                                            'text-center font-bold font-mono text-foreground bg-elevated border-r border-border/20',
-                                            isWeekend(i + 1) && 'bg-warning/15'
-                                        )}
-                                    >
-                                        {dailyTotal}
-                                    </td>
-                                );
-                            })}
+                            {daysArray.map((day) => (
+                                <td
+                                    key={day}
+                                    className={cn(
+                                        'text-center font-bold font-mono text-foreground bg-elevated border-r border-border/20',
+                                        isWeekend(day) && 'bg-warning/15'
+                                    )}
+                                >
+                                    {dailyTotals[day] || 0}
+                                </td>
+                            ))}
                         </tr>
                     </tbody>
                 </table>
@@ -246,3 +283,5 @@ export const PjesTotalsSection: React.FC<PjesTotalsSectionProps> = ({
         </div>
     );
 };
+
+export const PjesTotalsSection = memo(PjesTotalsSectionComponent);

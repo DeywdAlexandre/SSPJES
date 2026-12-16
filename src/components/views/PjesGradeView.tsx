@@ -14,7 +14,7 @@ import {
     getRankWeight,
 } from '../../types';
 import { cn } from '../../lib/utils';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DiariaSummary } from './DiariaSummary';
 import { GradeCell } from './GradeCell';
 import { DiariaTypeModal } from '../DiariaTypeModal';
@@ -23,6 +23,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { PjesTotalsSection } from './pjes/PjesTotalsSection';
 import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
+import { checkShiftConflict } from '../../logic/conflictService';
 
 interface ScheduleBlockMethods {
     blocks: Record<string, ScheduleBlock>;
@@ -340,27 +341,234 @@ export const PjesGradeView = ({
     }, [schedules, volunteerPersonnel]);
 
     const [year, month] = currentMonth.split('-').map(Number);
-    const daysInMonth = new Date(year, month, 0).getDate();
-    const monthLabel = new Date(year, month - 1, 1).toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+    const daysInMonth = useMemo(() => new Date(year, month, 0).getDate(), [year, month]);
+    const monthLabel = useMemo(
+        () => new Date(year, month - 1, 1).toLocaleString('pt-BR', { month: 'long', year: 'numeric' }),
+        [year, month]
+    );
+    const daysArray = useMemo(
+        () => Array.from({ length: daysInMonth }, (_, i) => i + 1),
+        [daysInMonth]
+    );
+    const weekendDays = useMemo(() => {
+        const arr = new Array<boolean>(daysInMonth + 1).fill(false);
+        for (let d = 1; d <= daysInMonth; d++) {
+            const dow = new Date(year, month - 1, d).getDay();
+            arr[d] = dow === 0 || dow === 6;
+        }
+        return arr;
+    }, [year, month, daysInMonth]);
 
-    const isWeekend = (day: number) => {
-        const date = new Date(year, month - 1, day);
-        const dayOfWeek = date.getDay();
-        return dayOfWeek === 0 || dayOfWeek === 6;
+    const isWeekend = useCallback((day: number) => Boolean(weekendDays[day]), [weekendDays]);
+
+    const shiftWeightMap = useMemo(() => {
+        const map = new Map<string, number>();
+        for (const st of shiftTypes) {
+            const parseMin = (str: string) => {
+                const [h, m] = (str || '').toLowerCase().replace('h', ':').split(':').map(Number);
+                return (h || 0) * 60 + (m || 0);
+            };
+            const start = parseMin(st.start_time);
+            const end = parseMin(st.end_time);
+            const duration = end <= start ? 1440 - start + end : end - start;
+            map.set(st.abbreviation, duration > 1320 ? 2 : 1);
+        }
+        return map;
+    }, [shiftTypes]);
+
+    const diariaMetaMap = useMemo(() => {
+        const map = new Map<string, { abbreviation: string; name: string }>();
+        for (const dt of diariaData.diariaTypes || []) {
+            map.set(dt.id, { abbreviation: dt.abbreviation || '', name: dt.name || '' });
+        }
+        return map;
+    }, [diariaData.diariaTypes]);
+
+    const { pjesCountByPerson, diariaCountByPerson } = useMemo(() => {
+        const pjesCounts = new Map<string, number>();
+        for (const [key, rawVal] of Object.entries(schedules)) {
+            const val = (rawVal || '').trim();
+            if (!val) continue;
+            const lastDash = key.lastIndexOf('-');
+            if (lastDash <= 0) continue;
+            const pid = key.slice(0, lastDash);
+            const w = shiftWeightMap.get(val) || 0;
+            pjesCounts.set(pid, (pjesCounts.get(pid) || 0) + w);
+        }
+
+        const diariaCounts = new Map<string, number>();
+        for (const [key, rawVal] of Object.entries(diariaSchedules.diarias || {})) {
+            if (!rawVal) continue;
+            const lastDash = key.lastIndexOf('-');
+            if (lastDash <= 0) continue;
+            const pid = key.slice(0, lastDash);
+            diariaCounts.set(pid, (diariaCounts.get(pid) || 0) + 1);
+        }
+
+        return { pjesCountByPerson: pjesCounts, diariaCountByPerson: diariaCounts };
+    }, [schedules, diariaSchedules.diarias, shiftWeightMap]);
+
+    const readinessByPerson = useMemo(() => {
+        const map = new Map<string, ReturnType<typeof resolvePersonReadiness>>();
+        for (const p of volunteerPersonnel) {
+            map.set(p.id, resolvePersonReadiness(p, vacations, absences, currentMonth));
+        }
+        return map;
+    }, [volunteerPersonnel, vacations, absences, currentMonth]);
+
+    const ordinaryOperationalDaySetByPerson = useMemo(() => {
+        const map = new Map<string, Set<number>>();
+        for (const [pid, days] of Object.entries(ordinaryOperationalDays)) {
+            map.set(pid, new Set(days));
+        }
+        return map;
+    }, [ordinaryOperationalDays]);
+
+    const latestRef = useRef({
+        schedules,
+        diarias: diariaSchedules.diarias as Record<string, string>,
+        scheduleBlocks,
+        shiftTypes,
+        diariaTypes: (diariaData.diariaTypes || []) as any[],
+        ordinaryOperationalDays,
+        ordinaryOfficeServices,
+        canEdit,
+        handleUpdateSchedule,
+        handleUpdateDiaria: diariaSchedules.handleUpdateDiaria as (pId: string, d: number, typeId: string | null) => Promise<void>,
+        handleToggleBlock,
+    });
+    latestRef.current = {
+        schedules,
+        diarias: diariaSchedules.diarias || {},
+        scheduleBlocks,
+        shiftTypes,
+        diariaTypes: diariaData.diariaTypes || [],
+        ordinaryOperationalDays,
+        ordinaryOfficeServices,
+        canEdit,
+        handleUpdateSchedule,
+        handleUpdateDiaria: diariaSchedules.handleUpdateDiaria,
+        handleToggleBlock,
     };
 
-    const getShiftWeightLocal = (abbrev: string) => {
-        const st = shiftTypes.find(s => s.abbreviation === abbrev);
-        if (!st) return 0;
-        const timeToMin = (str: string) => {
-            const [h, m] = str.toLowerCase().replace('h', ':').split(':').map(Number);
-            return h * 60 + (m || 0);
-        };
-        const start = timeToMin(st.start_time);
-        const end = timeToMin(st.end_time);
-        const duration = end <= start ? 1440 - start + end : end - start;
-        return duration > 1320 ? 2 : 1;
-    };
+    const onCommitPjes = useCallback((personId: string, day: number, rawVal: string): boolean => {
+        const ctx = latestRef.current;
+        if (!ctx.canEdit) return false;
+        const cleanVal = rawVal.trim().toUpperCase();
+
+        if (!cleanVal) {
+            ctx.handleUpdateSchedule(personId, day, '');
+            return true;
+        }
+
+        const st = ctx.shiftTypes.find((s) => s.abbreviation === cleanVal);
+        if (!st) {
+            ctx.handleUpdateSchedule(personId, day, '');
+            return true;
+        }
+
+        const tempSchedules = { ...ctx.schedules };
+        delete tempSchedules[`${personId}-${day}`];
+        const conflict = checkShiftConflict(
+            personId,
+            day,
+            st.start_time,
+            st.end_time,
+            tempSchedules,
+            ctx.diarias,
+            ctx.shiftTypes,
+            ctx.diariaTypes,
+            ctx.ordinaryOperationalDays,
+            ctx.ordinaryOfficeServices,
+            ctx.scheduleBlocks
+        );
+
+        if (conflict.hasConflict) {
+            alert(`Impossível escalar: ${conflict.reason}`);
+            return false;
+        }
+
+        ctx.handleUpdateSchedule(personId, day, cleanVal);
+        return true;
+    }, []);
+
+    const onCommitDiaria = useCallback(
+        (personId: string, day: number, rawAbbrOrId: string | null, byAbbrev = false): boolean => {
+            const ctx = latestRef.current;
+            if (!ctx.canEdit) return false;
+
+            if (!rawAbbrOrId) {
+                ctx.handleUpdateDiaria(personId, day, null);
+                return true;
+            }
+
+            const dt = byAbbrev
+                ? ctx.diariaTypes.find((t) => t.abbreviation === rawAbbrOrId)
+                : ctx.diariaTypes.find((t) => t.id === rawAbbrOrId);
+
+            if (!dt) {
+                if (byAbbrev) alert(`Modalidade de diária não encontrada: ${rawAbbrOrId}`);
+                return false;
+            }
+
+            const tempDiarias = { ...ctx.diarias };
+            delete tempDiarias[`${personId}-${day}`];
+            const conflict = checkShiftConflict(
+                personId,
+                day,
+                dt.start_time || '00:00',
+                dt.end_time || '23:59',
+                ctx.schedules,
+                tempDiarias,
+                ctx.shiftTypes,
+                ctx.diariaTypes,
+                ctx.ordinaryOperationalDays,
+                ctx.ordinaryOfficeServices,
+                ctx.scheduleBlocks
+            );
+
+            if (conflict.hasConflict) {
+                alert(`Impossível lançar diária: ${conflict.reason}`);
+                return false;
+            }
+
+            ctx.handleUpdateDiaria(personId, day, dt.id);
+            return true;
+        },
+        []
+    );
+
+    const onToggleBlockCell = useCallback((personId: string, day: number, shouldBlock: boolean) => {
+        latestRef.current.handleToggleBlock(personId, day, shouldBlock);
+    }, []);
+
+    const onAddShiftType = useCallback(() => {
+        setEditingShift(null);
+        setShowShiftModal(true);
+    }, [setEditingShift, setShowShiftModal]);
+
+    const onEditShiftType = useCallback(
+        (st: ShiftType) => {
+            setEditingShift(st);
+            setShowShiftModal(true);
+        },
+        [setEditingShift, setShowShiftModal]
+    );
+
+    const onAddDiariaType = useCallback(() => {
+        setEditingDiaria(null);
+        setShowDiariaModal(true);
+    }, []);
+
+    const onEditDiariaType = useCallback((dt: any) => {
+        setEditingDiaria(dt);
+        setShowDiariaModal(true);
+    }, []);
+
+    const onDeleteDiariaType = useCallback(
+        (id: string) => diariaData.handleDeleteDiariaType(id),
+        [diariaData.handleDeleteDiariaType]
+    );
 
     return (
         <div className="space-y-5 pb-8 relative animate-fade-in">
@@ -494,12 +702,12 @@ export const PjesGradeView = ({
                                     Saldo
                                 </th>
 
-                                {Array.from({ length: daysInMonth }, (_, i) => (
-                                    <th key={i + 1} className={cn(
+                                {daysArray.map((day) => (
+                                    <th key={day} className={cn(
                                         'px-0 py-2.5 border-b border-r border-border text-center text-secondary w-8 font-bold',
-                                        isWeekend(i + 1) && 'bg-warning/10 text-amber-500'
+                                        weekendDays[day] && 'bg-warning/10 text-amber-500'
                                     )}>
-                                        {i + 1}
+                                        {day}
                                     </th>
                                 ))}
                             </tr>
@@ -530,17 +738,17 @@ export const PjesGradeView = ({
                                     const isDiariaMode = viewMode === 'DIARIAS' || (viewMode === 'AMBOS' && !!vol?.is_diaria_volunteer && !vol?.is_volunteer);
 
                                     const scheduledCount = isDiariaMode
-                                        ? Object.keys(diariaSchedules.diarias).filter(key => key.startsWith(`${p.id}-`)).length
-                                        : Object.keys(schedules)
-                                            .filter(key => key.startsWith(`${p.id}-`) && schedules[key].trim() !== '')
-                                            .reduce((acc, key) => acc + getShiftWeightLocal(schedules[key]), 0);
+                                        ? diariaCountByPerson.get(p.id) || 0
+                                        : pjesCountByPerson.get(p.id) || 0;
 
                                     const quotaLimit = isDiariaMode ? vol?.diaria_quota_limit : vol?.quota_limit;
                                     const remaining = (quotaLimit || 0) - scheduledCount;
-                                    const readiness = resolvePersonReadiness(p, vacations, absences, currentMonth);
+                                    const readiness = readinessByPerson.get(p.id)!;
+                                    const operSet = ordinaryOperationalDaySetByPerson.get(p.id);
+                                    const personOffice = ordinaryOfficeServices[p.id];
 
                                     return (
-                                        <tr key={p.id} className="hover:bg-surface-hover group transition-colors">
+                                        <tr key={p.id} className="hover:bg-surface-hover group">
                                             <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-30 text-center font-bold text-blue-500 group-hover:bg-surface-hover text-[10px]">
                                                 {p.is_driver === 1 ? (p.cnh_category?.toUpperCase() || 'CNH') : ''}
                                             </td>
@@ -595,40 +803,36 @@ export const PjesGradeView = ({
                                                 {remaining}
                                             </td>
 
-                                            {Array.from({ length: daysInMonth }, (_, i) => {
-                                                const day = i + 1;
-                                                const isOrdinaryDuty = ordinaryOperationalDays[p.id]?.includes(day);
-                                                const officeService = ordinaryOfficeServices[p.id]?.[day];
+                                            {daysArray.map((day) => {
+                                                const cellKey = `${p.id}-${day}`;
+                                                const cellValue = schedules[cellKey] || '';
+                                                const dTypeId = diariaSchedules.diarias[cellKey] || null;
+                                                const dMeta = dTypeId ? diariaMetaMap.get(dTypeId) : undefined;
+                                                const officeService = personOffice?.[day];
+                                                const manualBlock = scheduleBlocks[cellKey];
 
                                                 return (
                                                     <GradeCell
                                                         key={day}
                                                         personId={p.id}
                                                         day={day}
-                                                        value={schedules[`${p.id}-${day}`] || ''}
-                                                        isOrdinaryDuty={isOrdinaryDuty || false}
-                                                        officeService={officeService || null}
-                                                        isWeekend={isWeekend(day)}
-                                                        isHighlighted={highlightAbbrev ? schedules[`${p.id}-${day}`] === highlightAbbrev : false}
-                                                        diariaTypeId={diariaSchedules.diarias[`${p.id}-${day}`] || null}
-                                                        diariaTypes={diariaData.diariaTypes}
-                                                        shiftTypes={shiftTypes}
-                                                        pjesSchedules={schedules}
-                                                        ordinaryOperationalDays={ordinaryOperationalDays}
-                                                        ordinaryOfficeServices={ordinaryOfficeServices}
-                                                        diariaSchedules={diariaSchedules.diarias}
-                                                        manualBlock={scheduleBlocks[`${p.id}-${day}`] || null}
-                                                        scheduleBlocks={scheduleBlocks}
+                                                        value={cellValue}
+                                                        diariaTypeId={dTypeId}
+                                                        diariaAbbrev={dMeta?.abbreviation || ''}
+                                                        diariaName={dMeta?.name || ''}
+                                                        isOrdinaryDuty={Boolean(operSet?.has(day))}
+                                                        officeStart={officeService ? officeService.start : null}
+                                                        officeEnd={officeService ? officeService.end : null}
+                                                        isWeekend={weekendDays[day]}
+                                                        isHighlighted={Boolean(highlightAbbrev && cellValue === highlightAbbrev)}
+                                                        blockReason={manualBlock?.reason || null}
+                                                        blockNote={manualBlock?.note || null}
                                                         viewMode={viewMode}
-                                                        onUpdatePJES={(val) => {
-                                                            if (val && !shiftTypes.some(st => st.abbreviation === val)) {
-                                                                handleUpdateSchedule(p.id, day, '');
-                                                            } else {
-                                                                handleUpdateSchedule(p.id, day, val);
-                                                            }
-                                                        }}
-                                                        onUpdateDiaria={(typeId) => diariaSchedules.handleUpdateDiaria(p.id, day, typeId)}
-                                                        onToggleBlock={(shouldBlock) => handleToggleBlock(p.id, day, shouldBlock)}
+                                                        canEdit={canEdit}
+                                                        diariaTypes={diariaData.diariaTypes}
+                                                        onCommitPjes={onCommitPjes}
+                                                        onCommitDiaria={onCommitDiaria}
+                                                        onToggleBlock={onToggleBlockCell}
                                                     />
                                                 );
                                             })}
@@ -653,14 +857,8 @@ export const PjesGradeView = ({
                     canEdit={canEdit}
                     hidden={viewMode === 'DIARIAS'}
                     isWeekend={isWeekend}
-                    onAddShiftType={() => {
-                        setEditingShift(null);
-                        setShowShiftModal(true);
-                    }}
-                    onEditShiftType={(st) => {
-                        setEditingShift(st);
-                        setShowShiftModal(true);
-                    }}
+                    onAddShiftType={onAddShiftType}
+                    onEditShiftType={onEditShiftType}
                     onDeleteShiftType={handleDeleteShiftType}
                 />
             </div>
@@ -674,15 +872,9 @@ export const PjesGradeView = ({
                     year={year}
                     month={month}
                     isWeekend={isWeekend}
-                    onAdd={() => {
-                        setEditingDiaria(null);
-                        setShowDiariaModal(true);
-                    }}
-                    onEdit={(dt) => {
-                        setEditingDiaria(dt);
-                        setShowDiariaModal(true);
-                    }}
-                    onDelete={(id) => diariaData.handleDeleteDiariaType(id)}
+                    onAdd={onAddDiariaType}
+                    onEdit={onEditDiariaType}
+                    onDelete={onDeleteDiariaType}
                 />
             </div>
 

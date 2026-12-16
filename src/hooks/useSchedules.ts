@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { scheduleService } from '../services';
 import { ScheduleMap } from '../types';
 
@@ -41,23 +41,33 @@ export const useSchedules = (activeTab: string, currentMonth: string, enabled = 
         }
     };
 
-    const handleUpdateSchedule = async (personnelId: string, day: number, value: string) => {
+    const handleUpdateSchedule = useCallback(async (personnelId: string, day: number, value: string) => {
+        const key = `${personnelId}-${day}`;
+        const clean = (value || '').trim().toUpperCase();
+        let previousValue: string | undefined;
+
+        setSchedules(prev => {
+            previousValue = prev[key];
+            if ((previousValue || '') === clean) return prev;
+            const next = { ...prev };
+            if (!clean) delete next[key];
+            else next[key] = clean;
+            return next;
+        });
+
         try {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
-            await scheduleService.updateOrCreate(personnelId, dateIso, value);
-            if (!value) await new Promise(r => setTimeout(r, 50));
-            setSchedules(prev => {
-                const next = { ...prev };
-                const key = `${personnelId}-${day}`;
-                const clean = (value || '').trim().toUpperCase();
-                if (!clean) delete next[key];
-                else next[key] = clean;
-                return next;
-            });
+            await scheduleService.updateOrCreate(personnelId, dateIso, clean);
         } catch (err) {
             console.error("Erro ao salvar escala:", err);
+            setSchedules(prev => {
+                const next = { ...prev };
+                if (previousValue === undefined) delete next[key];
+                else next[key] = previousValue;
+                return next;
+            });
         }
-    };
+    }, [currentMonth]);
 
     // REMOVIDO: Este useEffect causava loops infinitos e corrompia os dados
     // porque tinha `schedules` como dependência, fazendo loadSchedules() toda vez que schedules mudava

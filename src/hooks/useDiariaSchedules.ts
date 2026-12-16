@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { diariaScheduleService } from '../services';
 
 export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
@@ -38,21 +38,33 @@ export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
         }
     };
 
-    const handleUpdateDiaria = async (personnelId: any, day: number, typeId: string | null) => {
+    const handleUpdateDiaria = useCallback(async (personnelId: any, day: number, typeId: string | null) => {
+        const pid = String(personnelId);
+        const key = `${pid}-${day}`;
+        let previousValue: string | undefined;
+
+        setDiarias(prev => {
+            previousValue = prev[key];
+            if ((previousValue || null) === typeId) return prev;
+            const next = { ...prev };
+            if (typeId === null) delete next[key];
+            else next[key] = typeId;
+            return next;
+        });
+
         try {
             const dateIso = `${currentMonth}-${String(day).padStart(2, '0')}`;
-            await diariaScheduleService.updateOrCreate(personnelId as string, dateIso, typeId);
-
-            setDiarias(prev => {
-                const next = { ...prev };
-                if (typeId === null) delete next[`${personnelId}-${day}`];
-                else next[`${personnelId}-${day}`] = typeId;
-                return next;
-            });
+            await diariaScheduleService.updateOrCreate(pid, dateIso, typeId);
         } catch (err) {
             console.error("Erro ao salvar diária:", err);
+            setDiarias(prev => {
+                const next = { ...prev };
+                if (previousValue === undefined) delete next[key];
+                else next[key] = previousValue;
+                return next;
+            });
         }
-    };
+    }, [currentMonth]);
 
     const handleClearDiarias = async (diariaTypeIds?: string[]) => {
         try {
