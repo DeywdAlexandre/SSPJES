@@ -53,6 +53,23 @@ export interface PersonMonthScheduleSlice {
     volunteerDoc: PjesVolunteerDoc | null;
 }
 
+export interface BulkWriteInput {
+    pjes: Array<{ personnelId: string; dateIso: string; shiftCode: string }>;
+    diarias: Array<{ personnelId: string; dateIso: string; diariaTypeId: string }>;
+    blocks: Array<{
+        personnelId: string;
+        dateIso: string;
+        reason: ScheduleBlockReason;
+        note: string | null;
+    }>;
+}
+
+export interface BulkWriteSummary {
+    pjesWritten: number;
+    diariasWritten: number;
+    blocksWritten: number;
+}
+
 export interface McpDataStore {
     getPersonById(personnelId: string): Promise<Person | null>;
     getAllPersonnel(includeExternal?: boolean): Promise<Person[]>;
@@ -98,7 +115,7 @@ export interface McpDataStore {
         note: string | null
     ): Promise<ScheduleBlock>;
     deleteScheduleBlock(personnelId: string, dateIso: string): Promise<ScheduleBlock | null>;
-    upsertVolunteer(
+        upsertVolunteer(
         personnelId: string,
         monthIso: string,
         patch: {
@@ -109,6 +126,7 @@ export interface McpDataStore {
         },
         fallbackPerson?: Person
     ): Promise<{ before: PjesVolunteerDoc | null; after: PjesVolunteerDoc }>;
+    applyBulkImport(input: BulkWriteInput): Promise<BulkWriteSummary>;
     recordAudit(
         collectionName: string,
         recordId: string,
@@ -1154,6 +1172,141 @@ export class FirestoreDataStore implements McpDataStore {
         return {
             before,
             after,
+        };
+    }
+
+    async applyBulkImport(input: BulkWriteInput): Promise<BulkWriteSummary> {
+        const db = getAdminFirestore();
+        const nowIso = new Date().toISOString();
+
+        const dedupPjes = new Map<string, ScheduleDoc>();
+        for (const item of input.pjes) {
+            const docId = `${item.personnelId}_${item.dateIso}`;
+            dedupPjes.set(docId, {
+                id: docId,
+                personnel: item.personnelId,
+                date_iso: item.dateIso,
+                shift_code: item.shiftCode.trim().toUpperCase(),
+            });
+        }
+
+        const dedupDiarias = new Map<string, DiariaScheduleDoc>();
+        for (const item of input.diarias) {
+            const docId = `${item.personnelId}_${item.dateIso}`;
+            dedupDiarias.set(docId, {
+                id: docId,
+                personnel: item.personnelId,
+                date_iso: item.dateIso,
+                diaria_type: item.diariaTypeId,
+            });
+        }
+
+        const dedupBlocks = new Map<string, ScheduleBlock>();
+        for (const item of input.blocks) {
+            const docId = `${item.personnelId}_${item.dateIso}`;
+            dedupBlocks.set(docId, {
+                id: docId,
+                personnel_id: item.personnelId,
+                date_iso: item.dateIso,
+                reason: item.reason,
+                source: 'ADMIN',
+                note: item.note ? String(item.note).trim().slice(0, 300) : null,
+            });
+        }
+
+        const ops: Array<(batch: FirebaseFirestore.WriteBatch) => void> = [];
+
+        for (const rec of dedupPjes.values()) {
+            const ref = db.collection('schedules').doc(rec.id);
+            ops.push((batch) =>
+                batch.set(ref, {
+                    personnel: rec.personnel,
+                    date_iso: rec.date_iso,
+                    shift_code: rec.shift_code,
+                })
+            );
+        }
+
+        for (const rec of dedupDiarias.values()) {
+            const ref = db.collection('diaria_schedules').doc(rec.id);
+            ops.push((batch) =>
+                batch.set(ref, {
+                    personnel: rec.personnel,
+                    date_iso: rec.date_iso,
+                    diaria_type: rec.diaria_type,
+                })
+            );
+        }
+
+        for (const rec of dedupBlocks.values()) {
+            const ref = db.collection('schedule_blocks').doc(rec.id);
+            ops.push((batch) =>
+                batch.set(
+                    ref,
+                    {
+                        personnel_id: rec.personnel_id,
+                        date_iso: rec.date_iso,
+                        reason: rec.reason,
+                        source: 'ADMIN',
+                        note: rec.note,
+                        updated_at: nowIso,
+                        created_at: nowIso,
+                    },
+                    { merge: true }
+                )
+            );
+        }
+
+        for (let i = 0; i < ops.length; i += 400) {
+            const chunk = ops.slice(i, i + 400);
+            const batch = db.batch();
+            for (const fn of chunk) {
+                fn(batch);
+            }
+            await batch.commit();
+        }
+
+        const groupByMonth = <T extends { date_iso: string }>(items: Iterable<T>) => {
+            const byMonth = new Map<string, T[]>();
+            for (const item of items) {
+                const m = item.date_iso.slice(0, 7);
+                const list = byMonth.get(m) || [];
+                list.push(item);
+                byMonth.set(m, list);
+            }
+            return byMonth;
+        };
+
+        for (const [m, rows] of groupByMonth(dedupPjes.values()).entries()) {
+            const ids = new Set(rows.map((r) => r.id));
+            this.patchCachedList<ScheduleDoc>(`schedules:${m}`, CACHE_MONTH_TTL_MS, (list) => [
+                ...list.filter((item) => !ids.has(item.id)),
+                ...rows,
+            ]);
+        }
+
+        for (const [m, rows] of groupByMonth(dedupDiarias.values()).entries()) {
+            const ids = new Set(rows.map((r) => r.id));
+            this.patchCachedList<DiariaScheduleDoc>(
+                `diaria_schedules:${m}`,
+                CACHE_MONTH_TTL_MS,
+                (list) => [...list.filter((item) => !ids.has(item.id)), ...rows]
+            );
+        }
+
+        for (const [m, rows] of groupByMonth(dedupBlocks.values()).entries()) {
+            const ids = new Set(rows.map((r) => r.id));
+            this.patchCachedList<ScheduleBlock>(
+                `schedule_blocks:${m}`,
+                CACHE_MONTH_TTL_MS,
+                (list) => [...list.filter((item) => !ids.has(item.id)), ...rows]
+            );
+        }
+
+        return {
+            pjesWritten: dedupPjes.size,
+            diariasWritten: dedupDiarias.size,
+            blocksWritten: dedupBlocks.size,
         };
     }
 

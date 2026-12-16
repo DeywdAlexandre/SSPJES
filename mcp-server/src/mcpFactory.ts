@@ -9,6 +9,7 @@ import {
 import { registerReadTools } from './tools/readTools.js';
 import { registerTropaReadTool } from './tools/tropaTools.js';
 import { registerWriteTools } from './tools/writeTools.js';
+import { registerBulkWriteTool } from './tools/bulkTools.js';
 
 export function createMcp9CipmServer(
     store: McpDataStore = new FirestoreDataStore(),
@@ -30,6 +31,7 @@ export function createMcp9CipmServer(
 
     if (actor.scopes.has('pjes_write')) {
         registerWriteTools(server, store, actor);
+        registerBulkWriteTool(server, store, actor);
     }
 
     if (actor.scopes.has('pjes_modalities')) {

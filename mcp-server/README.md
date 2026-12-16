@@ -7,7 +7,7 @@ Servidor **Model Context Protocol (MCP)** da 9ª CIPM, operando em produção na
 
 ---
 
-## 1. Catálogo Completo das 14 Ferramentas MCP
+## 1. Catálogo Completo das 15 Ferramentas MCP
 
 ### Leitura Operacional (escopo `read`)
 | Ferramenta | Descrição |
@@ -27,6 +27,7 @@ Servidor **Model Context Protocol (MCP)** da 9ª CIPM, operando em produção na
 | `remover_escala_pjes_ou_diaria` | Remove escala lançada no PJES ou Diárias de um policial em determinada data. |
 | `gerenciar_bloqueio_permuta` | Cria, atualiza ou remove bloqueios manuais (`X` / `PERMUTA_ENTRA` / `PERMUTA_SAI`) na coleção `schedule_blocks`. |
 | `ajustar_cota_voluntario` | Habilita/desabilita voluntariado ou altera limite de cotas de um policial em PJES ou Diárias no mês. |
+| `importar_lancamentos_em_lote` | Lança até 250 itens (PJES, Diárias/OPS e bloqueios `X`) em 1 única chamada (`writeBatch` + 1 audit_log), detectando e reportando conflitos/excessos de cota para conferência no site. |
 
 ### Gestão de Modalidades (escopo `modalities`)
 | Ferramenta | Descrição |
@@ -66,7 +67,7 @@ Servidor **Model Context Protocol (MCP)** da 9ª CIPM, operando em produção na
 | Variável | Obrigatória | Descrição |
 | :--- | :---: | :--- |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Sim | Conteúdo JSON da Service Account Firebase Admin SDK (ou `FIREBASE_PROJECT_ID` + ADC local). |
-| `MCP_API_KEY` | Opcional | Chave master de fallback via variável de ambiente (usada no `stdio` ou clientes técnicos sem token do Firestore). |
+| `MCP_API_TOKEN` | Opcional | Chave master de fallback via variável de ambiente (usada no `stdio` ou clientes técnicos sem token do Firestore). |
 | `MCP_RATE_LIMIT_PER_MIN` | Opcional | Sobrescreve o limite padrão de requisições por minuto por token. |
 
 ### Comandos Locais e Deploy Vercel
