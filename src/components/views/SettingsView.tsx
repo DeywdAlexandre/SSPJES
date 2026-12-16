@@ -11,9 +11,16 @@ import {
     Settings,
     DatabaseBackup,
 } from 'lucide-react';
-import { backupDatabase, restoreDatabase } from '../../utils/backupService';
+import {
+    backupDatabase,
+    pickBackupJsonFile,
+    restoreDatabaseFromJson,
+    SelectedBackupFile,
+} from '../../utils/backupService';
 import { RobotHeuristicsSettings } from '../RobotHeuristicsSettings';
 import { CloudflareBackupCard } from './settings/CloudflareBackupCard';
+import { BackupRestoreModeModal } from './settings/BackupRestoreModeModal';
+import type { BackupRestoreMode } from '../../services';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
@@ -33,6 +40,8 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
     const [status, setStatus] = useState<'idle' | 'working' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
     const [migratingLocal, setMigratingLocal] = useState(false);
+    const [pendingFile, setPendingFile] = useState<SelectedBackupFile | null>(null);
+    const [restoringFile, setRestoringFile] = useState(false);
 
     const localSummary = useMemo(() => getLocalStorageSummary(), [status]);
 
@@ -54,30 +63,42 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
     };
 
     const handleRestore = async () => {
-        if (
-            !confirm(
-                `ATENÇÃO: Restaurar um backup gravará os dados do arquivo no ${
-                    isFirebaseConfigured ? 'Cloud Firestore (9ª CIPM)' : 'navegador atual'
-                }. Deseja continuar?`
-            )
-        ) {
-            return;
-        }
-
-        setStatus('working');
-        setMessage('Restaurando dados do arquivo JSON...');
         try {
-            const success = await restoreDatabase();
-            if (success) {
-                setStatus('success');
-                setMessage('Restauração concluída com sucesso! Recarregando os dados...');
-                onRestoreComplete();
-            } else {
-                setStatus('idle');
-            }
+            const picked = await pickBackupJsonFile();
+            if (!picked) return;
+            setPendingFile(picked);
+        } catch (error: any) {
+            setStatus('error');
+            setMessage(`Arquivo inválido: ${error.message}`);
+        }
+    };
+
+    const handleConfirmRestoreFile = async (mode: BackupRestoreMode) => {
+        if (!pendingFile) return;
+        setRestoringFile(true);
+        setStatus('working');
+        setMessage(
+            mode === 'replace'
+                ? 'Executando restauração limpa a partir do arquivo JSON...'
+                : 'Executando restauração aditiva a partir do arquivo JSON...'
+        );
+        try {
+            const result = await restoreDatabaseFromJson(pendingFile.jsonText, mode);
+            setPendingFile(null);
+            setStatus('success');
+            setMessage(
+                isFirebaseConfigured
+                    ? mode === 'replace'
+                        ? `Restauração limpa concluída! ${result.restoredCount} registros aplicados e ${result.prunedCount} posteriores removidos. Recarregando os dados...`
+                        : `Restauração aditiva concluída! ${result.restoredCount} registros aplicados preservando dados posteriores. Recarregando os dados...`
+                    : 'Restauração concluída com sucesso! Recarregando os dados...'
+            );
+            onRestoreComplete();
         } catch (error: any) {
             setStatus('error');
             setMessage(`Falha na restauração: ${error.message}`);
+        } finally {
+            setRestoringFile(false);
         }
     };
 
@@ -336,6 +357,14 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
                     <div className="whitespace-pre-line text-sm font-medium">{message}</div>
                 </div>
             )}
+
+            <BackupRestoreModeModal
+                isOpen={Boolean(pendingFile)}
+                sourceLabel={pendingFile?.fileName || ''}
+                busy={restoringFile}
+                onClose={() => !restoringFile && setPendingFile(null)}
+                onConfirm={handleConfirmRestoreFile}
+            />
         </div>
     );
 };

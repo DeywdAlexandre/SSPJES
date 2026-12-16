@@ -2,9 +2,18 @@ import { useState, useEffect } from 'react';
 import { p1Service } from '../services';
 import { P1Vacation, P1Absence } from '../types';
 
-export const useP1Management = (canReadVacations = true, canReadAbsences = true) => {
+export const useP1Management = (
+    canReadVacations = true,
+    canReadAbsences = true,
+    currentMonth?: string
+) => {
     const [vacations, setVacations] = useState<P1Vacation[]>([]);
     const [absences, setAbsences] = useState<P1Absence[]>([]);
+
+    const referenceYear =
+        Number(String(currentMonth || '').slice(0, 4)) || new Date().getFullYear();
+    const minYearWindow = referenceYear - 1;
+    const activeAbsencesSinceIso = `${minYearWindow}-01-01`;
 
     const loadVacations = async () => {
         if (!canReadVacations) {
@@ -12,7 +21,7 @@ export const useP1Management = (canReadVacations = true, canReadAbsences = true)
             return;
         }
         try {
-            const result = await p1Service.getVacations();
+            const result = await p1Service.getVacations(minYearWindow);
             setVacations(result);
         } catch (err) {
             console.error("Erro ao carregar férias:", err);
@@ -25,7 +34,7 @@ export const useP1Management = (canReadVacations = true, canReadAbsences = true)
             return;
         }
         try {
-            const result = await p1Service.getAbsences();
+            const result = await p1Service.getAbsences(activeAbsencesSinceIso);
             setAbsences(result);
         } catch (err) {
             console.error("Erro ao carregar afastamentos:", err);
@@ -93,11 +102,11 @@ export const useP1Management = (canReadVacations = true, canReadAbsences = true)
 
     useEffect(() => {
         loadVacations();
-    }, [canReadVacations]);
+    }, [canReadVacations, minYearWindow]);
 
     useEffect(() => {
         loadAbsences();
-    }, [canReadAbsences]);
+    }, [canReadAbsences, activeAbsencesSinceIso]);
 
     return {
         vacations,

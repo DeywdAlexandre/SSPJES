@@ -16,6 +16,7 @@ import {
     normalizeTargetServiceTitles,
 } from "../types";
 import { checkShiftConflict } from "./conflictService";
+import { evaluateStatusObsRestriction } from "./statusObsRules";
 
 const DEFAULT_WEIGHTS: RobotWeights = {
     general_leveling: -100,
@@ -129,14 +130,9 @@ export const runPjesGenerator = async (
             blockedMonthReasonByPerson[p.id] = 'Férias no mês';
             continue;
         }
-        const obsNorm = (p.status_obs || '')
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toUpperCase();
-        if (obsNorm.includes('INDISPONIVEL')) {
-            blockedMonthReasonByPerson[p.id] = obsNorm.includes('FERIAS')
-                ? 'Férias (observação do efetivo)'
-                : 'Marcado como INDISPONÍVEL no efetivo';
+        const obsRestriction = evaluateStatusObsRestriction(p.status_obs);
+        if (obsRestriction) {
+            blockedMonthReasonByPerson[p.id] = obsRestriction.reason;
         }
     }
 

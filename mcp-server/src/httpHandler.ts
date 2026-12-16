@@ -69,20 +69,34 @@ export function createMcpHttpHandler(
             );
         }
 
+        const startedAt = Date.now();
         const server = createMcp9CipmServer(effectiveStore, auth.actor);
         const transport = new WebStandardStreamableHTTPServerTransport({
             sessionIdGenerator: undefined,
             enableJsonResponse: true,
         });
 
+        let responseStatus = 500;
         try {
             await server.connect(transport);
             const rawResponse = await transport.handleRequest(request);
+            responseStatus = rawResponse.status;
             return withCorsHeaders(rawResponse);
         } catch (err) {
             console.error('Erro ao processar requisição MCP:', err);
             return jsonError(500, 'Erro interno ao processar requisição MCP.');
         } finally {
+            console.log(
+                JSON.stringify({
+                    event: 'mcp_request',
+                    method: request.method,
+                    actor: auth.actor.userEmail || auth.actor.adminName,
+                    kind: auth.actor.kind,
+                    scopes: Array.from(auth.actor.scopes),
+                    status: responseStatus,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
             await Promise.allSettled([transport.close(), server.close()]);
         }
     };

@@ -11,13 +11,11 @@
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.18",
     "@tailwindcss/vite": "^4.1.18",
-    "@types/lodash": "^4.17.23",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
     "firebase": "^13.4.0",
-    "lodash": "^4.17.21",
     "lucide-react": "^0.562.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",

@@ -18,7 +18,11 @@ import {
     CloudBackupManifest,
     cloudBackupService,
 } from '../../../services/cloudBackupService';
-import { importFirestoreSnapshot } from '../../../services';
+import {
+    BackupRestoreMode,
+    importFirestoreSnapshot,
+} from '../../../services';
+import { BackupRestoreModeModal } from './BackupRestoreModeModal';
 
 interface CloudflareBackupCardProps {
     onRestoreComplete: () => void;
@@ -46,6 +50,8 @@ export const CloudflareBackupCard: React.FC<CloudflareBackupCardProps> = ({
     const [loading, setLoading] = useState(false);
     const [runningNow, setRunningNow] = useState(false);
     const [busyKey, setBusyKey] = useState<string | null>(null);
+    const [restoreTarget, setRestoreTarget] = useState<CloudBackupListItem | null>(null);
+    const [restoring, setRestoring] = useState(false);
     const [manifest, setManifest] = useState<CloudBackupManifest | null>(null);
     const [backups, setBackups] = useState<CloudBackupListItem[]>([]);
     const [feedback, setFeedback] = useState<{
@@ -120,25 +126,22 @@ export const CloudflareBackupCard: React.FC<CloudflareBackupCardProps> = ({
         }
     };
 
-    const handleRestoreFromCloud = async (item: CloudBackupListItem) => {
-        const confirm1 = confirm(
-            `ATENÇÃO: Isso irá restaurar os dados do ponto "${item.dateLabel}" (${item.kind === 'monthly' ? 'Mensal' : 'Diário'}) diretamente no Cloud Firestore da 9ª CIPM.\n\nDeseja continuar?`
-        );
-        if (!confirm1) return;
-
-        const confirm2 = confirm(
-            `CONFIRMAÇÃO FINAL: Antes de sobrescrever, você tem certeza que deseja restaurar o snapshot ${item.key}?`
-        );
-        if (!confirm2) return;
-
-        setBusyKey(item.key);
+    const handleRestoreFromCloud = async (mode: BackupRestoreMode) => {
+        if (!restoreTarget) return;
+        const target = restoreTarget;
+        setRestoring(true);
+        setBusyKey(target.key);
         setFeedback(null);
         try {
-            const jsonText = await cloudBackupService.downloadBackupJson(item.key);
-            await importFirestoreSnapshot(jsonText);
+            const jsonText = await cloudBackupService.downloadBackupJson(target.key);
+            const result = await importFirestoreSnapshot(jsonText, mode);
+            setRestoreTarget(null);
             setFeedback({
                 type: 'success',
-                text: `Restauração concluída a partir do snapshot "${item.dateLabel}". Recarregando os dados...`,
+                text:
+                    mode === 'replace'
+                        ? `Restauração limpa concluída ("${target.dateLabel}"): ${result.restoredCount} registros aplicados e ${result.prunedCount} posteriores removidos. Recarregando...`
+                        : `Restauração aditiva concluída ("${target.dateLabel}"): ${result.restoredCount} registros aplicados sem apagar dados posteriores. Recarregando...`,
             });
             onRestoreComplete();
         } catch (err: any) {
@@ -147,6 +150,7 @@ export const CloudflareBackupCard: React.FC<CloudflareBackupCardProps> = ({
                 text: `Falha na restauração pela Cloudflare: ${err?.message || err}`,
             });
         } finally {
+            setRestoring(false);
             setBusyKey(null);
         }
     };
@@ -301,7 +305,7 @@ export const CloudflareBackupCard: React.FC<CloudflareBackupCardProps> = ({
                                                 <button
                                                     type="button"
                                                     disabled={Boolean(busyKey)}
-                                                    onClick={() => handleRestoreFromCloud(item)}
+                                                    onClick={() => setRestoreTarget(item)}
                                                     className="btn-secondary text-[11px] py-1.5 px-2.5 text-rose-400 hover:border-rose-500/40"
                                                 >
                                                     <RotateCcw size={13} />
@@ -339,6 +343,18 @@ export const CloudflareBackupCard: React.FC<CloudflareBackupCardProps> = ({
                     </div>
                 )}
             </div>
+
+            <BackupRestoreModeModal
+                isOpen={Boolean(restoreTarget)}
+                sourceLabel={
+                    restoreTarget
+                        ? `${restoreTarget.kind === 'monthly' ? 'MENSAL' : 'DIÁRIO'} ${restoreTarget.dateLabel} (${restoreTarget.key})`
+                        : ''
+                }
+                busy={restoring}
+                onClose={() => !restoring && setRestoreTarget(null)}
+                onConfirm={handleRestoreFromCloud}
+            />
         </section>
     );
 };

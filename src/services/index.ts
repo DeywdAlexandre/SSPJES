@@ -15,3 +15,4 @@ export {
     exportFirestoreSnapshot,
     importFirestoreSnapshot,
 } from './migrationService';
+export type { BackupRestoreMode, BackupRestoreResult } from './migrationService';

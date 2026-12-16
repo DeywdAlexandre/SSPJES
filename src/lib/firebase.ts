@@ -7,7 +7,10 @@ import {
     getDoc,
     getDocs,
     getFirestore,
+    initializeFirestore,
     limit,
+    persistentLocalCache,
+    persistentMultipleTabManager,
     query,
     writeBatch,
     setDoc,
@@ -39,7 +42,15 @@ let googleProvider: GoogleAuthProvider | null = null;
 if (isFirebaseConfigured) {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
-    db = getFirestore(app);
+    try {
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({
+                tabManager: persistentMultipleTabManager(),
+            }),
+        });
+    } catch {
+        db = getFirestore(app);
+    }
     googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
 }

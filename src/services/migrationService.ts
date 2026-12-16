@@ -5,6 +5,34 @@ import { BatchOperation, commitInChunks } from './firestoreAudit';
 import { clearAllServiceCache } from './memoryCache';
 import { STORAGE_KEYS } from './storage';
 
+export type BackupRestoreMode = 'merge' | 'replace';
+
+export interface BackupRestoreResult {
+    restoredCount: number;
+    prunedCount: number;
+}
+
+const OPERATIONAL_COLLECTIONS_FOR_REPLACE = [
+    'personnel',
+    'external_personnel',
+    'shift_types',
+    'schedules',
+    'pjes_volunteers',
+    'diaria_types',
+    'diaria_schedules',
+    'schedule_blocks',
+    'p1_vacations',
+    'p1_absences',
+    'p1_rosters',
+    'p1_boletins',
+    'permuta_campaigns',
+    'vehicles',
+    'rental_companies',
+    'vehicle_logs',
+    'maintenance_notes',
+    'robot_settings',
+] as const;
+
 export interface LocalStorageSummary {
     totalRecords: number;
     personnelCount: number;
@@ -97,17 +125,26 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
     ops: BatchOperation[];
     sectionOps: BatchOperation[];
     migratedCount: number;
+    keptIdsByPath: Map<string, Set<string>>;
 } {
     const firestore = requireDb();
     const ops: BatchOperation[] = [];
     const sectionOps: BatchOperation[] = [];
+    const keptIdsByPath = new Map<string, Set<string>>();
     let migratedCount = 0;
 
     const pushDoc = (colPath: string, id: string, data: Record<string, any>, isSubSection = false) => {
+        const cleanId = String(id);
         const clean = stripUndefined({ ...data });
         delete clean.id;
+        let idSet = keptIdsByPath.get(colPath);
+        if (!idSet) {
+            idSet = new Set<string>();
+            keptIdsByPath.set(colPath, idSet);
+        }
+        idSet.add(cleanId);
         const op: BatchOperation = (batch) => {
-            batch.set(doc(firestore, colPath, String(id)), clean, { merge: true });
+            batch.set(doc(firestore, colPath, cleanId), clean, { merge: true });
         };
         if (isSubSection) {
             sectionOps.push(op);
@@ -511,7 +548,7 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
         });
     }
 
-    return { ops, sectionOps, migratedCount };
+    return { ops, sectionOps, migratedCount, keptIdsByPath };
 }
 
 /**
@@ -662,21 +699,99 @@ export async function exportFirestoreSnapshot(): Promise<string> {
 }
 
 /**
- * Restaura um backup JSON (v1 localStorage ou v2 Firestore) no Cloud Firestore.
+ * Restaura um backup JSON (v1 localStorage ou v2/v2.1 Firestore) no Cloud Firestore.
+ * - `merge`: aditivo/seguro (recupera e atualiza sem apagar registros criados depois).
+ * - `replace`: espelho exato (apaga documentos operacionais ausentes no snapshot, sempre preservando usuários, convites, tokens MCP e auditoria).
  */
-export async function importFirestoreSnapshot(jsonText: string): Promise<void> {
+export async function importFirestoreSnapshot(
+    jsonText: string,
+    mode: BackupRestoreMode = 'merge'
+): Promise<BackupRestoreResult> {
     const parsed = JSON.parse(jsonText);
     const collections = parsed?.collections;
     if (!collections || typeof collections !== 'object') {
         throw new Error('Arquivo de backup inválido.');
     }
 
-    const { ops, sectionOps } = buildOperationsFromSnapshotCollections(collections);
+    const { ops, sectionOps, migratedCount, keptIdsByPath } =
+        buildOperationsFromSnapshotCollections(collections);
+    if (migratedCount === 0) {
+        throw new Error('O arquivo de backup não contém registros operacionais válidos para restaurar.');
+    }
+
     if (ops.length > 0) {
         await commitInChunks(ops);
     }
     if (sectionOps.length > 0) {
         await commitInChunks(sectionOps);
     }
+
+    let prunedCount = 0;
+
+    if (mode === 'replace') {
+        const firestore = requireDb();
+        const subDeleteOps: BatchOperation[] = [];
+        const mainDeleteOps: BatchOperation[] = [];
+
+        const snapshots = await Promise.all(
+            OPERATIONAL_COLLECTIONS_FOR_REPLACE.map(async (colName) => ({
+                colName,
+                snap: await getDocs(collection(firestore, colName)),
+            }))
+        );
+
+        const subQueries: Array<Promise<void>> = [];
+
+        for (const { colName, snap } of snapshots) {
+            const kept = keptIdsByPath.get(colName) || new Set<string>();
+
+            for (const docSnap of snap.docs) {
+                if (colName === 'p1_boletins') {
+                    const subPath = `p1_boletins/${docSnap.id}/sections`;
+                    const keptSubs = keptIdsByPath.get(subPath) || new Set<string>();
+                    subQueries.push(
+                        getDocs(collection(firestore, 'p1_boletins', docSnap.id, 'sections')).then((secSnap) => {
+                            for (const secDoc of secSnap.docs) {
+                                if (!kept.has(docSnap.id) || !keptSubs.has(secDoc.id)) {
+                                    subDeleteOps.push((batch) => batch.delete(secDoc.ref));
+                                    prunedCount++;
+                                }
+                            }
+                        })
+                    );
+                } else if (colName === 'permuta_campaigns') {
+                    const subPath = `permuta_campaigns/${docSnap.id}/submissions`;
+                    const keptSubs = keptIdsByPath.get(subPath) || new Set<string>();
+                    subQueries.push(
+                        getDocs(collection(firestore, 'permuta_campaigns', docSnap.id, 'submissions')).then((subSnap) => {
+                            for (const subDoc of subSnap.docs) {
+                                if (!kept.has(docSnap.id) || !keptSubs.has(subDoc.id)) {
+                                    subDeleteOps.push((batch) => batch.delete(subDoc.ref));
+                                    prunedCount++;
+                                }
+                            }
+                        })
+                    );
+                }
+
+                if (!kept.has(docSnap.id)) {
+                    mainDeleteOps.push((batch) => batch.delete(docSnap.ref));
+                    prunedCount++;
+                }
+            }
+        }
+
+        if (subQueries.length > 0) {
+            await Promise.all(subQueries);
+        }
+        if (subDeleteOps.length > 0) {
+            await commitInChunks(subDeleteOps);
+        }
+        if (mainDeleteOps.length > 0) {
+            await commitInChunks(mainDeleteOps);
+        }
+    }
+
     clearAllServiceCache();
+    return { restoredCount: migratedCount, prunedCount };
 }

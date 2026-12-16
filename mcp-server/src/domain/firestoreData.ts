@@ -1,4 +1,4 @@
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { buildMcpAuditPayload } from '../audit.js';
 import { getAdminFirestore } from '../firebaseAdmin.js';
 import { TtlCache } from './ttlCache.js';
@@ -56,8 +56,8 @@ export interface PersonMonthScheduleSlice {
 export interface McpDataStore {
     getPersonById(personnelId: string): Promise<Person | null>;
     getAllPersonnel(includeExternal?: boolean): Promise<Person[]>;
-    getVacations(): Promise<P1Vacation[]>;
-    getAbsences(): Promise<P1Absence[]>;
+    getVacations(year?: number): Promise<P1Vacation[]>;
+    getAbsences(activeSinceIso?: string): Promise<P1Absence[]>;
     getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null>;
     getShiftTypes(): Promise<ShiftType[]>;
     getDiariaTypes(): Promise<DiariaType[]>;
@@ -267,10 +267,25 @@ export class FirestoreDataStore implements McpDataStore {
         const monthStart = `${monthIso}-01`;
         const monthEnd = `${monthIso}-31`;
 
+        const rangeStart = `${personnelId}_${monthStart}`;
+        const rangeEnd = `${personnelId}_${monthEnd}`;
+
         const [schedSnap, diariaSnap, blockSnap, vacSnap, absSnap, volSnap] = await Promise.all([
-            db.collection('schedules').where('personnel', '==', personnelId).get(),
-            db.collection('diaria_schedules').where('personnel', '==', personnelId).get(),
-            db.collection('schedule_blocks').where('personnel_id', '==', personnelId).get(),
+            db
+                .collection('schedules')
+                .where(FieldPath.documentId(), '>=', rangeStart)
+                .where(FieldPath.documentId(), '<=', rangeEnd)
+                .get(),
+            db
+                .collection('diaria_schedules')
+                .where(FieldPath.documentId(), '>=', rangeStart)
+                .where(FieldPath.documentId(), '<=', rangeEnd)
+                .get(),
+            db
+                .collection('schedule_blocks')
+                .where(FieldPath.documentId(), '>=', rangeStart)
+                .where(FieldPath.documentId(), '<=', rangeEnd)
+                .get(),
             db.collection('p1_vacations').where('personnel_id', '==', personnelId).get(),
             db.collection('p1_absences').where('personnel_id', '==', personnelId).get(),
             db.collection('pjes_volunteers').doc(`${monthIso}_${personnelId}`).get(),
@@ -396,10 +411,14 @@ export class FirestoreDataStore implements McpDataStore {
         });
     }
 
-    async getVacations(): Promise<P1Vacation[]> {
-        return storeCache.getOrLoad('vacations', CACHE_REF_TTL_MS, async () => {
+    async getVacations(year?: number): Promise<P1Vacation[]> {
+        const key = year !== undefined ? `vacations:${year}` : 'vacations:all';
+        return storeCache.getOrLoad(key, CACHE_REF_TTL_MS, async () => {
             const db = getAdminFirestore();
-            const snap = await db.collection('p1_vacations').get();
+            const snap =
+                year !== undefined
+                    ? await db.collection('p1_vacations').where('year', '==', year).get()
+                    : await db.collection('p1_vacations').get();
             return snap.docs.map((doc) => {
                 const d = doc.data();
                 return {
@@ -412,11 +431,30 @@ export class FirestoreDataStore implements McpDataStore {
         });
     }
 
-    async getAbsences(): Promise<P1Absence[]> {
-        return storeCache.getOrLoad('absences', CACHE_REF_TTL_MS, async () => {
+    async getAbsences(activeSinceIso?: string): Promise<P1Absence[]> {
+        const key = activeSinceIso ? `absences:${activeSinceIso}` : 'absences:all';
+        return storeCache.getOrLoad(key, CACHE_REF_TTL_MS, async () => {
             const db = getAdminFirestore();
-            const snap = await db.collection('p1_absences').get();
-            return snap.docs.map((doc) => {
+            let rawDocs: FirebaseFirestore.QueryDocumentSnapshot[];
+
+            if (activeSinceIso) {
+                const [openEmptySnap, openNullSnap, recentSnap] = await Promise.all([
+                    db.collection('p1_absences').where('end_date', '==', '').get(),
+                    db.collection('p1_absences').where('end_date', '==', null).get(),
+                    db.collection('p1_absences').where('end_date', '>=', activeSinceIso).get(),
+                ]);
+                const dedup = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+                for (const s of [openEmptySnap, openNullSnap, recentSnap]) {
+                    for (const doc of s.docs) {
+                        dedup.set(doc.id, doc);
+                    }
+                }
+                rawDocs = Array.from(dedup.values());
+            } else {
+                rawDocs = (await db.collection('p1_absences').get()).docs;
+            }
+
+            return rawDocs.map((doc) => {
                 const d = doc.data();
                 return {
                     id: doc.id,
@@ -888,6 +926,17 @@ export class FirestoreDataStore implements McpDataStore {
         });
     }
 
+    private patchCachedList<T extends { id: string }>(
+        cacheKey: string,
+        ttlMs: number,
+        updater: (items: T[]) => T[]
+    ): void {
+        const existing = storeCache.get<T[]>(cacheKey);
+        if (existing) {
+            storeCache.set(cacheKey, updater(existing), ttlMs);
+        }
+    }
+
     async setPjesSchedule(
         personnelId: string,
         dateIso: string,
@@ -901,8 +950,12 @@ export class FirestoreDataStore implements McpDataStore {
             shift_code: shiftCode.trim().toUpperCase(),
         };
         await db.collection('schedules').doc(docId).set(payload);
-        storeCache.invalidate(`schedules:${dateIso.slice(0, 7)}`);
-        return { id: docId, ...payload };
+        const result: ScheduleDoc = { id: docId, ...payload };
+        this.patchCachedList<ScheduleDoc>(`schedules:${dateIso.slice(0, 7)}`, CACHE_MONTH_TTL_MS, (list) => [
+            ...list.filter((item) => item.id !== docId),
+            result,
+        ]);
+        return result;
     }
 
     async deletePjesSchedule(
@@ -916,7 +969,9 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const prev = snap.data() as Omit<ScheduleDoc, 'id'>;
         await ref.delete();
-        storeCache.invalidate(`schedules:${dateIso.slice(0, 7)}`);
+        this.patchCachedList<ScheduleDoc>(`schedules:${dateIso.slice(0, 7)}`, CACHE_MONTH_TTL_MS, (list) =>
+            list.filter((item) => item.id !== docId)
+        );
         return { id: docId, ...prev };
     }
 
@@ -933,8 +988,13 @@ export class FirestoreDataStore implements McpDataStore {
             diaria_type: diariaTypeId,
         };
         await db.collection('diaria_schedules').doc(docId).set(payload);
-        storeCache.invalidate(`diaria_schedules:${dateIso.slice(0, 7)}`);
-        return { id: docId, ...payload };
+        const result: DiariaScheduleDoc = { id: docId, ...payload };
+        this.patchCachedList<DiariaScheduleDoc>(
+            `diaria_schedules:${dateIso.slice(0, 7)}`,
+            CACHE_MONTH_TTL_MS,
+            (list) => [...list.filter((item) => item.id !== docId), result]
+        );
+        return result;
     }
 
     async deleteDiariaSchedule(
@@ -948,7 +1008,11 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const prev = snap.data() as Omit<DiariaScheduleDoc, 'id'>;
         await ref.delete();
-        storeCache.invalidate(`diaria_schedules:${dateIso.slice(0, 7)}`);
+        this.patchCachedList<DiariaScheduleDoc>(
+            `diaria_schedules:${dateIso.slice(0, 7)}`,
+            CACHE_MONTH_TTL_MS,
+            (list) => list.filter((item) => item.id !== docId)
+        );
         return { id: docId, ...prev };
     }
 
@@ -972,8 +1036,7 @@ export class FirestoreDataStore implements McpDataStore {
             created_at: nowIso,
         };
         await db.collection('schedule_blocks').doc(docId).set(payload, { merge: true });
-        storeCache.invalidate(`schedule_blocks:${dateIso.slice(0, 7)}`);
-        return {
+        const result: ScheduleBlock = {
             id: docId,
             personnel_id: personnelId,
             date_iso: dateIso,
@@ -981,6 +1044,12 @@ export class FirestoreDataStore implements McpDataStore {
             source: 'ADMIN',
             note: cleanNote,
         };
+        this.patchCachedList<ScheduleBlock>(
+            `schedule_blocks:${dateIso.slice(0, 7)}`,
+            CACHE_MONTH_TTL_MS,
+            (list) => [...list.filter((item) => item.id !== docId), result]
+        );
+        return result;
     }
 
     async deleteScheduleBlock(
@@ -994,7 +1063,11 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const d = snap.data() || {};
         await ref.delete();
-        storeCache.invalidate(`schedule_blocks:${dateIso.slice(0, 7)}`);
+        this.patchCachedList<ScheduleBlock>(
+            `schedule_blocks:${dateIso.slice(0, 7)}`,
+            CACHE_MONTH_TTL_MS,
+            (list) => list.filter((item) => item.id !== docId)
+        );
         return {
             id: docId,
             personnel_id: String(d.personnel_id || personnelId),
@@ -1073,10 +1146,14 @@ export class FirestoreDataStore implements McpDataStore {
         };
 
         await ref.set(payload, { merge: true });
-        storeCache.invalidate(`volunteers:${monthIso}`);
+        const after: PjesVolunteerDoc = { id: docId, ...payload };
+        this.patchCachedList<PjesVolunteerDoc>(`volunteers:${monthIso}`, CACHE_MONTH_TTL_MS, (list) => [
+            ...list.filter((item) => item.id !== docId),
+            after,
+        ]);
         return {
             before,
-            after: { id: docId, ...payload },
+            after,
         };
     }
 

@@ -4,6 +4,8 @@ import {
     doc,
     getDoc,
     getDocs,
+    limit,
+    orderBy,
     query,
     setDoc,
     updateDoc,
@@ -13,6 +15,7 @@ import {
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { MaintenanceRecord, RentalCompany, Vehicle, VehicleLog } from '../types';
 import { recordFirestoreAuditLog } from './firestoreAudit';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache, invalidateCachePrefix } from './memoryCache';
 import { personnelService } from './personnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore, recordAuditLog } from './storage';
 
@@ -174,7 +177,10 @@ const normalizeMaintenancePayload = (data: Partial<MaintenanceRecord> & { vehicl
 export const rentalCompanyService = {
     async getAll(): Promise<RentalCompany[]> {
         const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'rental_companies'))).docs.map((d) => ({ id: d.id, ...d.data() }))
+            ? await getCached('rental_companies:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                  const snap = await getDocs(collection(db!, 'rental_companies'));
+                  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+              })
             : readStore<any[]>(STORAGE_KEYS.RENTAL_COMPANIES, []);
 
         return records
@@ -201,6 +207,7 @@ export const rentalCompanyService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'rental_companies', id), payload);
+            invalidateCache('rental_companies:raw');
             return { id, ...payload };
         }
 
@@ -224,6 +231,7 @@ export const rentalCompanyService = {
             const snap = await getDoc(ref);
             if (!snap.exists()) return null;
             await updateDoc(ref, patch);
+            invalidateCache('rental_companies:raw');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -239,6 +247,7 @@ export const rentalCompanyService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'rental_companies', id));
+            invalidateCache('rental_companies:raw');
             return;
         }
         const records = readStore<any[]>(STORAGE_KEYS.RENTAL_COMPANIES, []);
@@ -255,7 +264,10 @@ export const rentalCompanyService = {
 export const vehicleService = {
     async getAll(includeDeleted = false): Promise<Vehicle[]> {
         const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'vehicles'))).docs.map((d) => ({ id: d.id, ...d.data() }))
+            ? await getCached('vehicles:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                  const snap = await getDocs(collection(db!, 'vehicles'));
+                  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+              })
             : readStore<any[]>(STORAGE_KEYS.VEHICLES, []);
 
         const filtered = includeDeleted ? records : records.filter((r: any) => r.is_active !== false);
@@ -299,6 +311,7 @@ export const vehicleService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'vehicles', id), payload);
+            invalidateCache('vehicles:raw');
             return { id, ...payload } as Vehicle;
         }
 
@@ -319,6 +332,7 @@ export const vehicleService = {
             const oldRecord = { id: snap.id, ...snap.data() } as Record<string, any>;
             const patch = stripUndefined(normalizeVehiclePatch(data));
             await updateDoc(ref, patch);
+            invalidateCache('vehicles:raw');
 
             const updatedRecord = { ...oldRecord, ...patch, id: snap.id } as Record<string, any>;
             const isSoftDelete = oldRecord.is_active !== false && updatedRecord.is_active === false;
@@ -416,6 +430,7 @@ export const vehicleService = {
                 }
                 await batch.commit();
             }
+            invalidateCache('vehicles:raw');
             return;
         }
 
@@ -481,6 +496,7 @@ export const vehicleService = {
                 }
                 await batch.commit();
             }
+            invalidateCache('vehicles:raw');
             return;
         }
 
@@ -500,9 +516,11 @@ export const vehicleLogService = {
         const [records, allPersonnel] = await Promise.all([
             (async () => {
                 if (isFirebaseConfigured && db) {
-                    const q = query(collection(db, 'vehicle_logs'), where('vehicle_id', '==', String(vehicleId)));
-                    const snap = await getDocs(q);
-                    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                    return getCached(`vehicle_logs:${vehicleId}`, DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                        const q = query(collection(db!, 'vehicle_logs'), where('vehicle_id', '==', String(vehicleId)));
+                        const snap = await getDocs(q);
+                        return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                    });
                 }
                 return readStore<any[]>(STORAGE_KEYS.VEHICLE_LOGS, []).filter(
                     r => String(r.vehicle_id || r.vehicle) === String(vehicleId)
@@ -556,6 +574,7 @@ export const vehicleLogService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'vehicle_logs', id), stripUndefined(payload));
+            invalidateCache(`vehicle_logs:${payload.vehicle_id}`);
             return { id, ...payload };
         }
 
@@ -570,6 +589,7 @@ export const vehicleLogService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'vehicle_logs', id));
+            invalidateCachePrefix('vehicle_logs:');
             return;
         }
         const records = readStore<any[]>(STORAGE_KEYS.VEHICLE_LOGS, []);
@@ -581,9 +601,27 @@ export const vehicleLogService = {
 };
 
 export const maintenanceService = {
-    async getAll(): Promise<MaintenanceRecord[]> {
+    async getAll(recentLimit = 80): Promise<MaintenanceRecord[]> {
         const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'maintenance_notes'))).docs.map((d) => ({ id: d.id, ...d.data() }))
+            ? await getCached(`maintenance_notes:${recentLimit}`, DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                  const [openSnap, recentSnap] = await Promise.all([
+                      getDocs(query(collection(db!, 'maintenance_notes'), where('status', '!=', 'CONCLUIDA'))),
+                      getDocs(
+                          query(
+                              collection(db!, 'maintenance_notes'),
+                              orderBy('date_iso', 'desc'),
+                              limit(recentLimit)
+                          )
+                      ),
+                  ]);
+                  const dedup = new Map<string, any>();
+                  for (const snap of [openSnap, recentSnap]) {
+                      for (const d of snap.docs) {
+                          dedup.set(d.id, { id: d.id, ...d.data() });
+                      }
+                  }
+                  return Array.from(dedup.values());
+              })
             : readStore<any[]>(STORAGE_KEYS.MAINTENANCE_NOTES, []);
 
         return records
@@ -639,6 +677,7 @@ export const maintenanceService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'maintenance_notes', id), payload);
+            invalidateCachePrefix('maintenance_notes:');
             return { id, ...payload } as MaintenanceRecord;
         }
 
@@ -674,6 +713,7 @@ export const maintenanceService = {
             const snap = await getDoc(ref);
             if (!snap.exists()) return null;
             await updateDoc(ref, stripUndefined(patch));
+            invalidateCachePrefix('maintenance_notes:');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -689,6 +729,7 @@ export const maintenanceService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'maintenance_notes', id));
+            invalidateCachePrefix('maintenance_notes:');
             return;
         }
         const records = readStore<any[]>(STORAGE_KEYS.MAINTENANCE_NOTES, []);

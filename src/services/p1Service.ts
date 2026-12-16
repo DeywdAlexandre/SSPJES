@@ -4,6 +4,8 @@ import {
     doc,
     getDoc,
     getDocs,
+    limit,
+    orderBy,
     query,
     setDoc,
     updateDoc,
@@ -12,7 +14,7 @@ import {
 import { P1Absence, P1Vacation } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks } from './firestoreAudit';
-import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCachePrefix } from './memoryCache';
 import { personnelService } from './personnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
@@ -21,16 +23,22 @@ import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
  * Usa Cloud Firestore quando configurado ou `localStorage` em fallback.
  */
 export const p1Service = {
-    async getVacations(): Promise<P1Vacation[]> {
+    async getVacations(minYear?: number): Promise<P1Vacation[]> {
+        const cacheKey = minYear !== undefined ? `p1_vacations:${minYear}` : 'p1_vacations:all';
         const records =
             isFirebaseConfigured && db
-                ? await getCached('p1_vacations:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
-                      const snap = await getDocs(collection(db!, 'p1_vacations'));
+                ? await getCached(cacheKey, DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      const q =
+                          minYear !== undefined
+                              ? query(collection(db!, 'p1_vacations'), where('year', '>=', minYear))
+                              : collection(db!, 'p1_vacations');
+                      const snap = await getDocs(q);
                       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
                   })
                 : readStore<any[]>(STORAGE_KEYS.P1_VACATIONS, []);
 
         return records
+            .filter((r: any) => minYear === undefined || Number(r.year) >= minYear)
             .map((r: any) => ({
                 id: String(r.id),
                 personnel_id: String(r.personnel_id),
@@ -56,7 +64,7 @@ export const p1Service = {
                 published_in_bi_id: '',
             };
             await setDoc(ref, payload);
-            invalidateCache('p1_vacations:raw');
+            invalidateCachePrefix('p1_vacations:');
             return { id: docId, ...payload };
         }
 
@@ -96,7 +104,7 @@ export const p1Service = {
                     batch.delete(d.ref);
                 })
             );
-            invalidateCache('p1_vacations:raw');
+            invalidateCachePrefix('p1_vacations:');
             return;
         }
 
@@ -114,16 +122,40 @@ export const p1Service = {
         );
     },
 
-    async getAbsences(): Promise<P1Absence[]> {
+    async getAbsences(activeSinceIso?: string): Promise<P1Absence[]> {
+        const cacheKey = activeSinceIso ? `p1_absences:${activeSinceIso}` : 'p1_absences:all';
         const records =
             isFirebaseConfigured && db
-                ? await getCached('p1_absences:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
-                      const snap = await getDocs(collection(db!, 'p1_absences'));
-                      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                ? await getCached(cacheKey, DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      if (!activeSinceIso) {
+                          const snap = await getDocs(collection(db!, 'p1_absences'));
+                          return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                      }
+                      const [openEmptySnap, openNullSnap, recentSnap] = await Promise.all([
+                          getDocs(query(collection(db!, 'p1_absences'), where('end_date', '==', ''))),
+                          getDocs(query(collection(db!, 'p1_absences'), where('end_date', '==', null))),
+                          getDocs(
+                              query(
+                                  collection(db!, 'p1_absences'),
+                                  where('end_date', '>=', activeSinceIso)
+                              )
+                          ),
+                      ]);
+                      const dedup = new Map<string, any>();
+                      for (const snap of [openEmptySnap, openNullSnap, recentSnap]) {
+                          for (const d of snap.docs) {
+                              dedup.set(d.id, { id: d.id, ...d.data() });
+                          }
+                      }
+                      return Array.from(dedup.values());
                   })
                 : readStore<any[]>(STORAGE_KEYS.P1_ABSENCES, []);
 
         return records
+            .filter(
+                (r: any) =>
+                    !activeSinceIso || !r.end_date || String(r.end_date) >= activeSinceIso
+            )
             .map((r: any) => ({
                 id: String(r.id),
                 personnel_id: String(r.personnel_id),
@@ -155,7 +187,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'p1_absences', id), payload);
-            invalidateCache('p1_absences:raw');
+            invalidateCachePrefix('p1_absences:');
             return { id, ...payload };
         }
 
@@ -188,7 +220,7 @@ export const p1Service = {
             const snap = await getDoc(ref);
             if (!snap.exists()) return null;
             await updateDoc(ref, patch);
-            invalidateCache('p1_absences:raw');
+            invalidateCachePrefix('p1_absences:');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -204,7 +236,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'p1_absences', id));
-            invalidateCache('p1_absences:raw');
+            invalidateCachePrefix('p1_absences:');
             return;
         }
 
@@ -258,7 +290,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await updateDoc(doc(firestore, 'p1_vacations', id), { published_in_bi_id: biId });
-            invalidateCache('p1_vacations:raw');
+            invalidateCachePrefix('p1_vacations:');
             return;
         }
 
@@ -313,7 +345,7 @@ export const p1AbsenceService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await updateDoc(doc(firestore, 'p1_absences', id), { published_in_bi_id: biId });
-            invalidateCache('p1_absences:raw');
+            invalidateCachePrefix('p1_absences:');
             return;
         }
 
@@ -531,14 +563,27 @@ export const rosterService = {
 };
 
 export const boletimService = {
-    async getAll(): Promise<any[]> {
-        const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'p1_boletins'))).docs.map((d) => ({ id: d.id, ...d.data() }))
-            : readStore<any[]>(STORAGE_KEYS.P1_BOLETINS, []);
+    async getAll(maxItems = 60): Promise<any[]> {
+        const records =
+            isFirebaseConfigured && db
+                ? await getCached(
+                      `p1_boletins:${maxItems}`,
+                      DEFAULT_SERVICE_CACHE_TTL_MS,
+                      async () => {
+                          const q = query(
+                              collection(db!, 'p1_boletins'),
+                              orderBy('year', 'desc'),
+                              limit(maxItems)
+                          );
+                          const snap = await getDocs(q);
+                          return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                      }
+                  )
+                : readStore<any[]>(STORAGE_KEYS.P1_BOLETINS, []);
 
-        return [...records].sort(
-            (a: any, b: any) => Number(b.year) - Number(a.year) || Number(b.number) - Number(a.number)
-        );
+        return [...records]
+            .sort((a: any, b: any) => Number(b.year) - Number(a.year) || Number(b.number) - Number(a.number))
+            .slice(0, maxItems);
     },
 
     async create(data: any) {
@@ -553,6 +598,7 @@ export const boletimService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'p1_boletins', id), payload);
+            invalidateCachePrefix('p1_boletins:');
             return { id, ...payload };
         }
 
@@ -572,7 +618,8 @@ export const boletimService = {
             const patch = stripUndefined({ ...data });
             delete patch.id;
             await updateDoc(ref, patch);
-            invalidateCache('p1_absences:raw');
+            invalidateCachePrefix('p1_absences:');
+            invalidateCachePrefix('p1_boletins:');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -597,6 +644,7 @@ export const boletimService = {
                 },
             ];
             await commitInChunks(ops);
+            invalidateCachePrefix('p1_boletins:');
             return;
         }
 

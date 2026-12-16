@@ -91,7 +91,7 @@ function AppInner() {
   const {
     vacations, absences, handleAddVacation, handleRemoveVacation,
     handleAddAbsence, handleUpdateAbsence, handleRemoveAbsence, loadAbsences
-  } = useP1Management(domainReads.canReadVacations, domainReads.canReadAbsences);
+  } = useP1Management(domainReads.canReadVacations, domainReads.canReadAbsences, nav.currentMonth);
 
   const rosterMethods = useOrdinarySchedules(nav.currentMonth, domainReads.canReadRosters);
   const { activeRoster } = rosterMethods;

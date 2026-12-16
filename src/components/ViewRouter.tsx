@@ -1,35 +1,45 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getFirstAllowedTab } from '../lib/permissions';
-import { DashboardView } from "./views/DashboardView";
-import { PersonnelView } from "./views/PersonnelView";
-import { P1DashboardView } from "./views/P1DashboardView";
-import { PjesGradeView } from "./views/PjesGradeView";
-import { PjesCentralView } from "./views/PjesCentralView";
-import { PjesVolunteersView } from "./views/PjesVolunteersView";
-import { PjesPermutasView } from "./views/PjesPermutasView";
-import { PjesExternalPersonnelView } from "./views/PjesExternalPersonnelView";
-import { PjesModalitiesView } from "./views/PjesModalitiesView";
-import { PjesSchedulingRulesView } from "./views/PjesSchedulingRulesView";
-import { PjesScaleOutputView } from "./views/PjesScaleOutputView";
-import { PjesComplianceView } from "./views/PjesComplianceView";
-import { P1ScalePublicView } from "./views/P1ScalePublicView";
-import { OrdinaryScheduleView } from "./views/OrdinaryScheduleView";
-import { VacationPlanView } from "./views/VacationPlanView";
-import { AbsenceManagementView } from "./views/AbsenceManagementView";
-import { SSTransDriversView } from "./views/SSTransDriversView";
-import { SSTransFleetView } from "./views/SSTransFleetView";
-import { SettingsView } from "./views/SettingsView";
-import { ReportSettingsView } from './views/ReportSettingsView';
-import { BoletimManagementView } from './views/BoletimManagementView';
-import { FinancialReportView } from './views/FinancialReportView';
-import { GeneralReportsView } from './views/GeneralReportsView';
-import { ForceMapView } from './views/ForceMapView';
-import { MasterTrashView } from './views/MasterTrashView';
-import { MasterAuditView } from './views/MasterAuditView';
-import { MasterUsersView } from './views/MasterUsersView';
-import { MasterMcpView } from './views/MasterMcpView';
+
+const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const PersonnelView = lazy(() => import('./views/PersonnelView').then((m) => ({ default: m.PersonnelView })));
+const P1DashboardView = lazy(() => import('./views/P1DashboardView').then((m) => ({ default: m.P1DashboardView })));
+const PjesGradeView = lazy(() => import('./views/PjesGradeView').then((m) => ({ default: m.PjesGradeView })));
+const PjesCentralView = lazy(() => import('./views/PjesCentralView').then((m) => ({ default: m.PjesCentralView })));
+const PjesVolunteersView = lazy(() => import('./views/PjesVolunteersView').then((m) => ({ default: m.PjesVolunteersView })));
+const PjesPermutasView = lazy(() => import('./views/PjesPermutasView').then((m) => ({ default: m.PjesPermutasView })));
+const PjesExternalPersonnelView = lazy(() => import('./views/PjesExternalPersonnelView').then((m) => ({ default: m.PjesExternalPersonnelView })));
+const PjesModalitiesView = lazy(() => import('./views/PjesModalitiesView').then((m) => ({ default: m.PjesModalitiesView })));
+const PjesSchedulingRulesView = lazy(() => import('./views/PjesSchedulingRulesView').then((m) => ({ default: m.PjesSchedulingRulesView })));
+const PjesScaleOutputView = lazy(() => import('./views/PjesScaleOutputView').then((m) => ({ default: m.PjesScaleOutputView })));
+const PjesComplianceView = lazy(() => import('./views/PjesComplianceView').then((m) => ({ default: m.PjesComplianceView })));
+const P1ScalePublicView = lazy(() => import('./views/P1ScalePublicView').then((m) => ({ default: m.P1ScalePublicView })));
+const OrdinaryScheduleView = lazy(() => import('./views/OrdinaryScheduleView').then((m) => ({ default: m.OrdinaryScheduleView })));
+const VacationPlanView = lazy(() => import('./views/VacationPlanView').then((m) => ({ default: m.VacationPlanView })));
+const AbsenceManagementView = lazy(() => import('./views/AbsenceManagementView').then((m) => ({ default: m.AbsenceManagementView })));
+const SSTransDriversView = lazy(() => import('./views/SSTransDriversView').then((m) => ({ default: m.SSTransDriversView })));
+const SSTransFleetView = lazy(() => import('./views/SSTransFleetView').then((m) => ({ default: m.SSTransFleetView })));
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
+const ReportSettingsView = lazy(() => import('./views/ReportSettingsView').then((m) => ({ default: m.ReportSettingsView })));
+const BoletimManagementView = lazy(() => import('./views/BoletimManagementView').then((m) => ({ default: m.BoletimManagementView })));
+const FinancialReportView = lazy(() => import('./views/FinancialReportView').then((m) => ({ default: m.FinancialReportView })));
+const GeneralReportsView = lazy(() => import('./views/GeneralReportsView').then((m) => ({ default: m.GeneralReportsView })));
+const ForceMapView = lazy(() => import('./views/ForceMapView').then((m) => ({ default: m.ForceMapView })));
+const MasterTrashView = lazy(() => import('./views/MasterTrashView').then((m) => ({ default: m.MasterTrashView })));
+const MasterAuditView = lazy(() => import('./views/MasterAuditView').then((m) => ({ default: m.MasterAuditView })));
+const MasterUsersView = lazy(() => import('./views/MasterUsersView').then((m) => ({ default: m.MasterUsersView })));
+const MasterMcpView = lazy(() => import('./views/MasterMcpView').then((m) => ({ default: m.MasterMcpView })));
+
+const ViewLoadingFallback = () => (
+    <div className="flex items-center justify-center min-h-[340px]">
+        <div className="flex flex-col items-center gap-3 text-secondary">
+            <div className="w-7 h-7 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+            <span className="text-xs font-medium">Carregando módulo...</span>
+        </div>
+    </div>
+);
 
 interface ViewRouterProps {
     activeTab: string;
@@ -175,6 +185,7 @@ export const ViewRouter = ({
         );
     }
 
+    const renderActiveView = () => {
     switch (currentViewType) {
         case "dashboard":
             return (
@@ -500,4 +511,11 @@ export const ViewRouter = ({
                 </div>
             );
     }
+    };
+
+    return (
+        <Suspense fallback={<ViewLoadingFallback />}>
+            {renderActiveView()}
+        </Suspense>
+    );
 };
