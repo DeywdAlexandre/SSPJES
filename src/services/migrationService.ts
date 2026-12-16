@@ -2,6 +2,7 @@ import { collection, doc, getDocs } from 'firebase/firestore';
 import { isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { normalizeDriverRequirement } from '../types';
 import { BatchOperation, commitInChunks } from './firestoreAudit';
+import { clearAllServiceCache } from './memoryCache';
 import { STORAGE_KEYS } from './storage';
 
 export interface LocalStorageSummary {
@@ -145,6 +146,26 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
             cnh_number: String(r.cnh_number || '').slice(0, 30),
             cnh_category: String(r.cnh_category || '').slice(0, 10),
             cnh_validity: String(r.cnh_validity || '').slice(0, 20),
+            driver_bi_designation: String(r.driver_bi_designation || '').slice(0, 80),
+            ccve_status: String(r.ccve_status || '').slice(0, 20),
+            ccve_validity: String(r.ccve_validity || '').slice(0, 20),
+            is_active: r.is_active !== false,
+        });
+    }
+
+    // Efetivo Externo (outras OMEs)
+    for (const r of (collections.EXTERNAL_PERSONNEL || collections.external_personnel || []) as any[]) {
+        if (!r?.id) continue;
+        pushDoc('external_personnel', r.id, {
+            id_number: String(r.id_number || '').slice(0, 40),
+            rank: String(r.rank || 'SD').slice(0, 30) || 'SD',
+            war_name: String(r.war_name || '').slice(0, 80),
+            full_name: String(r.full_name || '').slice(0, 160),
+            origin_ome: String(r.origin_ome || '').slice(0, 80),
+            phone: String(r.phone || '').slice(0, 40),
+            is_driver: r.is_driver ? 1 : 0,
+            cnh_category: String(r.cnh_category || '').slice(0, 10),
+            notes: String(r.notes || '').slice(0, 300),
             is_active: r.is_active !== false,
         });
     }
@@ -220,6 +241,35 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
             date_iso: dateIso,
             diaria_type: String(r.diaria_type).slice(0, 128),
         });
+    }
+
+    // Bloqueios / Permutas na Grade ('X')
+    for (const r of (collections.SCHEDULE_BLOCKS || collections.schedule_blocks || []) as any[]) {
+        if (!r?.personnel_id || !r?.date_iso) continue;
+        const dateIso = String(r.date_iso).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) continue;
+        const docId = String(r.id || `${r.personnel_id}_${dateIso}`);
+        pushDoc('schedule_blocks', docId, {
+            personnel_id: String(r.personnel_id).slice(0, 128),
+            date_iso: dateIso,
+            reason: String(r.reason || 'BLOQUEIO_MANUAL').slice(0, 40),
+            source: String(r.source || 'ADMIN').slice(0, 20),
+            note: r.note ?? null,
+        });
+    }
+
+    // Campanhas de Coleta OPS & Permutas + Respostas
+    for (const c of (collections.PERMUTA_CAMPAIGNS || collections.permuta_campaigns || []) as any[]) {
+        if (!c?.id) continue;
+        const { submissions, ...campData } = c;
+        pushDoc('permuta_campaigns', c.id, campData);
+        if (Array.isArray(submissions)) {
+            for (const sub of submissions) {
+                const subId = String(sub?.id || sub?.personnel_id || '');
+                if (!subId) continue;
+                pushDoc(`permuta_campaigns/${c.id}/submissions`, subId, sub, true);
+            }
+        }
     }
 
     // Férias e Afastamentos P1
@@ -392,6 +442,9 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
             maintenance_since: String(r.maintenance_since || '').slice(0, 20),
             maintenance_reason: String(r.maintenance_reason || '').slice(0, 300),
             notes: String(r.notes || '').slice(0, 1000),
+            assigned_driver_ids: Array.isArray(r.assigned_driver_ids)
+                ? r.assigned_driver_ids.map(String)
+                : [],
             is_active: r.is_active !== false,
         };
         if (r.last_oil_change_km !== undefined && r.last_oil_change_km !== null) {
@@ -513,15 +566,18 @@ export async function exportFirestoreSnapshot(): Promise<string> {
 
     const [
         personnel,
+        external_personnel,
         shift_types,
         schedules,
         pjes_volunteers,
         diaria_types,
         diaria_schedules,
+        schedule_blocks,
         p1_vacations,
         p1_absences,
         p1_rosters,
         rawBoletins,
+        rawCampaigns,
         vehicles,
         rental_companies,
         vehicle_logs,
@@ -529,15 +585,18 @@ export async function exportFirestoreSnapshot(): Promise<string> {
         rawSettings,
     ] = await Promise.all([
         readCol('personnel'),
+        readCol('external_personnel'),
         readCol('shift_types'),
         readCol('schedules'),
         readCol('pjes_volunteers'),
         readCol('diaria_types'),
         readCol('diaria_schedules'),
+        readCol('schedule_blocks'),
         readCol('p1_vacations'),
         readCol('p1_absences'),
         readCol('p1_rosters'),
         readCol('p1_boletins'),
+        readCol('permuta_campaigns'),
         readCol('vehicles'),
         readCol('rental_companies'),
         readCol('vehicle_logs'),
@@ -545,15 +604,26 @@ export async function exportFirestoreSnapshot(): Promise<string> {
         readCol('robot_settings'),
     ]);
 
-    const p1_boletins = await Promise.all(
-        rawBoletins.map(async (b) => {
-            const secSnap = await getDocs(collection(firestore, 'p1_boletins', b.id, 'sections'));
-            return {
-                ...b,
-                sections: secSnap.docs.map((s) => ({ id: s.id, ...s.data() })),
-            };
-        })
-    );
+    const [p1_boletins, permuta_campaigns] = await Promise.all([
+        Promise.all(
+            rawBoletins.map(async (b) => {
+                const secSnap = await getDocs(collection(firestore, 'p1_boletins', b.id, 'sections'));
+                return {
+                    ...b,
+                    sections: secSnap.docs.map((s) => ({ id: s.id, ...s.data() })),
+                };
+            })
+        ),
+        Promise.all(
+            rawCampaigns.map(async (c) => {
+                const subSnap = await getDocs(collection(firestore, 'permuta_campaigns', c.id, 'submissions'));
+                return {
+                    ...c,
+                    submissions: subSnap.docs.map((s) => ({ id: s.id, ...s.data() })),
+                };
+            })
+        ),
+    ]);
 
     const robot_settings: Record<string, any> = {};
     rawSettings.forEach((s: any) => {
@@ -562,20 +632,23 @@ export async function exportFirestoreSnapshot(): Promise<string> {
 
     return JSON.stringify(
         {
-            version: '2.0',
+            version: '2.1',
             source: 'firestore',
             exportedAt: new Date().toISOString(),
             collections: {
                 personnel,
+                external_personnel,
                 shift_types,
                 schedules,
                 pjes_volunteers,
                 diaria_types,
                 diaria_schedules,
+                schedule_blocks,
                 p1_vacations,
                 p1_absences,
                 p1_rosters,
                 p1_boletins,
+                permuta_campaigns,
                 vehicles,
                 rental_companies,
                 vehicle_logs,
@@ -605,4 +678,5 @@ export async function importFirestoreSnapshot(jsonText: string): Promise<void> {
     if (sectionOps.length > 0) {
         await commitInChunks(sectionOps);
     }
+    clearAllServiceCache();
 }

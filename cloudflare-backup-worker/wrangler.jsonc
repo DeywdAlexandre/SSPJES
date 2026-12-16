@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "backup-9cipm",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "triggers": {
+    "crons": ["0 6 * * *"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "BACKUP_BUCKET",
+      "bucket_name": "backups-9cipm"
+    }
+  ],
+  "vars": {
+    "PRIMARY_MASTER_EMAIL": "deywd12@gmail.com",
+    "FIREBASE_PROJECT_ID": "cipm-c5bae",
+    "ALLOWED_ORIGINS": "https://9cipm.web.app,https://cipm-c5bae.web.app,http://localhost:5173"
+  }
+}

@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 import { backupDatabase, restoreDatabase } from '../../utils/backupService';
 import { RobotHeuristicsSettings } from '../RobotHeuristicsSettings';
+import { CloudflareBackupCard } from './settings/CloudflareBackupCard';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { cn } from '../../lib/utils';
-import { firebaseProjectId, isFirebaseConfigured } from '../../lib/firebase';
+import { firebaseProjectId, isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import { getLocalStorageSummary, migrateLocalStorageToFirestore } from '../../services';
 
 interface SettingsViewProps {
@@ -26,8 +27,9 @@ interface SettingsViewProps {
 
 export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
     const { theme, setTheme } = useTheme();
-    const { roles, canEditTab } = useAuth();
+    const { user, roles, canEditTab } = useAuth();
     const canEdit = canEditTab('settings');
+    const isPrimaryMaster = isFirebaseConfigured && isPrimaryMasterEmail(user?.email);
     const [status, setStatus] = useState<'idle' | 'working' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
     const [migratingLocal, setMigratingLocal] = useState(false);
@@ -255,6 +257,9 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
             <section className="card-panel p-6">
                 <RobotHeuristicsSettings />
             </section>
+
+            {/* Backup Automático na Cloudflare R2 (Exclusivo Master Principal) */}
+            {isPrimaryMaster && <CloudflareBackupCard onRestoreComplete={onRestoreComplete} />}
 
             {/* Backup e Restauração */}
             {canEdit && (
