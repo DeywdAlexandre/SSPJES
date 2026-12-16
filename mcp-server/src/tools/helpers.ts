@@ -45,8 +45,7 @@ export async function findPersonOrError(
     store: McpDataStore,
     personnelId: string
 ): Promise<{ person: Person } | { error: CallToolResult }> {
-    const all = await store.getAllPersonnel(true);
-    const person = all.find((p) => p.id === personnelId);
+    const person = await store.getPersonById(personnelId);
     if (!person) {
         return {
             error: errResult(

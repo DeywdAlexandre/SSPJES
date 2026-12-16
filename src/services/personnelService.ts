@@ -2,6 +2,7 @@ import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/fi
 import { Person } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks, recordFirestoreAuditLog } from './firestoreAudit';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { STORAGE_KEYS, generateId, readStore, writeStore, recordAuditLog } from './storage';
 
 const mapRecordToPerson = (r: any): Person => ({
@@ -99,19 +100,17 @@ const normalizePersonnelPatch = (data: Partial<Person>): Record<string, any> => 
  */
 export const personnelService = {
     async getAll(includeDeleted = false): Promise<Person[]> {
-        if (isFirebaseConfigured && db) {
-            const snap = await getDocs(collection(db, 'personnel'));
-            const records = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-            const filtered = includeDeleted ? records : records.filter((r: any) => r.is_active !== false);
-            return filtered
-                .map((r) => mapRecordToPerson(r))
-                .sort((a, b) => `${a.rank} ${a.war_name}`.localeCompare(`${b.rank} ${b.war_name}`));
-        }
+        const records =
+            isFirebaseConfigured && db
+                ? await getCached('personnel:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      const snap = await getDocs(collection(db!, 'personnel'));
+                      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                  })
+                : readStore<any[]>(STORAGE_KEYS.PERSONNEL, []);
 
-        const records = readStore<any[]>(STORAGE_KEYS.PERSONNEL, []);
-        const filtered = includeDeleted ? records : records.filter(r => r.is_active !== false);
+        const filtered = includeDeleted ? records : records.filter((r: any) => r.is_active !== false);
         return filtered
-            .map(r => mapRecordToPerson(r))
+            .map((r) => mapRecordToPerson(r))
             .sort((a, b) => `${a.rank} ${a.war_name}`.localeCompare(`${b.rank} ${b.war_name}`));
     },
 
@@ -121,6 +120,7 @@ export const personnelService = {
             const id = data.id || generateId('p');
             const payload = stripUndefined(buildPersonnelPayload(data));
             await setDoc(doc(firestore, 'personnel', id), payload);
+            invalidateCache('personnel:raw');
             return mapRecordToPerson({ id, ...payload });
         }
 
@@ -143,6 +143,7 @@ export const personnelService = {
             const cleanPatch = stripUndefined(normalizePersonnelPatch(data));
 
             await updateDoc(ref, cleanPatch);
+            invalidateCache('personnel:raw');
             const updatedRecord = { ...oldRecord, ...cleanPatch, id: snap.id } as Record<string, any>;
 
             const isSoftDelete = oldRecord.is_active !== false && updatedRecord.is_active === false;
@@ -198,6 +199,7 @@ export const personnelService = {
                 };
             });
             await commitInChunks(ops);
+            invalidateCache('personnel:raw');
             return;
         }
 

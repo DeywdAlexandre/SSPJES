@@ -92,52 +92,30 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
             if ('error' in found) return found.error;
             const { person } = found;
 
-            const [year, month] = month_iso.split('-').map(Number);
             const [
-                vacations,
-                absences,
+                slice,
                 roster,
                 shiftTypes,
                 diariaTypes,
-                pjesSchedules,
-                diariaSchedules,
-                blocks,
-                volunteers,
                 vehicles,
             ] = await Promise.all([
-                store.getVacations(),
-                store.getAbsences(),
+                store.getPersonMonthScheduleSlice(person.id, month_iso),
                 store.getRosterByMonth(month_iso),
                 store.getShiftTypes(),
                 store.getDiariaTypes(),
-                store.getSchedulesByMonth(month_iso),
-                store.getDiariaSchedulesByMonth(month_iso),
-                store.getScheduleBlocksByMonth(month_iso),
-                store.getVolunteersByMonth(month_iso),
                 store.getVehicles(),
             ]);
 
             const parsedRoster = parseRosterForMonth(roster);
-            const monthStart = `${month_iso}-01`;
-            const monthEnd = `${month_iso}-31`;
-
-            const onVacation = vacations.some(
-                (v) => v.personnel_id === person.id && v.year === year && v.month === month
-            );
-            const personAbsences = absences.filter(
-                (a) =>
-                    a.personnel_id === person.id &&
-                    a.start_date <= monthEnd &&
-                    (!a.end_date || a.end_date >= monthStart)
-            );
+            const onVacation = slice.onVacation;
+            const personAbsences = slice.absences;
 
             const shiftTypeByAbbr = new Map(
                 shiftTypes.map((st) => [st.abbreviation.toUpperCase(), st])
             );
             const diariaTypeById = new Map(diariaTypes.map((dt) => [dt.id, dt]));
 
-            const myPjes = pjesSchedules
-                .filter((s) => s.personnel === person.id)
+            const myPjes = [...slice.pjesSchedules]
                 .sort((a, b) => a.date_iso.localeCompare(b.date_iso))
                 .map((s) => {
                     const st = shiftTypeByAbbr.get(s.shift_code.toUpperCase());
@@ -150,8 +128,7 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                     };
                 });
 
-            const myDiarias = diariaSchedules
-                .filter((d) => d.personnel === person.id)
+            const myDiarias = [...slice.diariaSchedules]
                 .sort((a, b) => a.date_iso.localeCompare(b.date_iso))
                 .map((d) => {
                     const dt = diariaTypeById.get(d.diaria_type);
@@ -165,8 +142,7 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                     };
                 });
 
-            const myBlocks = blocks
-                .filter((b) => b.personnel_id === person.id)
+            const myBlocks = [...slice.scheduleBlocks]
                 .sort((a, b) => a.date_iso.localeCompare(b.date_iso))
                 .map((b) => ({
                     date_iso: b.date_iso,
@@ -192,7 +168,7 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                 }
             }
 
-            const vol = volunteers.find((v) => v.personnel === person.id);
+            const vol = slice.volunteerDoc;
             const pjesIsVol = vol ? Boolean(vol.is_volunteer) : Boolean(person.is_volunteer);
             const pjesQuota = vol ? vol.quota_limit : person.quota_limit || 0;
             const diariaIsVol = vol

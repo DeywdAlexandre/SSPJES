@@ -28,6 +28,7 @@ import {
     resolveUserPermissions,
 } from '../lib/permissions';
 import { usersService } from '../services';
+import { clearAllServiceCache } from '../services/memoryCache';
 
 export interface UserRoleStatus {
     is_master: boolean;
@@ -286,6 +287,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const logout = async () => {
         setAuthError(null);
+        clearAllServiceCache();
         if (isFirebaseConfigured && auth) {
             await signOut(auth);
             setUser(null);

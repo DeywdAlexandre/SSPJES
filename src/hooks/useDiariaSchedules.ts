@@ -21,9 +21,15 @@ export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
                 map[`${d.personnel}-${day}`] = d.diaria_type;
             });
             setDiarias(map);
-        } catch (err) {
+        } catch (err: any) {
             console.error("Erro ao carregar diárias:", err);
-            if (retries > 0) {
+            const code = String(err?.code || '');
+            const msg = String(err?.message || '');
+            const isFatalQuotaOrAuth =
+                code === 'resource-exhausted' ||
+                code === 'permission-denied' ||
+                /quota exceeded/i.test(msg);
+            if (!isFatalQuotaOrAuth && retries > 0) {
                 console.log(`Retrying diaria schedules load... (${retries} attempts left)`);
                 setTimeout(() => loadDiariaSchedules(retries - 1), 1000);
             }

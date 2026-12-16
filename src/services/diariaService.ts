@@ -17,6 +17,7 @@ import {
     normalizeTargetServiceTitles,
 } from '../types';
 import { commitInChunks } from './firestoreAudit';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { scheduleService, shiftTypeService } from './pjesService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
@@ -45,8 +46,10 @@ const mapDiariaType = (r: any) => ({
 export const diariaTypeService = {
     async getAll(): Promise<any[]> {
         if (isFirebaseConfigured && db) {
-            const snap = await getDocs(collection(db, 'diaria_types'));
-            return snap.docs.map((d) => mapDiariaType({ id: d.id, ...d.data() }));
+            return getCached('diaria_types', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                const snap = await getDocs(collection(db!, 'diaria_types'));
+                return snap.docs.map((d) => mapDiariaType({ id: d.id, ...d.data() }));
+            });
         }
 
         const records = readStore<any[]>(STORAGE_KEYS.DIARIA_TYPES, []);
@@ -75,6 +78,7 @@ export const diariaTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'diaria_types', id), stripUndefined(payload));
+            invalidateCache('diaria_types');
             return { id, ...payload };
         }
 
@@ -111,6 +115,7 @@ export const diariaTypeService = {
                 patch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
             }
             await updateDoc(ref, patch);
+            invalidateCache('diaria_types');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -126,6 +131,7 @@ export const diariaTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'diaria_types', id));
+            invalidateCache('diaria_types');
             return;
         }
 

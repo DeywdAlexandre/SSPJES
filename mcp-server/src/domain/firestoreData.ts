@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { buildMcpAuditPayload } from '../audit.js';
 import { getAdminFirestore } from '../firebaseAdmin.js';
+import { TtlCache } from './ttlCache.js';
 import {
     DiariaScheduleDoc,
     DiariaType,
@@ -45,6 +46,7 @@ export interface ReferenceBundle {
 
 export interface PersonMonthScheduleSlice {
     onVacation: boolean;
+    absences: P1Absence[];
     pjesSchedules: ScheduleDoc[];
     diariaSchedules: DiariaScheduleDoc[];
     scheduleBlocks: ScheduleBlock[];
@@ -52,6 +54,7 @@ export interface PersonMonthScheduleSlice {
 }
 
 export interface McpDataStore {
+    getPersonById(personnelId: string): Promise<Person | null>;
     getAllPersonnel(includeExternal?: boolean): Promise<Person[]>;
     getVacations(): Promise<P1Vacation[]>;
     getAbsences(): Promise<P1Absence[]>;
@@ -148,14 +151,54 @@ function mapPersonDoc(id: string, d: Record<string, any>, isExternal = false): P
     };
 }
 
-const TROPA_CACHE_TTL_MS = 5 * 60 * 1000;
-const referenceBundleCache = new Map<
-    string,
-    { expiresAt: number; data?: ReferenceBundle; inFlight?: Promise<ReferenceBundle> }
->();
+const CACHE_REF_TTL_MS = 5 * 60 * 1000;
+const CACHE_MONTH_TTL_MS = 90 * 1000;
+const CACHE_TOKEN_TTL_MS = 45 * 1000;
+const TOUCH_USAGE_THROTTLE_MS = 30 * 1000;
+
+const storeCache = new TtlCache();
+const touchUsageThrottle = new Map<string, number>();
 
 export class FirestoreDataStore implements McpDataStore {
+    async getPersonById(personnelId: string): Promise<Person | null> {
+        const cachedAll = storeCache.get<Person[]>('personnel:all');
+        if (cachedAll) {
+            return cachedAll.find((p) => p.id === personnelId) || null;
+        }
+
+        return storeCache.getOrLoad(`person:${personnelId}`, CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const orgSnap = await db.collection('personnel').doc(personnelId).get();
+            if (orgSnap.exists) {
+                const mapped = mapPersonDoc(orgSnap.id, orgSnap.data() || {}, false);
+                return mapped.is_active !== false ? mapped : null;
+            }
+            const extSnap = await db.collection('external_personnel').doc(personnelId).get();
+            if (extSnap.exists) {
+                const mapped = mapPersonDoc(extSnap.id, extSnap.data() || {}, true);
+                return mapped.is_active !== false ? mapped : null;
+            }
+            return null;
+        });
+    }
+
     private async getAllPersonnelLean(): Promise<LeanRosterPerson[]> {
+        const cachedAll = storeCache.get<Person[]>('personnel:all');
+        if (cachedAll) {
+            return cachedAll.map((p) => ({
+                id: p.id,
+                id_number: p.id_number,
+                rank: p.rank,
+                war_name: p.war_name,
+                is_volunteer: p.is_volunteer,
+                quota_limit: p.quota_limit,
+                is_diaria_volunteer: p.is_diaria_volunteer,
+                diaria_quota_limit: p.diaria_quota_limit,
+                is_external: Boolean(p.is_external),
+                origin_ome: p.origin_ome ?? null,
+            }));
+        }
+
         const db = getAdminFirestore();
         const fields = [
             'id_number',
@@ -201,39 +244,15 @@ export class FirestoreDataStore implements McpDataStore {
     }
 
     async getCachedReferenceBundle(monthIso: string): Promise<ReferenceBundle> {
-        const now = Date.now();
-        const existing = referenceBundleCache.get(monthIso);
-        if (existing?.data && existing.expiresAt > now) {
-            return existing.data;
-        }
-        if (existing?.inFlight) {
-            return existing.inFlight;
-        }
-
-        const inFlight = Promise.all([
-            this.getAllPersonnelLean(),
-            this.getShiftTypes(),
-            this.getDiariaTypes(),
-            this.getRosterByMonth(monthIso),
-        ])
-            .then(([people, shiftTypes, diariaTypes, roster]) => {
-                const data: ReferenceBundle = { people, shiftTypes, diariaTypes, roster };
-                referenceBundleCache.set(monthIso, {
-                    expiresAt: Date.now() + TROPA_CACHE_TTL_MS,
-                    data,
-                });
-                return data;
-            })
-            .catch((err) => {
-                referenceBundleCache.delete(monthIso);
-                throw err;
-            });
-
-        referenceBundleCache.set(monthIso, {
-            expiresAt: now + TROPA_CACHE_TTL_MS,
-            inFlight,
+        return storeCache.getOrLoad(`tropa_bundle:${monthIso}`, CACHE_REF_TTL_MS, async () => {
+            const [people, shiftTypes, diariaTypes, roster] = await Promise.all([
+                this.getAllPersonnelLean(),
+                this.getShiftTypes(),
+                this.getDiariaTypes(),
+                this.getRosterByMonth(monthIso),
+            ]);
+            return { people, shiftTypes, diariaTypes, roster };
         });
-        return inFlight;
     }
 
     async getPersonMonthScheduleSlice(
@@ -245,12 +264,15 @@ export class FirestoreDataStore implements McpDataStore {
         const targetYear = Number(yearStr);
         const targetMonth = Number(monthStr);
         const prefix = `${monthIso}-`;
+        const monthStart = `${monthIso}-01`;
+        const monthEnd = `${monthIso}-31`;
 
-        const [schedSnap, diariaSnap, blockSnap, vacSnap, volSnap] = await Promise.all([
+        const [schedSnap, diariaSnap, blockSnap, vacSnap, absSnap, volSnap] = await Promise.all([
             db.collection('schedules').where('personnel', '==', personnelId).get(),
             db.collection('diaria_schedules').where('personnel', '==', personnelId).get(),
             db.collection('schedule_blocks').where('personnel_id', '==', personnelId).get(),
             db.collection('p1_vacations').where('personnel_id', '==', personnelId).get(),
+            db.collection('p1_absences').where('personnel_id', '==', personnelId).get(),
             db.collection('pjes_volunteers').doc(`${monthIso}_${personnelId}`).get(),
         ]);
 
@@ -297,6 +319,25 @@ export class FirestoreDataStore implements McpDataStore {
             return Number(d.year) === targetYear && Number(d.month) === targetMonth;
         });
 
+        const absences: P1Absence[] = absSnap.docs
+            .map((doc) => {
+                const d = doc.data() || {};
+                return {
+                    id: doc.id,
+                    personnel_id: String(d.personnel_id || ''),
+                    type: String(d.type || ''),
+                    start_date: String(d.start_date || ''),
+                    end_date: d.end_date || null,
+                    observations: d.observations || null,
+                };
+            })
+            .filter(
+                (a) =>
+                    Boolean(a.start_date) &&
+                    a.start_date <= monthEnd &&
+                    (!a.end_date || a.end_date >= monthStart)
+            );
+
         let volunteerDoc: PjesVolunteerDoc | null = null;
         if (volSnap.exists) {
             const d = volSnap.data() || {};
@@ -316,6 +357,7 @@ export class FirestoreDataStore implements McpDataStore {
 
         return {
             onVacation,
+            absences,
             pjesSchedules,
             diariaSchedules,
             scheduleBlocks,
@@ -324,117 +366,137 @@ export class FirestoreDataStore implements McpDataStore {
     }
 
     async getAllPersonnel(includeExternal = true): Promise<Person[]> {
-        const db = getAdminFirestore();
-        const tasks = [db.collection('personnel').get()];
-        if (includeExternal) {
-            tasks.push(db.collection('external_personnel').get());
+        if (!includeExternal) {
+            const cachedAll = storeCache.get<Person[]>('personnel:all');
+            if (cachedAll) {
+                return cachedAll.filter((p) => !p.is_external);
+            }
         }
 
-        const snaps = await Promise.all(tasks);
-        const organic = snaps[0].docs
-            .map((doc) => mapPersonDoc(doc.id, doc.data(), false))
-            .filter((p) => p.is_active !== false);
+        const key = includeExternal ? 'personnel:all' : 'personnel:organic';
+        return storeCache.getOrLoad(key, CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const tasks = [db.collection('personnel').get()];
+            if (includeExternal) {
+                tasks.push(db.collection('external_personnel').get());
+            }
 
-        const external = snaps[1]
-            ? snaps[1].docs
-                  .map((doc) => mapPersonDoc(doc.id, doc.data(), true))
-                  .filter((p) => p.is_active !== false)
-            : [];
+            const snaps = await Promise.all(tasks);
+            const organic = snaps[0].docs
+                .map((doc) => mapPersonDoc(doc.id, doc.data(), false))
+                .filter((p) => p.is_active !== false);
 
-        return [...organic, ...external];
+            const external = snaps[1]
+                ? snaps[1].docs
+                      .map((doc) => mapPersonDoc(doc.id, doc.data(), true))
+                      .filter((p) => p.is_active !== false)
+                : [];
+
+            return [...organic, ...external];
+        });
     }
 
     async getVacations(): Promise<P1Vacation[]> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('p1_vacations').get();
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel_id: String(d.personnel_id || ''),
-                year: Number(d.year) || 0,
-                month: Number(d.month) || 0,
-            };
+        return storeCache.getOrLoad('vacations', CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('p1_vacations').get();
+            return snap.docs.map((doc) => {
+                const d = doc.data();
+                return {
+                    id: doc.id,
+                    personnel_id: String(d.personnel_id || ''),
+                    year: Number(d.year) || 0,
+                    month: Number(d.month) || 0,
+                };
+            });
         });
     }
 
     async getAbsences(): Promise<P1Absence[]> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('p1_absences').get();
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel_id: String(d.personnel_id || ''),
-                type: String(d.type || ''),
-                start_date: String(d.start_date || ''),
-                end_date: d.end_date || null,
-                observations: d.observations || null,
-            };
+        return storeCache.getOrLoad('absences', CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('p1_absences').get();
+            return snap.docs.map((doc) => {
+                const d = doc.data();
+                return {
+                    id: doc.id,
+                    personnel_id: String(d.personnel_id || ''),
+                    type: String(d.type || ''),
+                    start_date: String(d.start_date || ''),
+                    end_date: d.end_date || null,
+                    observations: d.observations || null,
+                };
+            });
         });
     }
 
     async getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('p1_rosters').doc(monthIso).get();
-        if (!snap.exists) return null;
-        const data = snap.data() || {};
-        return {
-            id: monthIso,
-            services: Array.isArray(data.services) ? data.services : [],
-        };
-    }
-
-    async getShiftTypes(): Promise<ShiftType[]> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('shift_types').get();
-        return snap.docs.map((doc) => {
-            const r = doc.data();
+        return storeCache.getOrLoad(`roster:${monthIso}`, CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('p1_rosters').doc(monthIso).get();
+            if (!snap.exists) return null;
+            const data = snap.data() || {};
             return {
-                id: doc.id,
-                name: String(r.name || ''),
-                abbreviation: String(r.abbreviation || ''),
-                start_time: String(r.start_time || '07:00'),
-                end_time: String(r.end_time || '19:00'),
-                color: String(r.color || '#4ec9b0'),
-                personnel_count: Number(r.personnel_count) || 1,
-                requires_driver: r.requires_driver ?? 0,
-                days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
-                specific_days: r.specific_days || '',
-                custom_quota_limit: Number(r.custom_quota_limit) || 0,
-                target_group_mode: r.target_group_mode || 'NONE',
-                target_group: r.target_group || 'ALL',
-                target_service_titles: Array.isArray(r.target_service_titles)
-                    ? r.target_service_titles
-                    : [],
+                id: monthIso,
+                services: Array.isArray(data.services) ? data.services : [],
             };
         });
     }
 
+    async getShiftTypes(): Promise<ShiftType[]> {
+        return storeCache.getOrLoad('shift_types', CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('shift_types').get();
+            return snap.docs.map((doc) => {
+                const r = doc.data();
+                return {
+                    id: doc.id,
+                    name: String(r.name || ''),
+                    abbreviation: String(r.abbreviation || ''),
+                    start_time: String(r.start_time || '07:00'),
+                    end_time: String(r.end_time || '19:00'),
+                    color: String(r.color || '#4ec9b0'),
+                    personnel_count: Number(r.personnel_count) || 1,
+                    requires_driver: r.requires_driver ?? 0,
+                    days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+                    specific_days: r.specific_days || '',
+                    custom_quota_limit: Number(r.custom_quota_limit) || 0,
+                    target_group_mode: r.target_group_mode || 'NONE',
+                    target_group: r.target_group || 'ALL',
+                    target_service_titles: Array.isArray(r.target_service_titles)
+                        ? r.target_service_titles
+                        : [],
+                };
+            });
+        });
+    }
+
     async getDiariaTypes(): Promise<DiariaType[]> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('diaria_types').get();
-        return snap.docs.map((doc) => {
-            const r = doc.data();
-            return {
-                id: doc.id,
-                name: String(r.name || ''),
-                abbreviation: String(r.abbreviation || ''),
-                color: String(r.color || '#f59e0b'),
-                start_time: String(r.start_time || '00:00'),
-                end_time: String(r.end_time || '23:59'),
-                value: Number(r.value) || 180,
-                personnel_count: Number(r.personnel_count) || 1,
-                requires_driver: r.requires_driver ?? 0,
-                days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
-                specific_days: r.specific_days || '',
-                custom_quota_limit: Number(r.custom_quota_limit) || 0,
-                target_group_mode: r.target_group_mode || 'NONE',
-                target_group: r.target_group || 'ALL',
-                target_service_titles: Array.isArray(r.target_service_titles)
-                    ? r.target_service_titles
-                    : [],
-            };
+        return storeCache.getOrLoad('diaria_types', CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('diaria_types').get();
+            return snap.docs.map((doc) => {
+                const r = doc.data();
+                return {
+                    id: doc.id,
+                    name: String(r.name || ''),
+                    abbreviation: String(r.abbreviation || ''),
+                    color: String(r.color || '#f59e0b'),
+                    start_time: String(r.start_time || '00:00'),
+                    end_time: String(r.end_time || '23:59'),
+                    value: Number(r.value) || 180,
+                    personnel_count: Number(r.personnel_count) || 1,
+                    requires_driver: r.requires_driver ?? 0,
+                    days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+                    specific_days: r.specific_days || '',
+                    custom_quota_limit: Number(r.custom_quota_limit) || 0,
+                    target_group_mode: r.target_group_mode || 'NONE',
+                    target_group: r.target_group || 'ALL',
+                    target_service_titles: Array.isArray(r.target_service_titles)
+                        ? r.target_service_titles
+                        : [],
+                };
+            });
         });
     }
 
@@ -457,6 +519,8 @@ export class FirestoreDataStore implements McpDataStore {
             target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
         };
         await db.collection('shift_types').doc(id).set(payload);
+        storeCache.invalidate('shift_types');
+        storeCache.invalidatePrefix('tropa_bundle:');
         return { id, ...payload };
     }
 
@@ -516,6 +580,8 @@ export class FirestoreDataStore implements McpDataStore {
         }
 
         await ref.update(cleanPatch);
+        storeCache.invalidate('shift_types');
+        storeCache.invalidatePrefix('tropa_bundle:');
         return { before, after: { ...before, ...cleanPatch } };
     }
 
@@ -539,6 +605,8 @@ export class FirestoreDataStore implements McpDataStore {
             target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
         };
         await db.collection('diaria_types').doc(id).set(payload);
+        storeCache.invalidate('diaria_types');
+        storeCache.invalidatePrefix('tropa_bundle:');
         return { id, ...payload };
     }
 
@@ -600,49 +668,60 @@ export class FirestoreDataStore implements McpDataStore {
         }
 
         await ref.update(cleanPatch);
+        storeCache.invalidate('diaria_types');
+        storeCache.invalidatePrefix('tropa_bundle:');
         return { before, after: { ...before, ...cleanPatch } };
     }
 
     async findActiveMcpTokenByHash(tokenHash: string): Promise<McpTokenDoc | null> {
-        const db = getAdminFirestore();
-        const snap = await db
-            .collection('mcp_tokens')
-            .where('token_hash', '==', tokenHash)
-            .limit(1)
-            .get();
-        if (snap.empty) return null;
-        const docSnap = snap.docs[0];
-        const d = docSnap.data() || {};
-        if (d.is_active === false) return null;
-        const scopes: McpTokenScope[] = Array.isArray(d.scopes)
-            ? d.scopes.filter(
-                  (s: unknown): s is McpTokenScope =>
-                      s === 'read' ||
-                      s === 'tropa_read' ||
-                      s === 'pjes_write' ||
-                      s === 'pjes_modalities'
-              )
-            : ['tropa_read'];
+        return storeCache.getOrLoad(`token:${tokenHash}`, CACHE_TOKEN_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db
+                .collection('mcp_tokens')
+                .where('token_hash', '==', tokenHash)
+                .limit(1)
+                .get();
+            if (snap.empty) return null;
+            const docSnap = snap.docs[0];
+            const d = docSnap.data() || {};
+            if (d.is_active === false) return null;
+            const scopes: McpTokenScope[] = Array.isArray(d.scopes)
+                ? d.scopes.filter(
+                      (s: unknown): s is McpTokenScope =>
+                          s === 'read' ||
+                          s === 'tropa_read' ||
+                          s === 'pjes_write' ||
+                          s === 'pjes_modalities'
+                  )
+                : ['tropa_read'];
 
-        return {
-            id: docSnap.id,
-            user_uid: String(d.user_uid || ''),
-            user_name: String(d.user_name || ''),
-            user_email: String(d.user_email || ''),
-            label: String(d.label || ''),
-            token_hash: String(d.token_hash || ''),
-            token_preview: String(d.token_preview || ''),
-            scopes: scopes.length > 0 ? scopes : ['tropa_read'],
-            is_active: d.is_active !== false,
-            created_at: String(d.created_at || ''),
-            created_by: String(d.created_by || ''),
-            revoked_at: d.revoked_at ?? null,
-            last_used_at: d.last_used_at ?? null,
-            usage_count: Number(d.usage_count) || 0,
-        };
+            return {
+                id: docSnap.id,
+                user_uid: String(d.user_uid || ''),
+                user_name: String(d.user_name || ''),
+                user_email: String(d.user_email || ''),
+                label: String(d.label || ''),
+                token_hash: String(d.token_hash || ''),
+                token_preview: String(d.token_preview || ''),
+                scopes: scopes.length > 0 ? scopes : ['tropa_read'],
+                is_active: d.is_active !== false,
+                created_at: String(d.created_at || ''),
+                created_by: String(d.created_by || ''),
+                revoked_at: d.revoked_at ?? null,
+                last_used_at: d.last_used_at ?? null,
+                usage_count: Number(d.usage_count) || 0,
+            };
+        });
     }
 
     async touchMcpTokenUsage(tokenId: string): Promise<void> {
+        const now = Date.now();
+        const lastTouch = touchUsageThrottle.get(tokenId) || 0;
+        if (now - lastTouch < TOUCH_USAGE_THROTTLE_MS) {
+            return;
+        }
+        touchUsageThrottle.set(tokenId, now);
+
         const db = getAdminFirestore();
         await db
             .collection('mcp_tokens')
@@ -654,137 +733,159 @@ export class FirestoreDataStore implements McpDataStore {
     }
 
     async getSchedulesByMonth(monthIso: string): Promise<ScheduleDoc[]> {
-        const db = getAdminFirestore();
-        const start = `${monthIso}-01`;
-        const end = `${monthIso}-31`;
-        const snap = await db
-            .collection('schedules')
-            .where('date_iso', '>=', start)
-            .where('date_iso', '<=', end)
-            .get();
+        return storeCache.getOrLoad(`schedules:${monthIso}`, CACHE_MONTH_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const start = `${monthIso}-01`;
+            const end = `${monthIso}-31`;
+            const snap = await db
+                .collection('schedules')
+                .where('date_iso', '>=', start)
+                .where('date_iso', '<=', end)
+                .get();
 
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel: String(d.personnel || ''),
-                date_iso: String(d.date_iso || ''),
-                shift_code: String(d.shift_code || ''),
-            };
+            return snap.docs.map((doc) => {
+                const d = doc.data();
+                return {
+                    id: doc.id,
+                    personnel: String(d.personnel || ''),
+                    date_iso: String(d.date_iso || ''),
+                    shift_code: String(d.shift_code || ''),
+                };
+            });
         });
     }
 
     async getDiariaSchedulesByMonth(monthIso: string): Promise<DiariaScheduleDoc[]> {
-        const db = getAdminFirestore();
-        const start = `${monthIso}-01`;
-        const end = `${monthIso}-31`;
-        const snap = await db
-            .collection('diaria_schedules')
-            .where('date_iso', '>=', start)
-            .where('date_iso', '<=', end)
-            .get();
+        return storeCache.getOrLoad(
+            `diaria_schedules:${monthIso}`,
+            CACHE_MONTH_TTL_MS,
+            async () => {
+                const db = getAdminFirestore();
+                const start = `${monthIso}-01`;
+                const end = `${monthIso}-31`;
+                const snap = await db
+                    .collection('diaria_schedules')
+                    .where('date_iso', '>=', start)
+                    .where('date_iso', '<=', end)
+                    .get();
 
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel: String(d.personnel || ''),
-                date_iso: String(d.date_iso || ''),
-                diaria_type: String(d.diaria_type || ''),
-            };
-        });
+                return snap.docs.map((doc) => {
+                    const d = doc.data();
+                    return {
+                        id: doc.id,
+                        personnel: String(d.personnel || ''),
+                        date_iso: String(d.date_iso || ''),
+                        diaria_type: String(d.diaria_type || ''),
+                    };
+                });
+            }
+        );
     }
 
     async getScheduleBlocksByMonth(monthIso: string): Promise<ScheduleBlock[]> {
-        const db = getAdminFirestore();
-        const start = `${monthIso}-01`;
-        const end = `${monthIso}-31`;
-        const snap = await db
-            .collection('schedule_blocks')
-            .where('date_iso', '>=', start)
-            .where('date_iso', '<=', end)
-            .get();
+        return storeCache.getOrLoad(
+            `schedule_blocks:${monthIso}`,
+            CACHE_MONTH_TTL_MS,
+            async () => {
+                const db = getAdminFirestore();
+                const start = `${monthIso}-01`;
+                const end = `${monthIso}-31`;
+                const snap = await db
+                    .collection('schedule_blocks')
+                    .where('date_iso', '>=', start)
+                    .where('date_iso', '<=', end)
+                    .get();
 
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel_id: String(d.personnel_id || ''),
-                date_iso: String(d.date_iso || ''),
-                reason: (d.reason as ScheduleBlockReason) || 'BLOQUEIO_MANUAL',
-                source: d.source || 'ADMIN',
-                note: d.note ?? null,
-            };
-        });
+                return snap.docs.map((doc) => {
+                    const d = doc.data();
+                    return {
+                        id: doc.id,
+                        personnel_id: String(d.personnel_id || ''),
+                        date_iso: String(d.date_iso || ''),
+                        reason: (d.reason as ScheduleBlockReason) || 'BLOQUEIO_MANUAL',
+                        source: d.source || 'ADMIN',
+                        note: d.note ?? null,
+                    };
+                });
+            }
+        );
     }
 
     async getVolunteersByMonth(monthIso: string): Promise<PjesVolunteerDoc[]> {
-        const db = getAdminFirestore();
-        const snap = await db
-            .collection('pjes_volunteers')
-            .where('month_iso', '==', monthIso)
-            .get();
+        return storeCache.getOrLoad(
+            `volunteers:${monthIso}`,
+            CACHE_MONTH_TTL_MS,
+            async () => {
+                const db = getAdminFirestore();
+                const snap = await db
+                    .collection('pjes_volunteers')
+                    .where('month_iso', '==', monthIso)
+                    .get();
 
-        return snap.docs.map((doc) => {
-            const d = doc.data();
-            return {
-                id: doc.id,
-                personnel: String(d.personnel || ''),
-                month_iso: String(d.month_iso || ''),
-                is_volunteer: d.is_volunteer ? 1 : 0,
-                quota_limit:
-                    d.quota_limit !== undefined && d.quota_limit !== null
-                        ? Number(d.quota_limit)
-                        : 6,
-                is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
-                diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
-            };
-        });
+                return snap.docs.map((doc) => {
+                    const d = doc.data();
+                    return {
+                        id: doc.id,
+                        personnel: String(d.personnel || ''),
+                        month_iso: String(d.month_iso || ''),
+                        is_volunteer: d.is_volunteer ? 1 : 0,
+                        quota_limit:
+                            d.quota_limit !== undefined && d.quota_limit !== null
+                                ? Number(d.quota_limit)
+                                : 6,
+                        is_diaria_volunteer: d.is_diaria_volunteer ? 1 : 0,
+                        diaria_quota_limit: Number(d.diaria_quota_limit) || 0,
+                    };
+                });
+            }
+        );
     }
 
     async getVehicles(): Promise<Vehicle[]> {
-        const db = getAdminFirestore();
-        const snap = await db.collection('vehicles').get();
-        return snap.docs
-            .map((doc) => {
-                const r = doc.data();
-                return {
-                    id: doc.id,
-                    prefix: String(r.prefix || ''),
-                    plate: String(r.plate || ''),
-                    model: String(r.model || ''),
-                    vehicle_type: r.vehicle_type || 'VIATURA',
-                    year: r.year || '',
-                    sector: r.sector || '',
-                    ownership: r.ownership || 'PROPRIA',
-                    rental_company_id: r.rental_company_id || '',
-                    rental_company_name: r.rental_company_name || '',
-                    status: r.status || 'DISPONIVEL',
-                    km: Number(r.km) || 0,
-                    fuel_level: String(r.fuel_level || 'CHEIO'),
-                    oil_change_interval_km:
-                        r.oil_change_interval_km !== undefined
-                            ? Number(r.oil_change_interval_km)
-                            : 10000,
-                    oil_change_interval_months:
-                        r.oil_change_interval_months !== undefined
-                            ? Number(r.oil_change_interval_months)
-                            : 6,
-                    last_oil_change_km:
-                        r.last_oil_change_km !== undefined && r.last_oil_change_km !== null
-                            ? Number(r.last_oil_change_km)
-                            : undefined,
-                    last_oil_change_date: r.last_oil_change_date || '',
-                    maintenance_since: r.maintenance_since || '',
-                    maintenance_reason: r.maintenance_reason || '',
-                    notes: r.notes || '',
-                    assigned_driver_ids: Array.isArray(r.assigned_driver_ids)
-                        ? r.assigned_driver_ids.map(String)
-                        : [],
-                    is_active: r.is_active !== false,
-                } as Vehicle;
-            })
-            .filter((v) => v.is_active !== false);
+        return storeCache.getOrLoad('vehicles', CACHE_REF_TTL_MS, async () => {
+            const db = getAdminFirestore();
+            const snap = await db.collection('vehicles').get();
+            return snap.docs
+                .map((doc) => {
+                    const r = doc.data();
+                    return {
+                        id: doc.id,
+                        prefix: String(r.prefix || ''),
+                        plate: String(r.plate || ''),
+                        model: String(r.model || ''),
+                        vehicle_type: r.vehicle_type || 'VIATURA',
+                        year: r.year || '',
+                        sector: r.sector || '',
+                        ownership: r.ownership || 'PROPRIA',
+                        rental_company_id: r.rental_company_id || '',
+                        rental_company_name: r.rental_company_name || '',
+                        status: r.status || 'DISPONIVEL',
+                        km: Number(r.km) || 0,
+                        fuel_level: String(r.fuel_level || 'CHEIO'),
+                        oil_change_interval_km:
+                            r.oil_change_interval_km !== undefined
+                                ? Number(r.oil_change_interval_km)
+                                : 10000,
+                        oil_change_interval_months:
+                            r.oil_change_interval_months !== undefined
+                                ? Number(r.oil_change_interval_months)
+                                : 6,
+                        last_oil_change_km:
+                            r.last_oil_change_km !== undefined && r.last_oil_change_km !== null
+                                ? Number(r.last_oil_change_km)
+                                : undefined,
+                        last_oil_change_date: r.last_oil_change_date || '',
+                        maintenance_since: r.maintenance_since || '',
+                        maintenance_reason: r.maintenance_reason || '',
+                        notes: r.notes || '',
+                        assigned_driver_ids: Array.isArray(r.assigned_driver_ids)
+                            ? r.assigned_driver_ids.map(String)
+                            : [],
+                        is_active: r.is_active !== false,
+                    } as Vehicle;
+                })
+                .filter((v) => v.is_active !== false);
+        });
     }
 
     async setPjesSchedule(
@@ -800,6 +901,7 @@ export class FirestoreDataStore implements McpDataStore {
             shift_code: shiftCode.trim().toUpperCase(),
         };
         await db.collection('schedules').doc(docId).set(payload);
+        storeCache.invalidate(`schedules:${dateIso.slice(0, 7)}`);
         return { id: docId, ...payload };
     }
 
@@ -814,6 +916,7 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const prev = snap.data() as Omit<ScheduleDoc, 'id'>;
         await ref.delete();
+        storeCache.invalidate(`schedules:${dateIso.slice(0, 7)}`);
         return { id: docId, ...prev };
     }
 
@@ -830,6 +933,7 @@ export class FirestoreDataStore implements McpDataStore {
             diaria_type: diariaTypeId,
         };
         await db.collection('diaria_schedules').doc(docId).set(payload);
+        storeCache.invalidate(`diaria_schedules:${dateIso.slice(0, 7)}`);
         return { id: docId, ...payload };
     }
 
@@ -844,6 +948,7 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const prev = snap.data() as Omit<DiariaScheduleDoc, 'id'>;
         await ref.delete();
+        storeCache.invalidate(`diaria_schedules:${dateIso.slice(0, 7)}`);
         return { id: docId, ...prev };
     }
 
@@ -867,6 +972,7 @@ export class FirestoreDataStore implements McpDataStore {
             created_at: nowIso,
         };
         await db.collection('schedule_blocks').doc(docId).set(payload, { merge: true });
+        storeCache.invalidate(`schedule_blocks:${dateIso.slice(0, 7)}`);
         return {
             id: docId,
             personnel_id: personnelId,
@@ -888,6 +994,7 @@ export class FirestoreDataStore implements McpDataStore {
         if (!snap.exists) return null;
         const d = snap.data() || {};
         await ref.delete();
+        storeCache.invalidate(`schedule_blocks:${dateIso.slice(0, 7)}`);
         return {
             id: docId,
             personnel_id: String(d.personnel_id || personnelId),
@@ -966,6 +1073,7 @@ export class FirestoreDataStore implements McpDataStore {
         };
 
         await ref.set(payload, { merge: true });
+        storeCache.invalidate(`volunteers:${monthIso}`);
         return {
             before,
             after: { id: docId, ...payload },

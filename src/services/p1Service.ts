@@ -12,6 +12,7 @@ import {
 import { P1Absence, P1Vacation } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks } from './firestoreAudit';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { personnelService } from './personnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
@@ -21,9 +22,13 @@ import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
  */
 export const p1Service = {
     async getVacations(): Promise<P1Vacation[]> {
-        const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'p1_vacations'))).docs.map((d) => ({ id: d.id, ...d.data() }))
-            : readStore<any[]>(STORAGE_KEYS.P1_VACATIONS, []);
+        const records =
+            isFirebaseConfigured && db
+                ? await getCached('p1_vacations:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      const snap = await getDocs(collection(db!, 'p1_vacations'));
+                      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                  })
+                : readStore<any[]>(STORAGE_KEYS.P1_VACATIONS, []);
 
         return records
             .map((r: any) => ({
@@ -51,6 +56,7 @@ export const p1Service = {
                 published_in_bi_id: '',
             };
             await setDoc(ref, payload);
+            invalidateCache('p1_vacations:raw');
             return { id: docId, ...payload };
         }
 
@@ -90,6 +96,7 @@ export const p1Service = {
                     batch.delete(d.ref);
                 })
             );
+            invalidateCache('p1_vacations:raw');
             return;
         }
 
@@ -108,9 +115,13 @@ export const p1Service = {
     },
 
     async getAbsences(): Promise<P1Absence[]> {
-        const records = isFirebaseConfigured && db
-            ? (await getDocs(collection(db, 'p1_absences'))).docs.map((d) => ({ id: d.id, ...d.data() }))
-            : readStore<any[]>(STORAGE_KEYS.P1_ABSENCES, []);
+        const records =
+            isFirebaseConfigured && db
+                ? await getCached('p1_absences:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      const snap = await getDocs(collection(db!, 'p1_absences'));
+                      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                  })
+                : readStore<any[]>(STORAGE_KEYS.P1_ABSENCES, []);
 
         return records
             .map((r: any) => ({
@@ -144,6 +155,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'p1_absences', id), payload);
+            invalidateCache('p1_absences:raw');
             return { id, ...payload };
         }
 
@@ -176,6 +188,7 @@ export const p1Service = {
             const snap = await getDoc(ref);
             if (!snap.exists()) return null;
             await updateDoc(ref, patch);
+            invalidateCache('p1_absences:raw');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -191,6 +204,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'p1_absences', id));
+            invalidateCache('p1_absences:raw');
             return;
         }
 
@@ -244,6 +258,7 @@ export const p1Service = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await updateDoc(doc(firestore, 'p1_vacations', id), { published_in_bi_id: biId });
+            invalidateCache('p1_vacations:raw');
             return;
         }
 
@@ -298,6 +313,7 @@ export const p1AbsenceService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await updateDoc(doc(firestore, 'p1_absences', id), { published_in_bi_id: biId });
+            invalidateCache('p1_absences:raw');
             return;
         }
 
@@ -556,6 +572,7 @@ export const boletimService = {
             const patch = stripUndefined({ ...data });
             delete patch.id;
             await updateDoc(ref, patch);
+            invalidateCache('p1_absences:raw');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 

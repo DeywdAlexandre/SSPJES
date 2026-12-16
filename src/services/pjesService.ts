@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks } from './firestoreAudit';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { personnelService } from './personnelService';
 import { externalPersonnelService } from './externalPersonnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
@@ -46,8 +47,10 @@ const mapShiftType = (r: any): ShiftType => ({
 export const shiftTypeService = {
     async getAll(): Promise<ShiftType[]> {
         if (isFirebaseConfigured && db) {
-            const snap = await getDocs(collection(db, 'shift_types'));
-            return snap.docs.map((d) => mapShiftType({ id: d.id, ...d.data() }));
+            return getCached('shift_types', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                const snap = await getDocs(collection(db!, 'shift_types'));
+                return snap.docs.map((d) => mapShiftType({ id: d.id, ...d.data() }));
+            });
         }
 
         const records = readStore<any[]>(STORAGE_KEYS.SHIFT_TYPES, []);
@@ -75,6 +78,7 @@ export const shiftTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'shift_types', id), stripUndefined(payload));
+            invalidateCache('shift_types');
             return { id, ...payload };
         }
 
@@ -110,6 +114,7 @@ export const shiftTypeService = {
                 patch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
             }
             await updateDoc(ref, patch);
+            invalidateCache('shift_types');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -125,6 +130,7 @@ export const shiftTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'shift_types', id));
+            invalidateCache('shift_types');
             return;
         }
 
@@ -307,6 +313,7 @@ export const volunteerService = {
                 patch.diaria_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.diaria_quota_limit) || 0)));
             }
             await updateDoc(ref, patch);
+            invalidateCache('shift_types');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 

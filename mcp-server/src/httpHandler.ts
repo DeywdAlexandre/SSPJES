@@ -2,6 +2,16 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { CORS_HEADERS, authenticateMcpRequest } from './auth.js';
 import { FirestoreDataStore, McpDataStore } from './domain/firestoreData.js';
 import { createMcp9CipmServer } from './mcpFactory.js';
+import {
+    SlidingWindowRateLimiter,
+    defaultMcpRateLimiter,
+    resolveTokenRateLimit,
+} from './rateLimit.js';
+
+export interface McpHttpHandlerOptions {
+    rateLimitPerMin?: number;
+    rateLimiter?: SlidingWindowRateLimiter;
+}
 
 function withCorsHeaders(response: Response): Response {
     const headers = new Headers(response.headers);
@@ -15,18 +25,28 @@ function withCorsHeaders(response: Response): Response {
     });
 }
 
-function jsonError(status: number, message: string): Response {
-    return new Response(JSON.stringify({ error: message }), {
+function jsonError(
+    status: number,
+    message: string,
+    extraHeaders?: Record<string, string>,
+    extraBody?: Record<string, unknown>
+): Response {
+    return new Response(JSON.stringify({ error: message, ...extraBody }), {
         status,
         headers: {
             'Content-Type': 'application/json; charset=utf-8',
             ...CORS_HEADERS,
+            ...extraHeaders,
         },
     });
 }
 
-export function createMcpHttpHandler(store?: McpDataStore) {
+export function createMcpHttpHandler(
+    store?: McpDataStore,
+    options?: McpHttpHandlerOptions
+) {
     const effectiveStore = store ?? new FirestoreDataStore();
+    const rateLimiter = options?.rateLimiter ?? defaultMcpRateLimiter;
 
     return async function handleMcpRequest(request: Request): Promise<Response> {
         if (request.method === 'OPTIONS') {
@@ -36,6 +56,17 @@ export function createMcpHttpHandler(store?: McpDataStore) {
         const auth = await authenticateMcpRequest(request, effectiveStore);
         if (!auth.ok || !auth.actor) {
             return jsonError(auth.status, auth.error || 'Não autorizado');
+        }
+
+        const limit = resolveTokenRateLimit(auth.actor, options?.rateLimitPerMin);
+        const rateCheck = rateLimiter.check(auth.actor.tokenId, limit);
+        if (!rateCheck.allowed) {
+            return jsonError(
+                429,
+                `Limite de requisições por minuto atingido para este token (${limit}/min). Aguarde ${rateCheck.retryAfterSeconds}s antes de continuar.`,
+                { 'Retry-After': String(rateCheck.retryAfterSeconds) },
+                { retry_after_seconds: rateCheck.retryAfterSeconds, limit_per_min: limit }
+            );
         }
 
         const server = createMcp9CipmServer(effectiveStore, auth.actor);

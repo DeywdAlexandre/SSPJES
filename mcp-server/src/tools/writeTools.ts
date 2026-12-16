@@ -66,26 +66,12 @@ export function registerWriteTools(
             const { person } = found;
 
             const monthIso = date_iso.slice(0, 7);
-            const [
-                shiftTypes,
-                diariaTypes,
-                pjesSchedules,
-                diariaSchedules,
-                blocks,
-                vacations,
-                absences,
-                roster,
-                volunteers,
-            ] = await Promise.all([
+            const [year, month] = monthIso.split('-').map(Number);
+            const [shiftTypes, diariaTypes, roster, slice] = await Promise.all([
                 store.getShiftTypes(),
                 store.getDiariaTypes(),
-                store.getSchedulesByMonth(monthIso),
-                store.getDiariaSchedulesByMonth(monthIso),
-                store.getScheduleBlocksByMonth(monthIso),
-                store.getVacations(),
-                store.getAbsences(),
                 store.getRosterByMonth(monthIso),
-                store.getVolunteersByMonth(monthIso),
+                store.getPersonMonthScheduleSlice(person.id, monthIso),
             ]);
 
             const resolved = resolveModality(
@@ -98,6 +84,9 @@ export function registerWriteTools(
                 return errResult(resolved.error, { modalidades_disponiveis: resolved.available });
             }
 
+            const pjesSchedules = slice.pjesSchedules;
+            const diariaSchedules = slice.diariaSchedules;
+
             const check = evaluateScheduleConflicts({
                 person,
                 dateIso: date_iso,
@@ -107,11 +96,13 @@ export function registerWriteTools(
                 diariaTypes,
                 pjesSchedules,
                 diariaSchedules,
-                scheduleBlocks: blocks,
-                vacations,
-                absences,
+                scheduleBlocks: slice.scheduleBlocks,
+                vacations: slice.onVacation
+                    ? [{ id: `${year}_${month}_${person.id}`, personnel_id: person.id, year, month }]
+                    : [],
+                absences: slice.absences,
                 roster,
-                volunteers,
+                volunteers: slice.volunteerDoc ? [slice.volunteerDoc] : [],
             });
 
             if (check.hasConflicts && !force) {
@@ -254,46 +245,44 @@ export function registerWriteTools(
 
             const monthOrig = data_origem.slice(0, 7);
             const monthDest = data_destino.slice(0, 7);
+            const [origYear, origMonth] = monthOrig.split('-').map(Number);
+            const [destYear, destMonth] = monthDest.split('-').map(Number);
 
-            const loadMonthBundle = async (m: string) => {
-                const [pjes, diaria, blocks, roster, vols] = await Promise.all([
-                    store.getSchedulesByMonth(m),
-                    store.getDiariaSchedulesByMonth(m),
-                    store.getScheduleBlocksByMonth(m),
-                    store.getRosterByMonth(m),
-                    store.getVolunteersByMonth(m),
-                ]);
-                return { pjes, diaria, blocks, roster, vols };
-            };
+            const [
+                shiftTypes,
+                diariaTypes,
+                rosterOrig,
+                rosterDest,
+                p1OrigSlice,
+                p1DestSlice,
+                p2OrigSlice,
+                p2DestSlice,
+            ] = await Promise.all([
+                store.getShiftTypes(),
+                store.getDiariaTypes(),
+                store.getRosterByMonth(monthOrig),
+                monthOrig === monthDest
+                    ? Promise.resolve(null)
+                    : store.getRosterByMonth(monthDest),
+                store.getPersonMonthScheduleSlice(p1.id, monthOrig),
+                monthOrig === monthDest
+                    ? Promise.resolve(null)
+                    : store.getPersonMonthScheduleSlice(p1.id, monthDest),
+                p2 ? store.getPersonMonthScheduleSlice(p2.id, monthOrig) : Promise.resolve(null),
+                p2 && monthOrig !== monthDest
+                    ? store.getPersonMonthScheduleSlice(p2.id, monthDest)
+                    : Promise.resolve(null),
+            ]);
 
-            const [shiftTypes, diariaTypes, vacations, absences, origBundle, destBundle] =
-                await Promise.all([
-                    store.getShiftTypes(),
-                    store.getDiariaTypes(),
-                    store.getVacations(),
-                    store.getAbsences(),
-                    loadMonthBundle(monthOrig),
-                    monthOrig === monthDest
-                        ? Promise.resolve(null)
-                        : loadMonthBundle(monthDest),
-                ]);
+            const effRosterDest = rosterOrig && monthOrig === monthDest ? rosterOrig : rosterDest;
+            const effP1DestSlice = p1DestSlice ?? p1OrigSlice;
+            const effP2DestSlice = p2DestSlice ?? p2OrigSlice;
 
-            const {
-                pjes: pjesOrig,
-                diaria: diariaOrig,
-                blocks: blocksOrig,
-                roster: rosterOrig,
-                vols: volsOrig,
-            } = origBundle;
-
-            const effPjesDest = destBundle ? destBundle.pjes : pjesOrig;
-            const effDiariaDest = destBundle ? destBundle.diaria : diariaOrig;
-            const effBlocksDest = destBundle ? destBundle.blocks : blocksOrig;
-            const effRosterDest = destBundle ? destBundle.roster : rosterOrig;
-            const effVolsDest = destBundle ? destBundle.vols : volsOrig;
+            const toVacations = (onVac: boolean, pid: string, y: number, m: number) =>
+                onVac ? [{ id: `${y}_${m}_${pid}`, personnel_id: pid, year: y, month: m }] : [];
 
             if (categoria === 'PJES') {
-                const src1 = pjesOrig.find(
+                const src1 = p1OrigSlice.pjesSchedules.find(
                     (s) => s.personnel === p1.id && s.date_iso === data_origem
                 );
                 if (!src1) {
@@ -309,10 +298,8 @@ export function registerWriteTools(
                 }
 
                 // Ao mover para outro dia no mesmo mês, remove virtualmente a origem para não contar cota em dobro
-                const simulatedPjesDest1 = effPjesDest.filter(
-                    (s) =>
-                        !(s.personnel === p1.id && s.date_iso === data_origem) &&
-                        !(acao === 'TROCAR' && p2 && s.personnel === p2.id && s.date_iso === data_destino)
+                const simulatedPjesDest1 = effP1DestSlice.pjesSchedules.filter(
+                    (s) => !(s.personnel === p1.id && s.date_iso === data_origem)
                 );
 
                 const check1 = evaluateScheduleConflicts({
@@ -323,12 +310,12 @@ export function registerWriteTools(
                     shiftTypes,
                     diariaTypes,
                     pjesSchedules: simulatedPjesDest1,
-                    diariaSchedules: effDiariaDest,
-                    scheduleBlocks: effBlocksDest,
-                    vacations,
-                    absences,
+                    diariaSchedules: effP1DestSlice.diariaSchedules,
+                    scheduleBlocks: effP1DestSlice.scheduleBlocks,
+                    vacations: toVacations(effP1DestSlice.onVacation, p1.id, destYear, destMonth),
+                    absences: effP1DestSlice.absences,
                     roster: effRosterDest,
-                    volunteers: effVolsDest,
+                    volunteers: effP1DestSlice.volunteerDoc ? [effP1DestSlice.volunteerDoc] : [],
                 });
 
                 if (acao === 'MOVER') {
@@ -370,8 +357,10 @@ export function registerWriteTools(
                 }
 
                 // TROCAR (PJES)
-                if (!p2) return errResult('Segundo policial inválido.');
-                const src2 = effPjesDest.find(
+                if (!p2 || !p2OrigSlice || !effP2DestSlice) {
+                    return errResult('Segundo policial inválido.');
+                }
+                const src2 = effP2DestSlice.pjesSchedules.find(
                     (s) => s.personnel === p2.id && s.date_iso === data_destino
                 );
                 if (!src2) {
@@ -384,10 +373,8 @@ export function registerWriteTools(
                     return errResult(mod2Res.error);
                 }
 
-                const simulatedPjesOrig2 = pjesOrig.filter(
-                    (s) =>
-                        !(s.personnel === p2.id && s.date_iso === data_destino) &&
-                        !(s.personnel === p1.id && s.date_iso === data_origem)
+                const simulatedPjesOrig2 = p2OrigSlice.pjesSchedules.filter(
+                    (s) => !(s.personnel === p2.id && s.date_iso === data_destino)
                 );
 
                 const check2 = evaluateScheduleConflicts({
@@ -398,12 +385,12 @@ export function registerWriteTools(
                     shiftTypes,
                     diariaTypes,
                     pjesSchedules: simulatedPjesOrig2,
-                    diariaSchedules: diariaOrig,
-                    scheduleBlocks: blocksOrig,
-                    vacations,
-                    absences,
+                    diariaSchedules: p2OrigSlice.diariaSchedules,
+                    scheduleBlocks: p2OrigSlice.scheduleBlocks,
+                    vacations: toVacations(p2OrigSlice.onVacation, p2.id, origYear, origMonth),
+                    absences: p2OrigSlice.absences,
                     roster: rosterOrig,
-                    volunteers: volsOrig,
+                    volunteers: p2OrigSlice.volunteerDoc ? [p2OrigSlice.volunteerDoc] : [],
                 });
 
                 if ((check1.hasConflicts || check2.hasConflicts) && !force) {
@@ -441,7 +428,7 @@ export function registerWriteTools(
             }
 
             // DIARIA
-            const src1 = diariaOrig.find(
+            const src1 = p1OrigSlice.diariaSchedules.find(
                 (d) => d.personnel === p1.id && d.date_iso === data_origem
             );
             if (!src1) {
@@ -456,10 +443,8 @@ export function registerWriteTools(
                 return errResult(mod1Res.error, { modalidades_disponiveis: mod1Res.available });
             }
 
-            const simulatedDiariaDest1 = effDiariaDest.filter(
-                (d) =>
-                    !(d.personnel === p1.id && d.date_iso === data_origem) &&
-                    !(acao === 'TROCAR' && p2 && d.personnel === p2.id && d.date_iso === data_destino)
+            const simulatedDiariaDest1 = effP1DestSlice.diariaSchedules.filter(
+                (d) => !(d.personnel === p1.id && d.date_iso === data_origem)
             );
 
             const check1 = evaluateScheduleConflicts({
@@ -469,13 +454,13 @@ export function registerWriteTools(
                 targetMode: mod1Res.mode,
                 shiftTypes,
                 diariaTypes,
-                pjesSchedules: effPjesDest,
+                pjesSchedules: effP1DestSlice.pjesSchedules,
                 diariaSchedules: simulatedDiariaDest1,
-                scheduleBlocks: effBlocksDest,
-                vacations,
-                absences,
+                scheduleBlocks: effP1DestSlice.scheduleBlocks,
+                vacations: toVacations(effP1DestSlice.onVacation, p1.id, destYear, destMonth),
+                absences: effP1DestSlice.absences,
                 roster: effRosterDest,
-                volunteers: effVolsDest,
+                volunteers: effP1DestSlice.volunteerDoc ? [effP1DestSlice.volunteerDoc] : [],
             });
 
             if (acao === 'MOVER') {
@@ -513,8 +498,10 @@ export function registerWriteTools(
                 });
             }
 
-            if (!p2) return errResult('Segundo policial inválido.');
-            const src2 = effDiariaDest.find(
+            if (!p2 || !p2OrigSlice || !effP2DestSlice) {
+                return errResult('Segundo policial inválido.');
+            }
+            const src2 = effP2DestSlice.diariaSchedules.find(
                 (d) => d.personnel === p2.id && d.date_iso === data_destino
             );
             if (!src2) {
@@ -527,10 +514,8 @@ export function registerWriteTools(
                 return errResult(mod2Res.error);
             }
 
-            const simulatedDiariaOrig2 = diariaOrig.filter(
-                (d) =>
-                    !(d.personnel === p2.id && d.date_iso === data_destino) &&
-                    !(d.personnel === p1.id && d.date_iso === data_origem)
+            const simulatedDiariaOrig2 = p2OrigSlice.diariaSchedules.filter(
+                (d) => !(d.personnel === p2.id && d.date_iso === data_destino)
             );
             const check2 = evaluateScheduleConflicts({
                 person: p2,
@@ -539,13 +524,13 @@ export function registerWriteTools(
                 targetMode: mod2Res.mode,
                 shiftTypes,
                 diariaTypes,
-                pjesSchedules: pjesOrig,
+                pjesSchedules: p2OrigSlice.pjesSchedules,
                 diariaSchedules: simulatedDiariaOrig2,
-                scheduleBlocks: blocksOrig,
-                vacations,
-                absences,
+                scheduleBlocks: p2OrigSlice.scheduleBlocks,
+                vacations: toVacations(p2OrigSlice.onVacation, p2.id, origYear, origMonth),
+                absences: p2OrigSlice.absences,
                 roster: rosterOrig,
-                volunteers: volsOrig,
+                volunteers: p2OrigSlice.volunteerDoc ? [p2OrigSlice.volunteerDoc] : [],
             });
 
             if ((check1.hasConflicts || check2.hasConflicts) && !force) {
@@ -700,14 +685,11 @@ export function registerWriteTools(
             }
 
             const monthIso = date_iso.slice(0, 7);
-            const [pjes, diarias] = await Promise.all([
-                store.getSchedulesByMonth(monthIso),
-                store.getDiariaSchedulesByMonth(monthIso),
-            ]);
-            const existingPjes = pjes.find(
+            const slice = await store.getPersonMonthScheduleSlice(person.id, monthIso);
+            const existingPjes = slice.pjesSchedules.find(
                 (s) => s.personnel === person.id && s.date_iso === date_iso
             );
-            const existingDiaria = diarias.find(
+            const existingDiaria = slice.diariaSchedules.find(
                 (d) => d.personnel === person.id && d.date_iso === date_iso
             );
 

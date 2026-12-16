@@ -1,6 +1,7 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { Person } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
 const mapExternalToPerson = (r: any): Person => ({
@@ -48,17 +49,15 @@ const buildExternalPayload = (data: Partial<Person>) => ({
  */
 export const externalPersonnelService = {
     async getAll(includeInactive = false): Promise<Person[]> {
-        if (isFirebaseConfigured && db) {
-            const snap = await getDocs(collection(db, 'external_personnel'));
-            const records = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-            const filtered = includeInactive ? records : records.filter((r: any) => r.is_active !== false);
-            return filtered
-                .map((r) => mapExternalToPerson(r))
-                .sort((a, b) => `${a.rank} ${a.war_name}`.localeCompare(`${b.rank} ${b.war_name}`, 'pt-BR'));
-        }
+        const records =
+            isFirebaseConfigured && db
+                ? await getCached('external_personnel:raw', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                      const snap = await getDocs(collection(db!, 'external_personnel'));
+                      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                  })
+                : readStore<any[]>(STORAGE_KEYS.EXTERNAL_PERSONNEL, []);
 
-        const records = readStore<any[]>(STORAGE_KEYS.EXTERNAL_PERSONNEL, []);
-        const filtered = includeInactive ? records : records.filter((r) => r.is_active !== false);
+        const filtered = includeInactive ? records : records.filter((r: any) => r.is_active !== false);
         return filtered
             .map((r) => mapExternalToPerson(r))
             .sort((a, b) => `${a.rank} ${a.war_name}`.localeCompare(`${b.rank} ${b.war_name}`, 'pt-BR'));
@@ -79,6 +78,7 @@ export const externalPersonnelService = {
                     updated_at: serverTimestamp(),
                 })
             );
+            invalidateCache('external_personnel:raw');
             return mapExternalToPerson({ id, ...payload });
         }
 
@@ -108,6 +108,7 @@ export const externalPersonnelService = {
             const snap = await getDoc(ref);
             if (!snap.exists()) return null;
             await updateDoc(ref, stripUndefined({ ...patch, updated_at: serverTimestamp() }));
+            invalidateCache('external_personnel:raw');
             return mapExternalToPerson({ id: snap.id, ...snap.data(), ...patch });
         }
 
@@ -123,6 +124,7 @@ export const externalPersonnelService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'external_personnel', id));
+            invalidateCache('external_personnel:raw');
             return;
         }
 

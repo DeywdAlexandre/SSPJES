@@ -19,6 +19,7 @@ import {
     stripUndefined,
 } from '../lib/firebase';
 import { TabPermissionsMap, deriveLegacyModules } from '../lib/permissions';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 
 /**
@@ -28,17 +29,19 @@ import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
 export const settingsService = {
     async getAll(): Promise<Record<string, any>> {
         if (isFirebaseConfigured && db) {
-            const snap = await getDocs(collection(db, 'robot_settings'));
-            const settings: Record<string, any> = {};
-            snap.docs.forEach((d) => {
-                const val = d.data()?.value;
-                try {
-                    settings[d.id] = typeof val === 'string' ? JSON.parse(val) : val;
-                } catch {
-                    settings[d.id] = val;
-                }
+            return getCached('robot_settings', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                const snap = await getDocs(collection(db!, 'robot_settings'));
+                const settings: Record<string, any> = {};
+                snap.docs.forEach((d) => {
+                    const val = d.data()?.value;
+                    try {
+                        settings[d.id] = typeof val === 'string' ? JSON.parse(val) : val;
+                    } catch {
+                        settings[d.id] = val;
+                    }
+                });
+                return settings;
             });
-            return settings;
         }
 
         const rawMap = readStore<Record<string, string>>(STORAGE_KEYS.ROBOT_SETTINGS, {});
@@ -59,6 +62,7 @@ export const settingsService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'robot_settings', key), { value: strValue });
+            invalidateCache('robot_settings');
             return { key, value: strValue };
         }
 
@@ -283,14 +287,12 @@ export const usersService = {
             const colName = isInvite ? 'user_invites' : 'users';
             const docId = isInvite ? String(id).slice(INVITE_PREFIX.length) : String(id);
             const ref = doc(firestore, colName, docId);
-            const snap = await getDoc(ref);
-            if (!snap.exists()) return null;
 
             const patch = stripUndefined({ ...data });
             delete patch.id;
             delete patch.pending_invite;
             await updateDoc(ref, patch);
-            return { id, ...snap.data(), ...patch, pending_invite: isInvite };
+            return { id, ...patch, pending_invite: isInvite };
         }
 
         const users = readStore<any[]>(STORAGE_KEYS.USERS, []);

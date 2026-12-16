@@ -26,9 +26,15 @@ export const useSchedules = (activeTab: string, currentMonth: string, enabled = 
                 scheduleMap[key] = s.shift_code;
             });
             setSchedules(scheduleMap);
-        } catch (err) {
+        } catch (err: any) {
             console.error("❌ [useSchedules] Erro ao carregar escalas:", err);
-            if (retries > 0 && isMounted.current) {
+            const code = String(err?.code || '');
+            const msg = String(err?.message || '');
+            const isFatalQuotaOrAuth =
+                code === 'resource-exhausted' ||
+                code === 'permission-denied' ||
+                /quota exceeded/i.test(msg);
+            if (!isFatalQuotaOrAuth && retries > 0 && isMounted.current) {
                 console.log(`Retrying schedules load... (${retries} attempts left)`);
                 setTimeout(() => loadSchedules(retries - 1), 2000);
             }
