@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, UserPlus, Shield, X, Mail, Fingerprint, RotateCcw, Trash2, Sliders } from 'lucide-react';
+import { Users, UserPlus, Shield, X, Mail, Fingerprint, RotateCcw, Trash2, Sliders, Crown, Lock } from 'lucide-react';
 import { usersService } from '../../services';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
 import { useAuth } from '../../context/AuthContext';
-import { isFirebaseConfigured } from '../../lib/firebase';
+import { isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import {
     TabPermissionsMap,
     createEmptyPermissions,
@@ -61,8 +61,32 @@ export const MasterUsersView = () => {
         setNewPermissions(createEmptyPermissions());
     };
 
+    const isCurrentPrimaryMaster = !isFirebaseConfigured || isPrimaryMasterEmail(currentUser?.email);
+
+    const isTargetPrimary = (u: any) => isPrimaryMasterEmail(u?.email);
+
+    const canEditUser = (u: any) => {
+        if (!u) return false;
+        if (isTargetPrimary(u)) return false;
+        if (u.is_master && !isCurrentPrimaryMaster) return false;
+        return true;
+    };
+
+    const canDeleteUser = (u: any) => {
+        if (!u) return false;
+        if (currentUser && String(currentUser.id) === String(u.id)) return false;
+        if (isTargetPrimary(u)) return false;
+        if (u.is_master && !isCurrentPrimaryMaster) return false;
+        return true;
+    };
+
     const handleCreateUser = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!isCurrentPrimaryMaster && isPrimaryMasterEmail(newUser.email)) {
+            alert('Este e-mail é reservado ao Administrador Master Principal.');
+            return;
+        }
 
         const usePassword = !isFirebaseConfigured || authMethod === 'password';
         if (usePassword) {
@@ -110,6 +134,11 @@ export const MasterUsersView = () => {
     };
 
     const handleSavePermissions = async (userId: string, permissions: TabPermissionsMap, isMaster: boolean) => {
+        const target = users.find((u) => u.id === userId);
+        if (target && !canEditUser(target)) {
+            alert('Este perfil Master é protegido e não pode ser alterado pela sua conta.');
+            return;
+        }
         const legacyModules = deriveLegacyModules(permissions);
         const patch = {
             is_master: isMaster,
@@ -134,6 +163,14 @@ export const MasterUsersView = () => {
             return;
         }
         const target = users.find((u) => u.id === userId);
+        if (target && !canDeleteUser(target)) {
+            alert(
+                isTargetPrimary(target)
+                    ? 'O Administrador Master Principal é intocável e não pode ser excluído.'
+                    : 'Apenas o Administrador Master Principal pode excluir outro Master.'
+            );
+            return;
+        }
         const activeMasters = users.filter((u) => !u.pending_invite && u.is_master).length;
         if (!target?.pending_invite && target?.is_master && activeMasters <= 1) {
             alert('Não é possível excluir o único Administrador Master ativo do sistema.');
@@ -211,7 +248,15 @@ export const MasterUsersView = () => {
                                     </td>
                                 </tr>
                             )}
-                            {users.map((u) => (
+                            {users.map((u) => {
+                                const targetPrimary = isTargetPrimary(u);
+                                const editable = canEditUser(u);
+                                const deletable = canDeleteUser(u);
+                                const editBlockedTitle = targetPrimary
+                                    ? 'Master Principal intocável'
+                                    : 'Apenas o Master Principal pode alterar ou excluir outro Master';
+
+                                return (
                                 <tr key={u.id} className="hover:bg-surface-hover transition-colors group">
                                     <td className="px-4 py-3.5">
                                         <div className="flex items-center gap-3">
@@ -221,6 +266,12 @@ export const MasterUsersView = () => {
                                             <div>
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <span className="font-bold text-foreground">{u.name || 'Sem Nome'}</span>
+                                                    {targetPrimary && (
+                                                        <span className="badge-pill bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px]">
+                                                            <Crown size={11} />
+                                                            Master Principal
+                                                        </span>
+                                                    )}
                                                     {u.pending_invite && (
                                                         <span className="badge-pill bg-amber-500/15 text-amber-500 border border-amber-500/25 text-[10px]">
                                                             Convite Google (aguardando 1º login)
@@ -245,25 +296,38 @@ export const MasterUsersView = () => {
                                     </td>
                                     <td className="px-4 py-3.5 text-right">
                                         <div className="inline-flex items-center gap-2 justify-end">
-                                            <button
-                                                type="button"
-                                                onClick={() => setEditingPermissionsUser(u)}
-                                                className="btn-secondary text-xs py-1.5 px-3"
-                                            >
-                                                <Sliders size={13} />
-                                                Configurar Abas
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteUser(u.id)}
-                                                className="p-2 text-secondary hover:text-danger transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
-                                                title="Excluir Usuário"
-                                            >
-                                                <Trash2 size={16} />
-                                            </button>
+                                            {editable ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingPermissionsUser(u)}
+                                                    className="btn-secondary text-xs py-1.5 px-3"
+                                                >
+                                                    <Sliders size={13} />
+                                                    Configurar Abas
+                                                </button>
+                                            ) : (
+                                                <span
+                                                    title={editBlockedTitle}
+                                                    className="badge-pill bg-elevated text-secondary border border-border text-[11px] py-1 px-2.5"
+                                                >
+                                                    <Lock size={12} />
+                                                    Protegido
+                                                </span>
+                                            )}
+                                            {deletable && (
+                                                <button
+                                                    onClick={() => handleDeleteUser(u.id)}
+                                                    className="p-2 text-secondary hover:text-danger transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
+                                                    title="Excluir Usuário"
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -275,6 +339,8 @@ export const MasterUsersView = () => {
                     user={editingPermissionsUser}
                     isSelf={Boolean(currentUser && String(currentUser.id) === String(editingPermissionsUser.id))}
                     isOnlyActiveMaster={!editingPermissionsUser.pending_invite && editingPermissionsUser.is_master && activeMastersCount <= 1}
+                    isTargetPrimaryMaster={isTargetPrimary(editingPermissionsUser)}
+                    canManageMasters={isCurrentPrimaryMaster}
                     onClose={() => setEditingPermissionsUser(null)}
                     onSave={(perms, isMaster) => handleSavePermissions(editingPermissionsUser.id, perms, isMaster)}
                 />

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, Check, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { isPrimaryMasterEmail } from '../../../lib/firebase';
 import { cn } from '../../../lib/utils';
 import { summarizeUserPermissions } from '../../../lib/permissions';
 import { suggestMcpScopesForUser } from '../../../services/mcpTokenService';
@@ -9,6 +10,7 @@ import { ALL_MCP_SCOPES, MCP_SCOPE_INFO, McpTokenScope } from '../../../types';
 interface McpTokenCreateModalProps {
     isOpen: boolean;
     users: any[];
+    canCreateForPrimaryMaster?: boolean;
     onClose: () => void;
     onCreate: (payload: {
         user_uid: string;
@@ -22,6 +24,7 @@ interface McpTokenCreateModalProps {
 export const McpTokenCreateModal: React.FC<McpTokenCreateModalProps> = ({
     isOpen,
     users,
+    canCreateForPrimaryMaster = true,
     onClose,
     onCreate,
 }) => {
@@ -33,14 +36,19 @@ export const McpTokenCreateModal: React.FC<McpTokenCreateModalProps> = ({
     const activeUsers = useMemo(
         () =>
             [...users]
-                .filter((u) => !u.is_pending_invite)
+                .filter(
+                    (u) =>
+                        !u.pending_invite &&
+                        !u.is_pending_invite &&
+                        (canCreateForPrimaryMaster || !isPrimaryMasterEmail(u.email))
+                )
                 .sort((a, b) =>
                     String(a.name || a.email || '').localeCompare(
                         String(b.name || b.email || ''),
                         'pt-BR'
                     )
                 ),
-        [users]
+        [users, canCreateForPrimaryMaster]
     );
 
     const selectedUser = useMemo(

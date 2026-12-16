@@ -155,6 +155,37 @@ service cloud.firestore {
       return isRegisteredUser() && userDoc().data.is_master == true;
     }
 
+    function primaryMasterEmail() {
+      return 'deywd12@gmail.com';
+    }
+
+    function isPrimaryMaster() {
+      return isMaster() &&
+        isVerifiedEmail() &&
+        request.auth.token.email.lower() == primaryMasterEmail();
+    }
+
+    function isTargetPrimaryMasterDoc(data) {
+      return data != null &&
+        ('email' in data) &&
+        data.email is string &&
+        data.email.lower() == primaryMasterEmail();
+    }
+
+    function isPrimaryMasterUserUid(uid) {
+      return uid is string &&
+        uid.size() > 0 &&
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        isTargetPrimaryMasterDoc(get(/databases/$(database)/documents/users/$(uid)).data);
+    }
+
+    function isPrimaryMasterTokenDoc(data) {
+      return data != null && (
+        (('user_email' in data) && data.user_email is string && data.user_email.lower() == primaryMasterEmail()) ||
+        (('user_uid' in data) && isPrimaryMasterUserUid(data.user_uid))
+      );
+    }
+
     // Indica se a conta já possui mapa granular de permissões por aba
     function hasPermissionsMap() {
       return isRegisteredUser() &&
@@ -303,9 +334,9 @@ service cloud.firestore {
     function isBootstrapMasterCreate(uid) {
       return isVerifiedEmail() &&
         request.auth.uid == uid &&
-        request.auth.token.email.lower() == 'deywd12@gmail.com' &&
+        request.auth.token.email.lower() == primaryMasterEmail() &&
         request.resource.data.email is string &&
-        request.resource.data.email.lower() == 'deywd12@gmail.com' &&
+        request.resource.data.email.lower() == primaryMasterEmail() &&
         request.resource.data.is_master == true &&
         request.resource.data.module_p1 == true &&
         request.resource.data.module_pjes == true &&
@@ -724,8 +755,15 @@ service cloud.firestore {
     match /user_invites/{email} {
       allow get: if isMaster() || (isVerifiedEmail() && request.auth.token.email.lower() == email);
       allow list: if isMaster();
-      allow create, update: if isMaster() && isValidUserInvite(request.resource.data, email);
-      allow delete: if isMaster() || (isVerifiedEmail() && request.auth.token.email.lower() == email);
+      allow create: if isMaster() &&
+        isValidUserInvite(request.resource.data, email) &&
+        (email != primaryMasterEmail() || isPrimaryMaster());
+      allow update: if isMaster() &&
+        isValidUserInvite(request.resource.data, email) &&
+        email != primaryMasterEmail() &&
+        (resource.data.is_master != true || isPrimaryMaster());
+      allow delete: if (isVerifiedEmail() && request.auth.token.email.lower() == email) ||
+        (isMaster() && email != primaryMasterEmail() && (resource.data.is_master != true || isPrimaryMaster()));
     }
 
     // Usuários do sistema e permissões RBAC granulares por aba
@@ -733,12 +771,21 @@ service cloud.firestore {
       allow get: if isSignedIn() && (request.auth.uid == uid || isMaster());
       allow list: if isMaster();
       allow create: if isValidUser(request.resource.data) && (
-        isMaster() ||
         isBootstrapMasterCreate(uid) ||
-        isInvitedUserCreate(uid)
+        isInvitedUserCreate(uid) ||
+        (isMaster() && (!isTargetPrimaryMasterDoc(request.resource.data) || isPrimaryMaster()))
       );
-      allow update: if isMaster() && isValidUser(request.resource.data);
-      allow delete: if isMaster();
+      allow update: if isMaster() &&
+        isValidUser(request.resource.data) &&
+        (isTargetPrimaryMasterDoc(resource.data)
+          ? (isPrimaryMaster() && isTargetPrimaryMasterDoc(request.resource.data) && request.resource.data.is_master == true)
+          : (resource.data.is_master == true
+              ? (isPrimaryMaster() && !isTargetPrimaryMasterDoc(request.resource.data))
+              : !isTargetPrimaryMasterDoc(request.resource.data)));
+      allow delete: if isMaster() &&
+        request.auth.uid != uid &&
+        !isTargetPrimaryMasterDoc(resource.data) &&
+        (resource.data.is_master != true || isPrimaryMaster());
     }
 
     // Módulo P1 — Efetivo, Férias, Afastamentos, Ordinária e Boletins
@@ -1007,8 +1054,16 @@ service cloud.firestore {
 
     // Tokens individuais do MCP (gerenciamento exclusivo pelo Admin Master)
     match /mcp_tokens/{id} {
-      allow read, delete: if isMaster();
-      allow create, update: if isMaster() && isValidMcpToken(request.resource.data);
+      allow read: if isMaster();
+      allow create: if isMaster() &&
+        isValidMcpToken(request.resource.data) &&
+        (!isPrimaryMasterTokenDoc(request.resource.data) || isPrimaryMaster());
+      allow update: if isMaster() &&
+        isValidMcpToken(request.resource.data) &&
+        (!isPrimaryMasterTokenDoc(resource.data) || isPrimaryMaster()) &&
+        (!isPrimaryMasterTokenDoc(request.resource.data) || isPrimaryMaster());
+      allow delete: if isMaster() &&
+        (!isPrimaryMasterTokenDoc(resource.data) || isPrimaryMaster());
     }
 
     // Regra catch-all padrão: negar qualquer outro caminho não mapeado

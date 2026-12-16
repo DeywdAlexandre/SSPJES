@@ -5,6 +5,7 @@ import {
     Bot,
     CheckCircle2,
     KeyRound,
+    Lock,
     Plus,
     Power,
     RefreshCw,
@@ -15,6 +16,8 @@ import {
     Users,
     X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import { cn } from '../../lib/utils';
 import { mcpTokenService, usersService } from '../../services';
 import {
@@ -32,9 +35,14 @@ import { McpTokenCreateModal } from './master/McpTokenCreateModal';
 import { McpTokenShareModal } from './master/McpTokenShareModal';
 
 export const MasterMcpView: React.FC = () => {
+    const { user: currentUser } = useAuth();
     const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
     const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+
+    const isCurrentPrimaryMaster = !isFirebaseConfigured || isPrimaryMasterEmail(currentUser?.email);
+    const isProtectedPrimaryToken = (rec: McpTokenRecord) =>
+        !isCurrentPrimaryMaster && isPrimaryMasterEmail(rec.user_email);
     const [healthState, setHealthState] = useState<{
         checking: boolean;
         ok: boolean | null;
@@ -154,6 +162,10 @@ export const MasterMcpView: React.FC = () => {
     };
 
     const handleRegenerate = async (rec: McpTokenRecord) => {
+        if (isProtectedPrimaryToken(rec)) {
+            alert('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser regerados por ele.');
+            return;
+        }
         const ok = confirm(
             `Gerar um novo token para "${rec.user_name}" (${rec.label})? O token anterior deixará de funcionar imediatamente.`
         );
@@ -164,6 +176,10 @@ export const MasterMcpView: React.FC = () => {
     };
 
     const handleToggleActive = async (rec: McpTokenRecord) => {
+        if (isProtectedPrimaryToken(rec)) {
+            alert('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser alterados por ele.');
+            return;
+        }
         const next = !rec.is_active;
         const msg = next
             ? `Reativar a integração de ${rec.user_name}?`
@@ -174,6 +190,10 @@ export const MasterMcpView: React.FC = () => {
     };
 
     const handleDelete = async (rec: McpTokenRecord) => {
+        if (isProtectedPrimaryToken(rec)) {
+            alert('Os tokens de IA do Administrador Master Principal são protegidos e não podem ser excluídos pela sua conta.');
+            return;
+        }
         if (
             !confirm(
                 `Excluir definitivamente o registro da integração de ${rec.user_name} (${rec.label})?`
@@ -186,6 +206,10 @@ export const MasterMcpView: React.FC = () => {
     };
 
     const openEditScopes = (rec: McpTokenRecord) => {
+        if (isProtectedPrimaryToken(rec)) {
+            alert('As permissões do token do Administrador Master Principal são protegidas.');
+            return;
+        }
         setEditingScopesRecord(rec);
         setScopesDraft(rec.scopes);
     };
@@ -479,39 +503,48 @@ export const MasterMcpView: React.FC = () => {
                             </div>
 
                             <div className="pt-3 border-t border-border/70 flex flex-wrap items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => openEditScopes(rec)}
-                                    className="btn-secondary text-[11px] py-1.5 px-2.5"
-                                >
-                                    <Sliders size={13} />
-                                    Permissões
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleRegenerate(rec)}
-                                    className="btn-secondary text-[11px] py-1.5 px-2.5 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
-                                    title="Gera um novo token para este usuário e abre as instruções de WhatsApp"
-                                >
-                                    <RotateCcw size={13} />
-                                    Regerar &amp; Enviar
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleToggleActive(rec)}
-                                    className="btn-secondary text-[11px] py-1.5 px-2.5 ml-auto"
-                                >
-                                    <Power size={13} />
-                                    {rec.is_active ? 'Revogar' : 'Reativar'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleDelete(rec)}
-                                    className="p-1.5 rounded-lg border border-border text-secondary hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                    title="Excluir registro"
-                                >
-                                    <Trash2 size={13} />
-                                </button>
+                                {isProtectedPrimaryToken(rec) ? (
+                                    <span className="badge-pill bg-amber-500/10 text-amber-400 border border-amber-500/25 text-[11px] py-1 px-2.5">
+                                        <Lock size={12} />
+                                        Token do Master Principal (Protegido)
+                                    </span>
+                                ) : (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditScopes(rec)}
+                                            className="btn-secondary text-[11px] py-1.5 px-2.5"
+                                        >
+                                            <Sliders size={13} />
+                                            Permissões
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRegenerate(rec)}
+                                            className="btn-secondary text-[11px] py-1.5 px-2.5 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
+                                            title="Gera um novo token para este usuário e abre as instruções de WhatsApp"
+                                        >
+                                            <RotateCcw size={13} />
+                                            Regerar &amp; Enviar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleActive(rec)}
+                                            className="btn-secondary text-[11px] py-1.5 px-2.5 ml-auto"
+                                        >
+                                            <Power size={13} />
+                                            {rec.is_active ? 'Revogar' : 'Reativar'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(rec)}
+                                            className="p-1.5 rounded-lg border border-border text-secondary hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                            title="Excluir registro"
+                                        >
+                                            <Trash2 size={13} />
+                                        </button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     ))}
@@ -521,6 +554,7 @@ export const MasterMcpView: React.FC = () => {
             <McpTokenCreateModal
                 isOpen={createOpen}
                 users={users}
+                canCreateForPrimaryMaster={isCurrentPrimaryMaster}
                 onClose={() => setCreateOpen(false)}
                 onCreate={handleCreateToken}
             />

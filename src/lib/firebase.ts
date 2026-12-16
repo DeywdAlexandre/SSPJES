@@ -15,6 +15,10 @@ import {
 
 export const BOOTSTRAP_MASTER_EMAIL = 'deywd12@gmail.com';
 
+export function isPrimaryMasterEmail(email?: string | null): boolean {
+    return String(email || '').trim().toLowerCase() === BOOTSTRAP_MASTER_EMAIL.toLowerCase();
+}
+
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',

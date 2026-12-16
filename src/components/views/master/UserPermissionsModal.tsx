@@ -194,6 +194,8 @@ interface UserPermissionsModalProps {
     user: any | null;
     isSelf?: boolean;
     isOnlyActiveMaster?: boolean;
+    isTargetPrimaryMaster?: boolean;
+    canManageMasters?: boolean;
     onClose: () => void;
     onSave: (permissions: TabPermissionsMap, isMaster: boolean) => Promise<void>;
 }
@@ -202,6 +204,8 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
     user,
     isSelf = false,
     isOnlyActiveMaster = false,
+    isTargetPrimaryMaster = false,
+    canManageMasters = true,
     onClose,
     onSave,
 }) => {
@@ -211,10 +215,14 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
 
     if (!user) return null;
 
-    const lockMasterDemotion = isMaster && (isSelf || isOnlyActiveMaster);
+    const targetLocked = Boolean(
+        isTargetPrimaryMaster || (user?.is_master && !canManageMasters)
+    );
+    const lockMasterDemotion = targetLocked || (isMaster && (isSelf || isOnlyActiveMaster));
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (targetLocked) return;
         setSaving(true);
         try {
             const finalPermissions = isMaster ? createFullPermissions() : permissions;
@@ -290,7 +298,7 @@ export const UserPermissionsModal: React.FC<UserPermissionsModalProps> = ({
                     <button type="button" onClick={onClose} className="btn-secondary px-4">
                         Cancelar
                     </button>
-                    <button type="submit" disabled={saving} className="btn-primary px-5">
+                    <button type="submit" disabled={saving || targetLocked} className="btn-primary px-5">
                         {saving ? 'Salvando...' : 'Salvar Permissões'}
                     </button>
                 </div>
