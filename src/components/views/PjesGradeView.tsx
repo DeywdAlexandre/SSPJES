@@ -11,10 +11,9 @@ import {
     MonthlyRoster,
     ScheduleBlock,
     ScheduleBlockReason,
-    getRankWeight,
 } from '../../types';
 import { cn } from '../../lib/utils';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DiariaSummary } from './DiariaSummary';
 import { GradeCell } from './GradeCell';
 import { DiariaTypeModal } from '../DiariaTypeModal';
@@ -24,6 +23,14 @@ import { PjesTotalsSection } from './pjes/PjesTotalsSection';
 import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
 import { checkShiftConflict } from '../../logic/conflictService';
+import { GradeGroupTone, groupGradePersonnel } from '../../logic/gradeGrouping';
+
+const GROUP_TONE_DOT_CLASS: Record<GradeGroupTone, string> = {
+    blue: 'bg-blue-400',
+    emerald: 'bg-emerald-400',
+    slate: 'bg-secondary',
+    violet: 'bg-violet-400',
+};
 
 interface ScheduleBlockMethods {
     blocks: Record<string, ScheduleBlock>;
@@ -282,16 +289,16 @@ export const PjesGradeView = ({
         fetchVolunteers();
     }, [currentMonth]);
 
-    const volunteerPersonnel = useMemo(() => {
-        return personnel
-            .filter(p => {
+    const { groups: volunteerGroups, flatPersonnel: volunteerPersonnel } = useMemo(() => {
+        const activeVolunteers = personnel
+            .filter((p) => {
                 const vol = monthlyVolunteers[p.id];
                 if (!vol) return false;
                 if (viewMode === 'PJES') return !!vol.is_volunteer;
                 if (viewMode === 'DIARIAS') return !!vol.is_diaria_volunteer;
                 return !!vol.is_volunteer || !!vol.is_diaria_volunteer;
             })
-            .map(p => {
+            .map((p) => {
                 const vol = monthlyVolunteers[p.id];
                 return {
                     ...p,
@@ -299,31 +306,13 @@ export const PjesGradeView = ({
                     pjes_quota_limit: vol.quota_limit,
                     diaria_quota_limit: vol.diaria_quota_limit,
                 };
-            })
-            .sort((a, b) => {
-                // 1. Policiais de EXPEDIENTE no topo
-                // 2. Policiais de OPERACIONAL depois
-                // 3. Policiais da casa sem grupo ordinário definido
-                // 4. Policiais externos de outras OMEs ao final
-                // Dentro de cada grupo, por antiguidade (Ranking: CEL -> SD)
-                const getGroupWeight = (person: Person) => {
-                    if (person.is_external) return 3;
-                    if (Object.keys(ordinaryOfficeServices[person.id] || {}).length > 0) return 0;
-                    if ((ordinaryOperationalDays[person.id]?.length || 0) > 0) return 1;
-                    return 2;
-                };
-
-                const groupA = getGroupWeight(a);
-                const groupB = getGroupWeight(b);
-
-                if (groupA !== groupB) return groupA - groupB;
-
-                const weightA = getRankWeight(a.rank);
-                const weightB = getRankWeight(b.rank);
-                if (weightA !== weightB) return weightA - weightB;
-
-                return (a.full_name || a.war_name || '').localeCompare(b.full_name || b.war_name || '');
             });
+
+        return groupGradePersonnel(
+            activeVolunteers,
+            ordinaryOfficeServices,
+            ordinaryOperationalDays
+        );
     }, [personnel, monthlyVolunteers, ordinaryOfficeServices, ordinaryOperationalDays, viewMode]);
 
     // Filtrar schedules para considerar APENAS os voluntários ativos do mês no resumo
@@ -733,7 +722,31 @@ export const PjesGradeView = ({
                                     </td>
                                 </tr>
                             ) : (
-                                volunteerPersonnel.map((p) => {
+                                volunteerGroups.map((group) => (
+                                    <Fragment key={group.key}>
+                                        <tr className="border-y border-border/70 bg-elevated/90">
+                                            <td
+                                                colSpan={7}
+                                                className="px-3 py-1.5 sticky left-0 z-30 bg-elevated/95 border-r border-border"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <span
+                                                        className={cn(
+                                                            'w-2 h-2 rounded-full shrink-0',
+                                                            GROUP_TONE_DOT_CLASS[group.tone]
+                                                        )}
+                                                    />
+                                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-foreground">
+                                                        {group.label}
+                                                    </span>
+                                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-surface border border-border text-secondary font-mono">
+                                                        {group.people.length}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td colSpan={daysInMonth} className="bg-elevated/60" />
+                                        </tr>
+                                        {group.people.map((p) => {
                                     const vol = monthlyVolunteers[p.id];
                                     const isDiariaMode = viewMode === 'DIARIAS' || (viewMode === 'AMBOS' && !!vol?.is_diaria_volunteer && !vol?.is_volunteer);
 
@@ -838,7 +851,9 @@ export const PjesGradeView = ({
                                             })}
                                         </tr>
                                     );
-                                })
+                                })}
+                                    </Fragment>
+                                ))
                             )}
                         </tbody>
                     </table>
