@@ -114,6 +114,7 @@ export interface ScheduleBlock {
 
 export interface ShiftType {
     id: string;
+    month_iso?: string;
     name: string;
     abbreviation: string;
     start_time: string;
@@ -142,9 +143,11 @@ export interface ShiftTarget {
 
 export interface DiariaType {
     id: string;
+    month_iso?: string;
     name: string;
     abbreviation: string;
     color: string;
+    value?: number;
     start_time?: string;
     end_time?: string;
     // Robot Rules (Same structure as ShiftType)

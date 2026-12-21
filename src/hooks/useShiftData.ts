@@ -15,7 +15,7 @@ export const useShiftData = (activeTab: string, currentMonth: string, enabled = 
             return;
         }
         try {
-            const types = await shiftTypeService.getAll();
+            const types = await shiftTypeService.getAll(currentMonth);
             setShiftTypes(types);
 
             // TODO: implementar persistência de metas (shiftTargets) por dia no Firestore
@@ -38,6 +38,7 @@ export const useShiftData = (activeTab: string, currentMonth: string, enabled = 
     const handleAddShiftType = async (name: string, abbreviation: string, startTime: string, endTime: string) => {
         try {
             await shiftTypeService.create({
+                month_iso: currentMonth,
                 name: name.toUpperCase(),
                 abbreviation: abbreviation.toUpperCase(),
                 start_time: startTime,
@@ -97,6 +98,7 @@ export const useShiftData = (activeTab: string, currentMonth: string, enabled = 
         setShowShiftModal,
         editingShift,
         setEditingShift,
+        loadShiftData,
         handleUpdateTarget,
         handleAddShiftType,
         handleUpdateShiftType,

@@ -210,7 +210,11 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
     // Modalidades PJES & Diárias
     for (const r of (collections.SHIFT_TYPES || collections.shift_types || []) as any[]) {
         if (!r?.id || !r?.name || !r?.abbreviation) continue;
+        const mIso = /^\d{4}-\d{2}$/.test(String(r.month_iso || '').trim())
+            ? String(r.month_iso).trim()
+            : '2026-12';
         pushDoc('shift_types', r.id, {
+            month_iso: mIso,
             name: String(r.name).slice(0, 100),
             abbreviation: String(r.abbreviation).slice(0, 20),
             start_time: String(r.start_time || '07:00').slice(0, 10) || '07:00',
@@ -225,7 +229,11 @@ function buildOperationsFromSnapshotCollections(collections: Record<string, any>
     }
     for (const r of (collections.DIARIA_TYPES || collections.diaria_types || []) as any[]) {
         if (!r?.id || !r?.name || !r?.abbreviation) continue;
+        const mIso = /^\d{4}-\d{2}$/.test(String(r.month_iso || '').trim())
+            ? String(r.month_iso).trim()
+            : '2026-12';
         pushDoc('diaria_types', r.id, {
+            month_iso: mIso,
             name: String(r.name).slice(0, 100),
             abbreviation: String(r.abbreviation).slice(0, 20),
             color: String(r.color || '#f59e0b').slice(0, 20) || '#f59e0b',

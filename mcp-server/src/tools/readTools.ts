@@ -101,8 +101,8 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
             ] = await Promise.all([
                 store.getPersonMonthScheduleSlice(person.id, month_iso),
                 store.getRosterByMonth(month_iso),
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(month_iso),
+                store.getDiariaTypes(month_iso),
                 store.getVehicles(),
             ]);
 
@@ -271,8 +271,8 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                 roster,
             ] = await Promise.all([
                 store.getAllPersonnel(true),
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(monthIso),
+                store.getDiariaTypes(monthIso),
                 store.getSchedulesByMonth(monthIso),
                 store.getDiariaSchedulesByMonth(monthIso),
                 store.getScheduleBlocksByMonth(monthIso),
@@ -411,8 +411,8 @@ export function registerReadTools(server: McpServer, store: McpDataStore) {
                 volunteers,
             ] = await Promise.all([
                 store.getAllPersonnel(true),
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(month_iso),
+                store.getDiariaTypes(month_iso),
                 store.getSchedulesByMonth(month_iso),
                 store.getDiariaSchedulesByMonth(month_iso),
                 store.getVolunteersByMonth(month_iso),

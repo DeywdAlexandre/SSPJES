@@ -1,4 +1,4 @@
-import { Trash2, RotateCcw, Bot, CalendarRange } from 'lucide-react';
+import { Trash2, RotateCcw, Bot, CalendarRange, Copy } from 'lucide-react';
 import { PjesGeneratorModal } from './PjesGeneratorModal';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { settingsService, volunteerService } from '../../services';
@@ -24,6 +24,12 @@ import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
 import { checkShiftConflict } from '../../logic/conflictService';
 import { GradeGroupTone, groupGradePersonnel } from '../../logic/gradeGrouping';
+import { ImportModalitiesModal } from './pjes/ImportModalitiesModal';
+import {
+    formatMonthIsoLabel,
+    getPreviousMonthIso,
+    resolveMonthlySchedulingRules,
+} from '../../logic/monthlyModalities';
 
 const GROUP_TONE_DOT_CLASS: Record<GradeGroupTone, string> = {
     blue: 'bg-blue-400',
@@ -46,6 +52,7 @@ interface PjesGradeViewProps {
     absences?: P1Absence[];
     schedules: ScheduleMap;
     shiftTypes: ShiftType[];
+    onReloadShiftTypes?: () => Promise<void>;
     loading: boolean;
     currentMonth: string;
     ordinaryOperationalDays: Record<string, number[]>;
@@ -77,6 +84,7 @@ export const PjesGradeView = ({
     absences = [],
     schedules,
     shiftTypes,
+    onReloadShiftTypes,
     loading: parentLoading,
     currentMonth,
     ordinaryOperationalDays,
@@ -97,6 +105,7 @@ export const PjesGradeView = ({
     const [loading, setLoading] = useState(true);
     const [showGenerator, setShowGenerator] = useState(false);
     const [showClearModal, setShowClearModal] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
     const [highlightAbbrev, setHighlightAbbrev] = useState<string>('');
     const [showDiariaModal, setShowDiariaModal] = useState(false);
     const [editingDiaria, setEditingDiaria] = useState<any>(null);
@@ -109,14 +118,9 @@ export const PjesGradeView = ({
         setLoading(true);
         try {
             const settings = await settingsService.getAll();
+            const { rules: monthlyRules } = resolveMonthlySchedulingRules(settings, currentMonth);
             const schedulingRules = {
-                ...(settings.scheduling_rules || {
-                    day_off_priority: 'first',
-                    spacing_rule: 'distribute',
-                    consecutive_max: 2,
-                    force_driver_balance: true,
-                    diaria_pjes_proximity: 'none',
-                }),
+                ...monthlyRules,
                 weights: settings.algorithm_weights,
             };
 
@@ -652,6 +656,28 @@ export const PjesGradeView = ({
             />
 
             <div className="card-panel overflow-hidden">
+                {!loading &&
+                    !parentLoading &&
+                    canEdit &&
+                    shiftTypes.length === 0 &&
+                    (diariaData.diariaTypes || []).length === 0 && (
+                        <div className="p-4 bg-primary/[0.08] border-b border-primary/25 flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs text-foreground">
+                                <strong>Nenhuma modalidade cadastrada em {formatMonthIsoLabel(currentMonth)}.</strong>{' '}
+                                <span className="text-secondary">
+                                    Traga as modalidades de {formatMonthIsoLabel(getPreviousMonthIso(currentMonth))} escolhendo quais manter.
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(true)}
+                                className="btn-primary text-xs py-1.5 px-3.5 shrink-0"
+                            >
+                                <Copy size={14} />
+                                Trazer do mês anterior
+                            </button>
+                        </div>
+                    )}
                 {/* Seção Superior: Policiais */}
                 <div className="overflow-auto relative max-h-[62vh] min-h-[280px]">
                     <table
@@ -943,6 +969,20 @@ export const PjesGradeView = ({
                 blocksCount={blocksCount}
                 onClose={() => setShowClearModal(false)}
                 onConfirm={handleConfirmClear}
+            />
+
+            <ImportModalitiesModal
+                isOpen={showImportModal}
+                targetMonth={currentMonth}
+                existingShiftTypes={shiftTypes}
+                existingDiariaTypes={diariaData.diariaTypes || []}
+                onClose={() => setShowImportModal(false)}
+                onImported={async () => {
+                    await Promise.all([
+                        onReloadShiftTypes?.(),
+                        diariaData.loadDiariaTypes?.(),
+                    ]);
+                }}
             />
         </div>
     );

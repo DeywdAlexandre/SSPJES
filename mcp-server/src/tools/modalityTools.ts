@@ -40,6 +40,7 @@ function describeDaysMask(mask?: string): string[] {
 function formatModalityOutput(m: ShiftType | DiariaType, categoria: 'PJES' | 'DIARIA') {
     return {
         id: m.id,
+        month_iso: m.month_iso || '2026-12',
         categoria,
         name: m.name,
         abbreviation: m.abbreviation,
@@ -73,13 +74,18 @@ export function registerModalityReadTool(server: McpServer, store: McpDataStore)
                     .optional()
                     .default('TODAS')
                     .describe('Filtrar por categoria: TODAS, PJES ou DIARIA'),
+                month_iso: z
+                    .string()
+                    .regex(/^\d{4}-\d{2}$/, 'Use o formato YYYY-MM')
+                    .optional()
+                    .describe('Mês de referência (YYYY-MM). Se omitido, retorna todas.'),
             },
             annotations: { readOnlyHint: true },
         },
-        async ({ categoria }) => {
+        async ({ categoria, month_iso }) => {
             const [shiftTypes, diariaTypes] = await Promise.all([
-                categoria === 'DIARIA' ? Promise.resolve([]) : store.getShiftTypes(),
-                categoria === 'PJES' ? Promise.resolve([]) : store.getDiariaTypes(),
+                categoria === 'DIARIA' ? Promise.resolve([]) : store.getShiftTypes(month_iso),
+                categoria === 'PJES' ? Promise.resolve([]) : store.getDiariaTypes(month_iso),
             ]);
 
             return okJson({
@@ -120,6 +126,11 @@ export function registerModalityWriteTools(
                     .enum(['PJES', 'DIARIA'])
                     .default('PJES')
                     .describe('PJES (padrão) ou DIARIA'),
+                month_iso: z
+                    .string()
+                    .regex(/^\d{4}-\d{2}$/, 'Use o formato YYYY-MM')
+                    .optional()
+                    .describe('Mês de referência da modalidade (YYYY-MM). Se omitido, usa o mês atual.'),
                 name: z.string().min(2).max(120).describe('Nome da modalidade (ex.: PATRULHA ESCOLAR)'),
                 abbreviation: z
                     .string()
@@ -195,19 +206,22 @@ export function registerModalityWriteTools(
         async (args) => {
             const cleanAbbr = args.abbreviation.replace(/\s+/g, '').toUpperCase();
             const cleanName = args.name.trim().toUpperCase();
+            const targetMonth =
+                args.month_iso || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
 
             if (args.categoria === 'PJES') {
-                const existing = await store.getShiftTypes();
+                const existing = await store.getShiftTypes(targetMonth);
                 const dup = existing.find(
                     (st) => normalizeText(st.abbreviation) === normalizeText(cleanAbbr)
                 );
                 if (dup) {
                     return errResult(
-                        `Já existe uma modalidade PJES com a sigla "${cleanAbbr}" (${dup.name}). Escolha outra sigla.`
+                        `Já existe uma modalidade PJES com a sigla "${cleanAbbr}" (${dup.name}) em ${targetMonth}. Escolha outra sigla.`
                     );
                 }
 
                 const created = await store.createShiftType({
+                    month_iso: targetMonth,
                     name: cleanName,
                     abbreviation: cleanAbbr,
                     start_time: args.start_time,
@@ -239,17 +253,18 @@ export function registerModalityWriteTools(
                 });
             }
 
-            const existingDiarias = await store.getDiariaTypes();
+            const existingDiarias = await store.getDiariaTypes(targetMonth);
             const dup = existingDiarias.find(
                 (dt) => normalizeText(dt.abbreviation) === normalizeText(cleanAbbr)
             );
             if (dup) {
                 return errResult(
-                    `Já existe uma modalidade de Diária com a sigla "${cleanAbbr}" (${dup.name}). Escolha outra sigla.`
+                    `Já existe uma modalidade de Diária com a sigla "${cleanAbbr}" (${dup.name}) em ${targetMonth}. Escolha outra sigla.`
                 );
             }
 
             const created = await store.createDiariaType({
+                month_iso: targetMonth,
                 name: cleanName,
                 abbreviation: cleanAbbr,
                 start_time: args.start_time,
@@ -291,6 +306,11 @@ export function registerModalityWriteTools(
                 'Atualiza regras, horários, efetivo, exigência de CNH, dias ou grupo-alvo de uma modalidade PJES ou Diária existente. Não exclui modalidades.',
             inputSchema: {
                 categoria: z.enum(['PJES', 'DIARIA']).default('PJES'),
+                month_iso: z
+                    .string()
+                    .regex(/^\d{4}-\d{2}$/, 'Use o formato YYYY-MM')
+                    .optional()
+                    .describe('Mês de referência opcional (YYYY-MM)'),
                 modalidade_codigo_ou_id: z
                     .string()
                     .min(1)
@@ -313,8 +333,8 @@ export function registerModalityWriteTools(
         },
         async (args) => {
             const [shiftTypes, diariaTypes] = await Promise.all([
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(args.month_iso),
+                store.getDiariaTypes(args.month_iso),
             ]);
             const resolved = resolveModality(
                 args.modalidade_codigo_ou_id,

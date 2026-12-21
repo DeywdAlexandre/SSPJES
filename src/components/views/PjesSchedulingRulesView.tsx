@@ -4,39 +4,37 @@ import { Settings, GitBranch, Calendar, FastForward, Sliders, Shield, Check } fr
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
+import {
+    DEFAULT_SCHEDULING_RULES,
+    MonthlySchedulingRules as SchedulingRules,
+    formatMonthIsoLabel,
+    resolveMonthlySchedulingRules,
+    schedulingRulesSettingKey,
+} from '../../logic/monthlyModalities';
 
-interface SchedulingRules {
-    day_off_priority: 'none' | 'first' | 'second';
-    spacing_rule: 'distribute' | 'consecutive';
-    consecutive_max: number;
-    force_driver_balance: boolean;
-    // Diárias Rules
-    diaria_pjes_proximity?: 'stick' | 'avoid' | 'none';
+interface PjesSchedulingRulesViewProps {
+    currentMonth: string;
 }
 
-const DEFAULT_RULES: SchedulingRules = {
-    day_off_priority: 'first',
-    spacing_rule: 'distribute',
-    consecutive_max: 2,
-    force_driver_balance: true,
-    diaria_pjes_proximity: 'none'
-};
-
-export const PjesSchedulingRulesView = () => {
-    const [rules, setRules] = useState<SchedulingRules>(DEFAULT_RULES);
+export const PjesSchedulingRulesView = ({ currentMonth }: PjesSchedulingRulesViewProps) => {
+    const [rules, setRules] = useState<SchedulingRules>(DEFAULT_SCHEDULING_RULES);
+    const [ruleSource, setRuleSource] = useState<'month' | 'inherited' | 'default'>('default');
+    const [inheritedFrom, setInheritedFrom] = useState<string | undefined>(undefined);
     const [loading, setLoading] = useState(true);
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-rules');
 
     useEffect(() => {
         loadRules();
-    }, []);
+    }, [currentMonth]);
 
     const loadRules = async () => {
+        setLoading(true);
         const settings = await settingsService.getAll();
-        if (settings.scheduling_rules) {
-            setRules({ ...DEFAULT_RULES, ...settings.scheduling_rules });
-        }
+        const resolved = resolveMonthlySchedulingRules(settings, currentMonth);
+        setRules(resolved.rules);
+        setRuleSource(resolved.source);
+        setInheritedFrom(resolved.inheritedFrom);
         setLoading(false);
     };
 
@@ -44,7 +42,9 @@ export const PjesSchedulingRulesView = () => {
         if (!canEdit) return;
         const newRules = { ...rules, ...updates };
         setRules(newRules);
-        await settingsService.save('scheduling_rules', newRules);
+        setRuleSource('month');
+        setInheritedFrom(undefined);
+        await settingsService.save(schedulingRulesSettingKey(currentMonth), newRules);
     };
 
     if (loading) return <div className="p-8 text-secondary">Carregando regras...</div>;
@@ -54,8 +54,17 @@ export const PjesSchedulingRulesView = () => {
             <PageHeader
                 icon={<Sliders size={22} />}
                 title="Regras de Escalamento (Heurísticas)"
-                subtitle="Defina como o robô deve tomar decisões quando houver múltiplos candidatos válidos ou conflitos de preferência."
+                badge={formatMonthIsoLabel(currentMonth)}
+                subtitle="Regras salvas por mês. Ao abrir um mês novo, herda automaticamente a configuração do mês anterior."
             />
+
+            {ruleSource === 'inherited' && (
+                <div className="max-w-5xl px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-300">
+                    Exibindo regras herdadas de{' '}
+                    <strong>{inheritedFrom ? formatMonthIsoLabel(inheritedFrom) : 'mês anterior'}</strong>. Qualquer alteração feita aqui ficará salva apenas para{' '}
+                    <strong>{formatMonthIsoLabel(currentMonth)}</strong>.
+                </div>
+            )}
 
             <div className="card-panel p-6 sm:p-8 space-y-10 max-w-5xl">
 

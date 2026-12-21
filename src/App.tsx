@@ -79,7 +79,7 @@ function AppInner() {
 
   const {
     shiftTypes, showShiftModal, setShowShiftModal, editingShift, setEditingShift,
-    handleAddShiftType, handleUpdateShiftType, handleUpdateShiftRules, handleDeleteShiftType
+    loadShiftData, handleAddShiftType, handleUpdateShiftType, handleUpdateShiftRules, handleDeleteShiftType
   } = useShiftData(nav.activeTab, nav.currentMonth, domainReads.canReadShiftTypes);
 
   const { schedules, loadSchedules, handleUpdateSchedule, handleClearMonth } = useSchedules(
@@ -96,7 +96,7 @@ function AppInner() {
   const rosterMethods = useOrdinarySchedules(nav.currentMonth, domainReads.canReadRosters);
   const { activeRoster } = rosterMethods;
 
-  const diariaData = useDiariaData(domainReads.canReadDiariaTypes);
+  const diariaData = useDiariaData(nav.currentMonth, domainReads.canReadDiariaTypes);
   const diariaSchedules = useDiariaSchedules(nav.currentMonth, domainReads.canReadDiariaSchedules);
   const scheduleBlockMethods = useScheduleBlocks(nav.currentMonth, domainReads.canReadScheduleBlocks);
 
@@ -198,6 +198,7 @@ function AppInner() {
           vacations={vacations}
           absences={absences}
           shiftTypes={shiftTypes}
+          onReloadShiftTypes={loadShiftData}
           schedules={schedules}
           loadSchedules={loadSchedules}
           loading={loading}

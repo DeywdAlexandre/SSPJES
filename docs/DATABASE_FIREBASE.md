@@ -57,7 +57,7 @@ erDiagram
 | **`users`** | `uid` do Firebase Auth | `email`, `name`, `is_master`, `permissions` (mapa 22 chaves `none`/`view`/`edit`), flags legadas derivadas | Usuário só lê o próprio doc ou Master lê/edita todos (exceto Master Principal). |
 | **`mcp_tokens`** | Aleatório / ID | `label`, `user_email`, `user_name`, `token_hash` (SHA-256), `token_preview`, `scopes`, `mode` (`operator` ou `tropa_read`), `active`, `usage_count`, `last_used_at` | Gerenciado apenas por Masters no painel Web; validado pelo MCP Server via Admin SDK. |
 | **`audit_logs`** | Aleatório | `actor_email`, `action`, `target_collection`, `target_id`, `details`, `created_at` | Coleção **append-only** (criação autenticada, leitura Master, `update`/`delete` proibidos). |
-| **`robot_settings`** | Chave fixa (ex.: `default`) | `value` (objeto `SchedulingRules` com pesos heurísticos, espaçamento, folga e proximidade) | Configurações globais do robô PJES/Diárias e do sistema. |
+| **`robot_settings`** | Chave fixa ou mensal | `value` (objeto `SchedulingRules` global legado ou `scheduling_rules_YYYY-MM` por mês) | Configurações do robô PJES/Diárias (herda do mês anterior ao abrir mês novo) e do sistema. |
 
 ### B. Efetivo (Orgânico e Externo) & P1
 | Coleção | Campos Principais | Soft Delete | Observações |
@@ -72,8 +72,8 @@ erDiagram
 ### C. PJES, Diárias & Coleta Externa
 | Coleção | Campos Principais | Soft Delete | Observações |
 | :--- | :--- | :---: | :--- |
-| **`shift_types`** | `name`, `abbreviation`, `start_time`, `end_time`, `personnel_count`, `days_mask`, `specific_days`, `requires_driver` (`0 \| 1 \| 2`), `target_group_mode`, `target_group`, `target_service_titles[]`, `deleted_at` | Sim | Modalidades PJES. `requires_driver`: `0` opcional, `1` ao menos 1 motorista, `2` todos motoristas. |
-| **`diaria_types`** | Mesma estrutura de horários, vagas, motorista (`0 \| 1 \| 2`) e grupo-alvo | Sim | Modalidades de Diárias (OPS). |
+| **`shift_types`** | `month_iso` (`YYYY-MM`, legado `2026-12`), `name`, `abbreviation`, `start_time`, `end_time`, `personnel_count`, `days_mask`, `specific_days`, `requires_driver` (`0 \| 1 \| 2`), `target_group_mode`, `target_group`, `target_service_titles[]`, `deleted_at` | Sim | Modalidades PJES vinculadas ao mês (com clonagem seletiva entre meses e datas específicas obrigatórias). |
+| **`diaria_types`** | Mesma estrutura mensal (`month_iso`), horários, vagas, valor, motorista (`0 \| 1 \| 2`) e grupo-alvo | Sim | Modalidades de Diárias (OPS) vinculadas ao mês. |
 | **`schedules`** | `month_year`, `personnel_id`, `day`, `shift_abbrev` (ou mapa `${personnel_id}-${day}`) | Não | Escalas PJES mensais lançadas manualmente, pelo robô ou via MCP. |
 | **`diaria_schedules`** | `month_year`, `personnel_id`, `day`, `diaria_type_id` | Não | Escalas mensais de Diárias. |
 | **`schedule_blocks`** | `month_year`, `personnel_id`, `day`, `reason` (`MANUAL` / `PERMUTA_ENTRA` / `PERMUTA_SAI`), `note`, `updated_by` | Não | Bloqueios `X` na grade PJES/Diárias e permutas coletadas da tropa. |

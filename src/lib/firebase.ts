@@ -106,6 +106,7 @@ export function stripUndefined<T>(value: T): T {
 const DEFAULT_SHIFT_TYPES = [
     {
         id: 'st_default_mp',
+        month_iso: '2026-12',
         name: 'MINISTÉRIO PÚBLICO',
         abbreviation: 'MP',
         start_time: '07:00',
@@ -119,6 +120,7 @@ const DEFAULT_SHIFT_TYPES = [
     },
     {
         id: 'st_default_rur',
+        month_iso: '2026-12',
         name: 'RURAL',
         abbreviation: 'RUR',
         start_time: '07:00',
@@ -132,6 +134,7 @@ const DEFAULT_SHIFT_TYPES = [
     },
     {
         id: 'st_default_ops',
+        month_iso: '2026-12',
         name: 'OPERACIONAL',
         abbreviation: 'OPS',
         start_time: '07:00',

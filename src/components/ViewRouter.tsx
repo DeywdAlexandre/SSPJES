@@ -59,6 +59,7 @@ interface ViewRouterProps {
     vacations: any[];
     absences: any[];
     shiftTypes: any[];
+    onReloadShiftTypes?: () => Promise<void>;
     schedules: any;
     loadSchedules: () => void;
     loading: boolean;
@@ -112,6 +113,7 @@ export const ViewRouter = ({
     vacations,
     absences,
     shiftTypes,
+    onReloadShiftTypes,
     schedules,
     loadSchedules,
     loading,
@@ -295,6 +297,7 @@ export const ViewRouter = ({
                     absences={absences}
                     schedules={schedules}
                     shiftTypes={shiftTypes}
+                    onReloadShiftTypes={onReloadShiftTypes}
                     loading={loading}
                     currentMonth={currentMonth}
                     ordinaryOperationalDays={ordinaryOperationalDays}
@@ -374,7 +377,9 @@ export const ViewRouter = ({
         case "pjes-modalities":
             return (
                 <PjesModalitiesView
+                    currentMonth={currentMonth}
                     shiftTypes={shiftTypes}
+                    onReloadShiftTypes={onReloadShiftTypes}
                     activeRoster={activeRoster}
                     onUpdateRules={handleUpdateShiftRules}
                     onDeleteShiftType={handleDeleteShiftType}
@@ -385,7 +390,7 @@ export const ViewRouter = ({
             );
 
         case "pjes-rules":
-            return <PjesSchedulingRulesView />;
+            return <PjesSchedulingRulesView currentMonth={currentMonth} />;
 
         case "pjes-compliance":
             return (

@@ -53,6 +53,18 @@ export interface PersonMonthScheduleSlice {
     volunteerDoc: PjesVolunteerDoc | null;
 }
 
+const LEGACY_MODALITIES_MONTH = '2026-12';
+const MONTH_ISO_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function resolveModalityMonth(monthIso?: string | null): string {
+    const clean = String(monthIso || '').trim();
+    return MONTH_ISO_RE.test(clean) ? clean : LEGACY_MODALITIES_MONTH;
+}
+
+function getCurrentRecifeMonthIso(): string {
+    return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
+}
+
 export interface BulkWriteInput {
     pjes: Array<{ personnelId: string; dateIso: string; shiftCode: string }>;
     diarias: Array<{ personnelId: string; dateIso: string; diariaTypeId: string }>;
@@ -76,8 +88,8 @@ export interface McpDataStore {
     getVacations(year?: number): Promise<P1Vacation[]>;
     getAbsences(activeSinceIso?: string): Promise<P1Absence[]>;
     getRosterByMonth(monthIso: string): Promise<MonthlyRoster | null>;
-    getShiftTypes(): Promise<ShiftType[]>;
-    getDiariaTypes(): Promise<DiariaType[]>;
+    getShiftTypes(monthIso?: string): Promise<ShiftType[]>;
+    getDiariaTypes(monthIso?: string): Promise<DiariaType[]>;
     createShiftType(data: Omit<ShiftType, 'id'>): Promise<ShiftType>;
     updateShiftType(
         id: string,
@@ -265,8 +277,8 @@ export class FirestoreDataStore implements McpDataStore {
         return storeCache.getOrLoad(`tropa_bundle:${monthIso}`, CACHE_REF_TTL_MS, async () => {
             const [people, shiftTypes, diariaTypes, roster] = await Promise.all([
                 this.getAllPersonnelLean(),
-                this.getShiftTypes(),
-                this.getDiariaTypes(),
+                this.getShiftTypes(monthIso),
+                this.getDiariaTypes(monthIso),
                 this.getRosterByMonth(monthIso),
             ]);
             return { people, shiftTypes, diariaTypes, roster };
@@ -499,67 +511,94 @@ export class FirestoreDataStore implements McpDataStore {
         });
     }
 
-    async getShiftTypes(): Promise<ShiftType[]> {
-        return storeCache.getOrLoad('shift_types', CACHE_REF_TTL_MS, async () => {
+    async getShiftTypes(monthIso?: string): Promise<ShiftType[]> {
+        const cleanMonth = monthIso ? resolveModalityMonth(monthIso) : undefined;
+        const mapDoc = (id: string, r: FirebaseFirestore.DocumentData): ShiftType => ({
+            id,
+            month_iso: resolveModalityMonth(r.month_iso),
+            name: String(r.name || ''),
+            abbreviation: String(r.abbreviation || ''),
+            start_time: String(r.start_time || '07:00'),
+            end_time: String(r.end_time || '19:00'),
+            color: String(r.color || '#4ec9b0'),
+            personnel_count: Number(r.personnel_count) || 1,
+            requires_driver: r.requires_driver ?? 0,
+            days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: r.specific_days || '',
+            custom_quota_limit: Number(r.custom_quota_limit) || 0,
+            target_group_mode: r.target_group_mode || 'NONE',
+            target_group: r.target_group || 'ALL',
+            target_service_titles: Array.isArray(r.target_service_titles)
+                ? r.target_service_titles
+                : [],
+        });
+
+        if (cleanMonth && cleanMonth !== LEGACY_MODALITIES_MONTH) {
+            return storeCache.getOrLoad(`shift_types:${cleanMonth}`, CACHE_REF_TTL_MS, async () => {
+                const db = getAdminFirestore();
+                const snap = await db
+                    .collection('shift_types')
+                    .where('month_iso', '==', cleanMonth)
+                    .get();
+                return snap.docs.map((doc) => mapDoc(doc.id, doc.data()));
+            });
+        }
+
+        const all = await storeCache.getOrLoad('shift_types:all', CACHE_REF_TTL_MS, async () => {
             const db = getAdminFirestore();
             const snap = await db.collection('shift_types').get();
-            return snap.docs.map((doc) => {
-                const r = doc.data();
-                return {
-                    id: doc.id,
-                    name: String(r.name || ''),
-                    abbreviation: String(r.abbreviation || ''),
-                    start_time: String(r.start_time || '07:00'),
-                    end_time: String(r.end_time || '19:00'),
-                    color: String(r.color || '#4ec9b0'),
-                    personnel_count: Number(r.personnel_count) || 1,
-                    requires_driver: r.requires_driver ?? 0,
-                    days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
-                    specific_days: r.specific_days || '',
-                    custom_quota_limit: Number(r.custom_quota_limit) || 0,
-                    target_group_mode: r.target_group_mode || 'NONE',
-                    target_group: r.target_group || 'ALL',
-                    target_service_titles: Array.isArray(r.target_service_titles)
-                        ? r.target_service_titles
-                        : [],
-                };
-            });
+            return snap.docs.map((doc) => mapDoc(doc.id, doc.data()));
         });
+        return cleanMonth ? all.filter((item) => resolveModalityMonth(item.month_iso) === cleanMonth) : all;
     }
 
-    async getDiariaTypes(): Promise<DiariaType[]> {
-        return storeCache.getOrLoad('diaria_types', CACHE_REF_TTL_MS, async () => {
+    async getDiariaTypes(monthIso?: string): Promise<DiariaType[]> {
+        const cleanMonth = monthIso ? resolveModalityMonth(monthIso) : undefined;
+        const mapDoc = (id: string, r: FirebaseFirestore.DocumentData): DiariaType => ({
+            id,
+            month_iso: resolveModalityMonth(r.month_iso),
+            name: String(r.name || ''),
+            abbreviation: String(r.abbreviation || ''),
+            color: String(r.color || '#f59e0b'),
+            start_time: String(r.start_time || '00:00'),
+            end_time: String(r.end_time || '23:59'),
+            value: Number(r.value) || 180,
+            personnel_count: Number(r.personnel_count) || 1,
+            requires_driver: r.requires_driver ?? 0,
+            days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
+            specific_days: r.specific_days || '',
+            custom_quota_limit: Number(r.custom_quota_limit) || 0,
+            target_group_mode: r.target_group_mode || 'NONE',
+            target_group: r.target_group || 'ALL',
+            target_service_titles: Array.isArray(r.target_service_titles)
+                ? r.target_service_titles
+                : [],
+        });
+
+        if (cleanMonth && cleanMonth !== LEGACY_MODALITIES_MONTH) {
+            return storeCache.getOrLoad(`diaria_types:${cleanMonth}`, CACHE_REF_TTL_MS, async () => {
+                const db = getAdminFirestore();
+                const snap = await db
+                    .collection('diaria_types')
+                    .where('month_iso', '==', cleanMonth)
+                    .get();
+                return snap.docs.map((doc) => mapDoc(doc.id, doc.data()));
+            });
+        }
+
+        const all = await storeCache.getOrLoad('diaria_types:all', CACHE_REF_TTL_MS, async () => {
             const db = getAdminFirestore();
             const snap = await db.collection('diaria_types').get();
-            return snap.docs.map((doc) => {
-                const r = doc.data();
-                return {
-                    id: doc.id,
-                    name: String(r.name || ''),
-                    abbreviation: String(r.abbreviation || ''),
-                    color: String(r.color || '#f59e0b'),
-                    start_time: String(r.start_time || '00:00'),
-                    end_time: String(r.end_time || '23:59'),
-                    value: Number(r.value) || 180,
-                    personnel_count: Number(r.personnel_count) || 1,
-                    requires_driver: r.requires_driver ?? 0,
-                    days_mask: String(r.days_mask || '0,1,2,3,4,5,6'),
-                    specific_days: r.specific_days || '',
-                    custom_quota_limit: Number(r.custom_quota_limit) || 0,
-                    target_group_mode: r.target_group_mode || 'NONE',
-                    target_group: r.target_group || 'ALL',
-                    target_service_titles: Array.isArray(r.target_service_titles)
-                        ? r.target_service_titles
-                        : [],
-                };
-            });
+            return snap.docs.map((doc) => mapDoc(doc.id, doc.data()));
         });
+        return cleanMonth ? all.filter((item) => resolveModalityMonth(item.month_iso) === cleanMonth) : all;
     }
 
     async createShiftType(data: Omit<ShiftType, 'id'>): Promise<ShiftType> {
         const db = getAdminFirestore();
         const id = `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const payload = {
+            month_iso: resolveModalityMonth(data.month_iso || getCurrentRecifeMonthIso()),
             name: String(data.name || '').trim(),
             abbreviation: String(data.abbreviation || '').trim().toUpperCase(),
             start_time: String(data.start_time || '07:00'),
@@ -575,7 +614,7 @@ export class FirestoreDataStore implements McpDataStore {
             target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
         };
         await db.collection('shift_types').doc(id).set(payload);
-        storeCache.invalidate('shift_types');
+        storeCache.invalidatePrefix('shift_types');
         storeCache.invalidatePrefix('tropa_bundle:');
         return { id, ...payload };
     }
@@ -636,7 +675,7 @@ export class FirestoreDataStore implements McpDataStore {
         }
 
         await ref.update(cleanPatch);
-        storeCache.invalidate('shift_types');
+        storeCache.invalidatePrefix('shift_types');
         storeCache.invalidatePrefix('tropa_bundle:');
         return { before, after: { ...before, ...cleanPatch } };
     }
@@ -645,6 +684,7 @@ export class FirestoreDataStore implements McpDataStore {
         const db = getAdminFirestore();
         const id = `dt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const payload = {
+            month_iso: resolveModalityMonth(data.month_iso || getCurrentRecifeMonthIso()),
             name: String(data.name || '').trim(),
             abbreviation: String(data.abbreviation || '').trim().toUpperCase(),
             color: String(data.color || '#f59e0b'),
@@ -661,7 +701,7 @@ export class FirestoreDataStore implements McpDataStore {
             target_service_titles: normalizeTargetServiceTitles(data.target_service_titles),
         };
         await db.collection('diaria_types').doc(id).set(payload);
-        storeCache.invalidate('diaria_types');
+        storeCache.invalidatePrefix('diaria_types');
         storeCache.invalidatePrefix('tropa_bundle:');
         return { id, ...payload };
     }
@@ -724,7 +764,7 @@ export class FirestoreDataStore implements McpDataStore {
         }
 
         await ref.update(cleanPatch);
-        storeCache.invalidate('diaria_types');
+        storeCache.invalidatePrefix('diaria_types');
         storeCache.invalidatePrefix('tropa_bundle:');
         return { before, after: { ...before, ...cleanPatch } };
     }

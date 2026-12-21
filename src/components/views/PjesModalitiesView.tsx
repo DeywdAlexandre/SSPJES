@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShiftType, DiariaType, MonthlyRoster, DriverRequirement, normalizeDriverRequirement } from '../../types';
-import { Shield, Truck, Calendar, Settings, ChevronRight, Check, Coins, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Shield, Truck, Calendar, Settings, ChevronRight, Check, Coins, Plus, Pencil, Trash2, Copy } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { DiariaTypeModal } from '../DiariaTypeModal';
 import { ModalityTargetGroupCard } from './pjes/ModalityTargetGroupCard';
+import { ImportModalitiesModal } from './pjes/ImportModalitiesModal';
+import { formatMonthIsoLabel, getPreviousMonthIso } from '../../logic/monthlyModalities';
 
 interface PjesModalitiesViewProps {
+    currentMonth: string;
     shiftTypes: ShiftType[];
+    onReloadShiftTypes?: () => Promise<void>;
     activeRoster?: MonthlyRoster | null;
     onUpdateRules: (id: string, updates: Partial<ShiftType>) => Promise<void>;
     onDeleteShiftType: (id: string) => Promise<void> | void;
@@ -16,6 +20,7 @@ interface PjesModalitiesViewProps {
     setShowShiftModal: (show: boolean) => void;
     diariaData: {
         diariaTypes: DiariaType[];
+        loadDiariaTypes?: () => Promise<void>;
         handleUpdateDiariaRules: (id: string, updates: Partial<DiariaType>) => Promise<void>;
         handleAddDiariaType: (name: string, abbreviation: string, color: string, start?: string, end?: string) => Promise<void>;
         handleUpdateDiariaType: (id: string, name: string, abbreviation: string, color: string, start?: string, end?: string) => Promise<void>;
@@ -24,7 +29,9 @@ interface PjesModalitiesViewProps {
 }
 
 export const PjesModalitiesView = ({
+    currentMonth,
     shiftTypes,
+    onReloadShiftTypes,
     activeRoster = null,
     onUpdateRules,
     onDeleteShiftType,
@@ -38,6 +45,15 @@ export const PjesModalitiesView = ({
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [showDiariaModal, setShowDiariaModal] = useState(false);
     const [editingDiaria, setEditingDiaria] = useState<DiariaType | null>(null);
+    const [showImportModal, setShowImportModal] = useState(false);
+
+    useEffect(() => {
+        setSelectedKey(null);
+    }, [currentMonth]);
+
+    const monthLabel = formatMonthIsoLabel(currentMonth);
+    const prevMonthLabel = formatMonthIsoLabel(getPreviousMonthIso(currentMonth));
+    const isMonthEmpty = shiftTypes.length === 0 && diariaData.diariaTypes.length === 0;
 
     const isShift = selectedKey?.startsWith('shift-');
     const isDiaria = selectedKey?.startsWith('diaria-');
@@ -111,10 +127,19 @@ export const PjesModalitiesView = ({
             <PageHeader
                 icon={<Settings size={22} />}
                 title="Modalidades & Regras"
-                subtitle="Crie, edite e configure horários, máscara de dias, efetivo por turno e limites mensais."
+                badge={monthLabel}
+                subtitle="Configurações independentes por mês: horários, máscara de dias, efetivo por turno, motorista e grupo-alvo."
                 actions={
                     canEdit ? (
                         <>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(true)}
+                                className="btn-secondary border-primary/40 text-primary hover:bg-primary/10"
+                            >
+                                <Copy size={15} />
+                                Trazer de outro mês
+                            </button>
                             <button
                                 type="button"
                                 onClick={openNewDiaria}
@@ -135,6 +160,28 @@ export const PjesModalitiesView = ({
                     ) : undefined
                 }
             />
+
+            {isMonthEmpty && canEdit && (
+                <div className="card-panel border border-primary/35 bg-primary/[0.07] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1 max-w-2xl">
+                        <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                            <Copy size={17} className="text-primary" />
+                            Nenhuma modalidade configurada em {monthLabel}
+                        </h3>
+                        <p className="text-xs text-secondary leading-relaxed">
+                            As modalidades agora são vinculadas ao mês para preservar históricos e permitir regras diferentes a cada ciclo. Você pode importar seletivamente as modalidades de <strong>{prevMonthLabel}</strong> (datas específicas virão zeradas para revisão).
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowImportModal(true)}
+                        className="btn-primary shrink-0 px-5 py-2.5 text-xs font-bold shadow-md"
+                    >
+                        <Copy size={15} />
+                        Trazer de {prevMonthLabel}
+                    </button>
+                </div>
+            )}
 
             <div className="flex flex-col lg:flex-row gap-5 flex-1 min-h-0">
                 {/* Left List */}
@@ -632,6 +679,20 @@ export const PjesModalitiesView = ({
                     }
                     setShowDiariaModal(false);
                     setEditingDiaria(null);
+                }}
+            />
+
+            <ImportModalitiesModal
+                isOpen={showImportModal}
+                targetMonth={currentMonth}
+                existingShiftTypes={shiftTypes}
+                existingDiariaTypes={diariaData.diariaTypes}
+                onClose={() => setShowImportModal(false)}
+                onImported={async () => {
+                    await Promise.all([
+                        onReloadShiftTypes?.(),
+                        diariaData.loadDiariaTypes?.(),
+                    ]);
                 }}
             />
         </div>

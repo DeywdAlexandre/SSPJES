@@ -3,6 +3,7 @@ import { Bot, CalendarDays, LayoutGrid, Paintbrush, Trash2, User } from 'lucide-
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
+import { resolveMonthlySchedulingRules } from '../../logic/monthlyModalities';
 import {
     CentralModalityItem,
     MonthlyVolunteerRecord,
@@ -278,14 +279,9 @@ export const PjesCentralView = ({
         setLoading(true);
         try {
             const settings = await settingsService.getAll();
+            const { rules: monthlyRules } = resolveMonthlySchedulingRules(settings, currentMonth);
             const schedulingRules = {
-                ...(settings.scheduling_rules || {
-                    day_off_priority: 'first',
-                    spacing_rule: 'distribute',
-                    consecutive_max: 2,
-                    force_driver_balance: true,
-                    diaria_pjes_proximity: 'none',
-                }),
+                ...monthlyRules,
                 weights: settings.algorithm_weights,
             };
 

@@ -68,8 +68,8 @@ export function registerWriteTools(
             const monthIso = date_iso.slice(0, 7);
             const [year, month] = monthIso.split('-').map(Number);
             const [shiftTypes, diariaTypes, roster, slice] = await Promise.all([
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(monthIso),
+                store.getDiariaTypes(monthIso),
                 store.getRosterByMonth(monthIso),
                 store.getPersonMonthScheduleSlice(person.id, monthIso),
             ]);
@@ -258,8 +258,8 @@ export function registerWriteTools(
                 p2OrigSlice,
                 p2DestSlice,
             ] = await Promise.all([
-                store.getShiftTypes(),
-                store.getDiariaTypes(),
+                store.getShiftTypes(monthDest),
+                store.getDiariaTypes(monthDest),
                 store.getRosterByMonth(monthOrig),
                 monthOrig === monthDest
                     ? Promise.resolve(null)

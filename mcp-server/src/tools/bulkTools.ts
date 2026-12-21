@@ -16,6 +16,8 @@ import { isValidDateIso, okJson, resolveModality } from './helpers.js';
 
 interface MonthContext {
     roster: MonthlyRoster | null;
+    shiftTypes: Awaited<ReturnType<McpDataStore['getShiftTypes']>>;
+    diariaTypes: Awaited<ReturnType<McpDataStore['getDiariaTypes']>>;
     pjesSchedules: ScheduleDoc[];
     diariaSchedules: DiariaScheduleDoc[];
     scheduleBlocks: ScheduleBlock[];
@@ -98,29 +100,38 @@ export function registerBulkWriteTool(
             const sortedMonths = Array.from(months).sort();
             const minMonth = sortedMonths[0] || new Date().toISOString().slice(0, 7);
 
-            const [allPersonnel, shiftTypes, diariaTypes, vacations, absences, monthEntries] =
+            const [allPersonnel, vacations, absences, monthEntries] =
                 await Promise.all([
                     store.getAllPersonnel(true),
-                    store.getShiftTypes(),
-                    store.getDiariaTypes(),
                     years.size === 1
                         ? store.getVacations(Array.from(years)[0])
                         : store.getVacations(),
                     store.getAbsences(`${minMonth}-01`),
                     Promise.all(
                         sortedMonths.map(async (m): Promise<[string, MonthContext]> => {
-                            const [roster, pjesSchedules, diariaSchedules, scheduleBlocks, volunteers] =
-                                await Promise.all([
-                                    store.getRosterByMonth(m),
-                                    store.getSchedulesByMonth(m),
-                                    store.getDiariaSchedulesByMonth(m),
-                                    store.getScheduleBlocksByMonth(m),
-                                    store.getVolunteersByMonth(m),
-                                ]);
+                            const [
+                                roster,
+                                shiftTypes,
+                                diariaTypes,
+                                pjesSchedules,
+                                diariaSchedules,
+                                scheduleBlocks,
+                                volunteers,
+                            ] = await Promise.all([
+                                store.getRosterByMonth(m),
+                                store.getShiftTypes(m),
+                                store.getDiariaTypes(m),
+                                store.getSchedulesByMonth(m),
+                                store.getDiariaSchedulesByMonth(m),
+                                store.getScheduleBlocksByMonth(m),
+                                store.getVolunteersByMonth(m),
+                            ]);
                             return [
                                 m,
                                 {
                                     roster,
+                                    shiftTypes,
+                                    diariaTypes,
                                     pjesSchedules: [...pjesSchedules],
                                     diariaSchedules: [...diariaSchedules],
                                     scheduleBlocks: [...scheduleBlocks],
@@ -266,7 +277,12 @@ export function registerBulkWriteTool(
                     continue;
                 }
 
-                const resolved = resolveModality(modalityRaw, item.tipo, shiftTypes, diariaTypes);
+                const resolved = resolveModality(
+                    modalityRaw,
+                    item.tipo,
+                    ctx.shiftTypes,
+                    ctx.diariaTypes
+                );
                 if ('error' in resolved) {
                     ignoradosInvalidos.push({
                         index,
@@ -282,8 +298,8 @@ export function registerBulkWriteTool(
                     dateIso: item.date_iso,
                     category: item.tipo,
                     targetMode: resolved.mode,
-                    shiftTypes,
-                    diariaTypes,
+                    shiftTypes: ctx.shiftTypes,
+                    diariaTypes: ctx.diariaTypes,
                     pjesSchedules: ctx.pjesSchedules,
                     diariaSchedules: ctx.diariaSchedules,
                     scheduleBlocks: ctx.scheduleBlocks,

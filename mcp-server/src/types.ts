@@ -86,6 +86,7 @@ export interface MonthlyRoster {
 
 export interface ShiftType {
     id: string;
+    month_iso?: string;
     name: string;
     abbreviation: string;
     start_time: string;
@@ -103,6 +104,7 @@ export interface ShiftType {
 
 export interface DiariaType {
     id: string;
+    month_iso?: string;
     name: string;
     abbreviation: string;
     color: string;

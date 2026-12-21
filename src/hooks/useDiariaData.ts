@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { diariaTypeService } from '../services';
 import { DiariaType } from '../types';
 
-export const useDiariaData = (enabled = true) => {
+export const useDiariaData = (currentMonth: string, enabled = true) => {
     const [diariaTypes, setDiariaTypes] = useState<DiariaType[]>([]);
     const [loading, setLoading] = useState(enabled);
 
@@ -14,7 +14,7 @@ export const useDiariaData = (enabled = true) => {
         }
         setLoading(true);
         try {
-            const result = await diariaTypeService.getAll();
+            const result = await diariaTypeService.getAll(currentMonth);
             setDiariaTypes(result);
         } catch (err) {
             console.error("Erro ao carregar tipos de diárias:", err);
@@ -26,6 +26,7 @@ export const useDiariaData = (enabled = true) => {
     const handleAddDiariaType = async (name: string, abbreviation: string, color: string, start: string = '00:00', end: string = '23:59') => {
         try {
             await diariaTypeService.create({
+                month_iso: currentMonth,
                 name,
                 abbreviation: abbreviation.toUpperCase(),
                 color,
@@ -78,7 +79,7 @@ export const useDiariaData = (enabled = true) => {
 
     useEffect(() => {
         loadDiariaTypes();
-    }, [enabled]);
+    }, [currentMonth, enabled]);
 
     return {
         diariaTypes,

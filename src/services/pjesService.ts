@@ -18,13 +18,15 @@ import {
 } from '../types';
 import { db, isFirebaseConfigured, requireDb, stripUndefined } from '../lib/firebase';
 import { commitInChunks } from './firestoreAudit';
-import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCache } from './memoryCache';
+import { DEFAULT_SERVICE_CACHE_TTL_MS, getCached, invalidateCachePrefix } from './memoryCache';
 import { personnelService } from './personnelService';
 import { externalPersonnelService } from './externalPersonnelService';
 import { STORAGE_KEYS, generateId, readStore, writeStore } from './storage';
+import { LEGACY_MODALITIES_MONTH, resolveModalityMonth } from '../logic/monthlyModalities';
 
 const mapShiftType = (r: any): ShiftType => ({
     id: String(r.id),
+    month_iso: resolveModalityMonth(r.month_iso),
     name: r.name || '',
     abbreviation: r.abbreviation || '',
     start_time: r.start_time || '07:00',
@@ -45,21 +47,48 @@ const mapShiftType = (r: any): ShiftType => ({
  * Usa Cloud Firestore (`shift_types`, `schedules`, `pjes_volunteers`) quando configurado.
  */
 export const shiftTypeService = {
-    async getAll(): Promise<ShiftType[]> {
+    async getAll(monthIso?: string): Promise<ShiftType[]> {
+        const cleanMonth = monthIso ? resolveModalityMonth(monthIso) : undefined;
+
         if (isFirebaseConfigured && db) {
-            return getCached('shift_types', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+            if (cleanMonth && cleanMonth !== LEGACY_MODALITIES_MONTH) {
+                return getCached(`shift_types:${cleanMonth}`, DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
+                    const q = query(
+                        collection(db!, 'shift_types'),
+                        where('month_iso', '==', cleanMonth)
+                    );
+                    const snap = await getDocs(q);
+                    return snap.docs.map((d) => mapShiftType({ id: d.id, ...d.data() }));
+                });
+            }
+
+            const all = await getCached('shift_types:all', DEFAULT_SERVICE_CACHE_TTL_MS, async () => {
                 const snap = await getDocs(collection(db!, 'shift_types'));
                 return snap.docs.map((d) => mapShiftType({ id: d.id, ...d.data() }));
             });
+
+            return cleanMonth ? all.filter((item) => resolveModalityMonth(item.month_iso) === cleanMonth) : all;
         }
 
-        const records = readStore<any[]>(STORAGE_KEYS.SHIFT_TYPES, []);
-        return records.map(mapShiftType);
+        const records = readStore<any[]>(STORAGE_KEYS.SHIFT_TYPES, []).map(mapShiftType);
+        return cleanMonth
+            ? records.filter((item) => resolveModalityMonth(item.month_iso) === cleanMonth)
+            : records;
+    },
+
+    async getAvailableMonths(): Promise<string[]> {
+        const all = await this.getAll();
+        const set = new Set<string>();
+        for (const item of all) {
+            set.add(resolveModalityMonth(item.month_iso));
+        }
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
     },
 
     async create(data: Partial<ShiftType>) {
         const id = data.id || generateId('st');
         const payload = {
+            month_iso: resolveModalityMonth(data.month_iso),
             name: data.name || '',
             abbreviation: data.abbreviation || '',
             start_time: data.start_time || '07:00',
@@ -78,7 +107,7 @@ export const shiftTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await setDoc(doc(firestore, 'shift_types', id), stripUndefined(payload));
-            invalidateCache('shift_types');
+            invalidateCachePrefix('shift_types');
             return { id, ...payload };
         }
 
@@ -89,6 +118,47 @@ export const shiftTypeService = {
         return record;
     },
 
+    async cloneToMonth(
+        targetMonthIso: string,
+        items: Array<{ source: ShiftType; specific_days: string; days_mask?: string }>
+    ): Promise<ShiftType[]> {
+        if (items.length === 0) return [];
+        const targetMonth = resolveModalityMonth(targetMonthIso);
+        const created: ShiftType[] = items.map(({ source, specific_days, days_mask }) => ({
+            id: generateId('st'),
+            month_iso: targetMonth,
+            name: source.name || '',
+            abbreviation: source.abbreviation || '',
+            start_time: source.start_time || '07:00',
+            end_time: source.end_time || '19:00',
+            color: source.color || '#4ec9b0',
+            personnel_count: Number(source.personnel_count) || 1,
+            requires_driver: normalizeDriverRequirement(source.requires_driver),
+            days_mask: days_mask ?? source.days_mask ?? '0,1,2,3,4,5,6',
+            specific_days: specific_days || '',
+            custom_quota_limit: Number(source.custom_quota_limit) || 0,
+            target_group_mode: normalizeTargetGroupMode(source.target_group_mode),
+            target_group: normalizeTargetGroup(source.target_group),
+            target_service_titles: normalizeTargetServiceTitles(source.target_service_titles),
+        }));
+
+        if (isFirebaseConfigured) {
+            const firestore = requireDb();
+            await commitInChunks(
+                created.map((rec) => (batch) => {
+                    const { id, ...payload } = rec;
+                    batch.set(doc(firestore, 'shift_types', id), stripUndefined(payload));
+                })
+            );
+            invalidateCachePrefix('shift_types');
+            return created;
+        }
+
+        const records = readStore<any[]>(STORAGE_KEYS.SHIFT_TYPES, []);
+        writeStore(STORAGE_KEYS.SHIFT_TYPES, [...records, ...created]);
+        return created;
+    },
+
     async update(id: string, data: Partial<ShiftType>) {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
@@ -97,6 +167,9 @@ export const shiftTypeService = {
             if (!snap.exists()) return null;
             const patch = stripUndefined({ ...data }) as Record<string, any>;
             delete patch.id;
+            if (patch.month_iso !== undefined) {
+                patch.month_iso = resolveModalityMonth(patch.month_iso);
+            }
             if (patch.requires_driver !== undefined) patch.requires_driver = normalizeDriverRequirement(patch.requires_driver);
             if (patch.personnel_count !== undefined) {
                 patch.personnel_count = Math.max(0, Math.min(200, Math.trunc(Number(patch.personnel_count) || 0)));
@@ -114,7 +187,7 @@ export const shiftTypeService = {
                 patch.target_service_titles = normalizeTargetServiceTitles(patch.target_service_titles);
             }
             await updateDoc(ref, patch);
-            invalidateCache('shift_types');
+            invalidateCachePrefix('shift_types');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 
@@ -130,7 +203,7 @@ export const shiftTypeService = {
         if (isFirebaseConfigured) {
             const firestore = requireDb();
             await deleteDoc(doc(firestore, 'shift_types', id));
-            invalidateCache('shift_types');
+            invalidateCachePrefix('shift_types');
             return;
         }
 
@@ -313,7 +386,7 @@ export const volunteerService = {
                 patch.diaria_quota_limit = Math.max(0, Math.min(100, Math.trunc(Number(patch.diaria_quota_limit) || 0)));
             }
             await updateDoc(ref, patch);
-            invalidateCache('shift_types');
+            invalidateCachePrefix('shift_types');
             return { id: snap.id, ...snap.data(), ...patch };
         }
 

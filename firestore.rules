@@ -458,7 +458,7 @@ service cloud.firestore {
 
     function isValidShiftType(data) {
       return hasRequiredFields(data, ['name', 'abbreviation', 'start_time', 'end_time', 'color']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'start_time', 'end_time', 'color', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'start_time', 'end_time', 'color', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'month_iso', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'name', 1, 100) &&
         isValidString(data, 'abbreviation', 1, 20) &&
@@ -473,6 +473,7 @@ service cloud.firestore {
         (!('target_group_mode' in data) || data.target_group_mode == null || (data.target_group_mode is string && data.target_group_mode in ['NONE', 'PRIORITY', 'EXCLUSIVE'])) &&
         (!('target_group' in data) || data.target_group == null || (data.target_group is string && data.target_group in ['ALL', 'EXPEDIENTE', 'OPERACIONAL', 'OFICIAIS'])) &&
         (!('target_service_titles' in data) || data.target_service_titles == null || (data.target_service_titles is list && data.target_service_titles.size() <= 30)) &&
+        (!('month_iso' in data) || data.month_iso == null || data.month_iso == '' || isValidMonthIso(data.month_iso)) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
@@ -516,7 +517,7 @@ service cloud.firestore {
 
     function isValidDiariaType(data) {
       return hasRequiredFields(data, ['name', 'abbreviation', 'color']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'color', 'start_time', 'end_time', 'value', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'abbreviation', 'color', 'start_time', 'end_time', 'value', 'personnel_count', 'requires_driver', 'days_mask', 'specific_days', 'custom_quota_limit', 'target_group_mode', 'target_group', 'target_service_titles', 'month_iso', 'created_at', 'updated_at']) &&
         isValidNullableString(data, 'id', 0, 128) &&
         isValidString(data, 'name', 1, 100) &&
         isValidString(data, 'abbreviation', 1, 20) &&
@@ -532,6 +533,7 @@ service cloud.firestore {
         (!('target_group_mode' in data) || data.target_group_mode == null || (data.target_group_mode is string && data.target_group_mode in ['NONE', 'PRIORITY', 'EXCLUSIVE'])) &&
         (!('target_group' in data) || data.target_group == null || (data.target_group is string && data.target_group in ['ALL', 'EXPEDIENTE', 'OPERACIONAL', 'OFICIAIS'])) &&
         (!('target_service_titles' in data) || data.target_service_titles == null || (data.target_service_titles is list && data.target_service_titles.size() <= 30)) &&
+        (!('month_iso' in data) || data.month_iso == null || data.month_iso == '' || isValidMonthIso(data.month_iso)) &&
         isValidOptionalTimestampOrStr(data, 'created_at') &&
         isValidOptionalTimestampOrStr(data, 'updated_at');
     }
