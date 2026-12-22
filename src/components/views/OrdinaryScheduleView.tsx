@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Calendar, List, Plus, Save, RotateCcw, Copy, AlertCircle, Clock } from 'lucide-react';
+import { Calendar, List, Plus, Save, RotateCcw, Copy, AlertCircle, Clock, Check, Cloud } from 'lucide-react';
 import { Person, MonthlyRoster, ServiceBlock, RosterLine, RosterAssignment, P1Vacation, P1Absence } from '../../types';
 import { parseISO, startOfDay, endOfDay, isWithinInterval } from 'date-fns';
 import { cn } from '../../lib/utils';
@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
 import { confirmDialog, toast } from '../../lib/feedback';
 import { ServiceBlockCard, OrdinarySearchState } from './ordinary/ServiceBlockCard';
+import type { RosterSaveStatus } from '../../hooks/useOrdinarySchedules';
 
 interface OrdinaryScheduleViewProps {
     personnel: Person[];
@@ -20,6 +21,8 @@ interface OrdinaryScheduleViewProps {
     loading: boolean;
     isDirty: boolean;
     setIsDirty: (dirty: boolean) => void;
+    saveStatus?: RosterSaveStatus;
+    lastSavedAt?: Date | null;
     saveRoster: (roster: MonthlyRoster) => Promise<boolean>;
     loadRoster: (iso?: string) => Promise<MonthlyRoster | null>;
     getPreviousMonthISO: (iso: string) => string;
@@ -39,15 +42,24 @@ export const OrdinaryScheduleView = ({
     loading,
     isDirty,
     setIsDirty,
+    saveStatus = 'idle',
+    lastSavedAt = null,
     saveRoster,
     loadRoster,
     getPreviousMonthISO,
 }: OrdinaryScheduleViewProps) => {
     const [searchState, setSearchState] = useState<OrdinarySearchState | null>(null);
-    const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+    const prevSaveStatusRef = useRef<RosterSaveStatus>(saveStatus);
     const editorRef = useRef<HTMLDivElement>(null);
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('p1-roster');
+
+    useEffect(() => {
+        if (saveStatus === 'error' && prevSaveStatusRef.current !== 'error') {
+            toast.error('Falha no salvamento automático. Clique em "Salvar Escala" para tentar novamente.');
+        }
+        prevSaveStatusRef.current = saveStatus;
+    }, [saveStatus]);
 
     // Fechar busca ao clicar fora
     useEffect(() => {
@@ -451,13 +463,10 @@ export const OrdinaryScheduleView = ({
 
     const handleSave = async () => {
         if (!activeRoster) return;
-        setSaveStatus('saving');
         const success = await saveRoster(activeRoster);
         if (success) {
-            setSaveStatus('saved');
-            setTimeout(() => setSaveStatus('idle'), 2000);
+            toast.success('Escala salva com sucesso!');
         } else {
-            setSaveStatus('idle');
             toast.error('Erro ao salvar a escala.');
         }
     };
@@ -505,6 +514,55 @@ export const OrdinaryScheduleView = ({
 
                         {activeRoster && canEdit && (
                             <>
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold',
+                                        saveStatus === 'error'
+                                            ? 'border-danger/30 bg-danger/10 text-danger'
+                                            : saveStatus === 'saving'
+                                            ? 'border-primary/25 bg-primary/10 text-primary'
+                                            : saveStatus === 'saved' && !isDirty
+                                            ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-500'
+                                            : 'border-border bg-elevated text-secondary'
+                                    )}
+                                    title="As alterações nas Escalas Ordinárias são salvas automaticamente."
+                                >
+                                    {saveStatus === 'saving' ? (
+                                        <>
+                                            <RotateCcw size={13} className="animate-spin shrink-0" />
+                                            <span>Salvando...</span>
+                                        </>
+                                    ) : saveStatus === 'error' ? (
+                                        <>
+                                            <AlertCircle size={13} className="shrink-0" />
+                                            <span>Erro ao salvar</span>
+                                        </>
+                                    ) : isDirty ? (
+                                        <>
+                                            <Clock size={13} className="shrink-0" />
+                                            <span>Salvando em instantes...</span>
+                                        </>
+                                    ) : saveStatus === 'saved' ? (
+                                        <>
+                                            <Check size={13} className="shrink-0" />
+                                            <span>
+                                                Salvo automaticamente
+                                                {lastSavedAt
+                                                    ? ` às ${lastSavedAt.toLocaleTimeString('pt-BR', {
+                                                          hour: '2-digit',
+                                                          minute: '2-digit',
+                                                      })}`
+                                                    : ''}
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Cloud size={13} className="shrink-0" />
+                                            <span>Auto-save ativo</span>
+                                        </>
+                                    )}
+                                </span>
+
                                 <button
                                     onClick={handleAddServiceBlock}
                                     className="btn-secondary text-xs py-2 px-3"
@@ -515,14 +573,19 @@ export const OrdinaryScheduleView = ({
 
                                 <button
                                     onClick={handleSave}
-                                    disabled={!isDirty || saveStatus === 'saving'}
+                                    disabled={saveStatus === 'saving'}
                                     className={cn(
-                                        'btn-primary text-xs py-2 px-4',
-                                        saveStatus === 'saved' && 'bg-success hover:bg-success'
+                                        saveStatus === 'error' ? 'btn-primary' : 'btn-secondary',
+                                        'text-xs py-2 px-4'
                                     )}
+                                    title="Salvar imediatamente (opcional — o salvamento automático já está ativo)"
                                 >
-                                    {saveStatus === 'saving' ? <RotateCcw size={15} className="animate-spin" /> : <Save size={15} />}
-                                    {saveStatus === 'saving' ? 'Salvando...' : saveStatus === 'saved' ? 'Salvo!' : 'Salvar Escala'}
+                                    {saveStatus === 'saving' ? (
+                                        <RotateCcw size={15} className="animate-spin" />
+                                    ) : (
+                                        <Save size={15} />
+                                    )}
+                                    {saveStatus === 'saving' ? 'Salvando...' : 'Salvar Escala'}
                                 </button>
                             </>
                         )}

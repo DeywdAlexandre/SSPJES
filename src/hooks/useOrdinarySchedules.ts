@@ -1,19 +1,107 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { rosterService } from '../services';
-import { MonthlyRoster, ServiceBlock, RosterLine, RosterAssignment, RosterRole } from '../types';
+import { MonthlyRoster, ServiceBlock, RosterLine, RosterRole } from '../types';
+
+export type RosterSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+const AUTO_SAVE_DEBOUNCE_MS = 600;
 
 export const useOrdinarySchedules = (currentMonthISO: string, enabled = true) => {
     const [activeRoster, setActiveRoster] = useState<MonthlyRoster | null>(null);
     const [loading, setLoading] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
+    const [saveStatus, setSaveStatus] = useState<RosterSaveStatus>('idle');
+    const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+
+    const currentMonthRef = useRef(currentMonthISO);
+    currentMonthRef.current = currentMonthISO;
+
+    const pendingRosterRef = useRef<MonthlyRoster | null>(null);
+    const pendingVersionRef = useRef(0);
+    const savedVersionRef = useRef(0);
+    const debounceTimerRef = useRef<number | null>(null);
+    const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
+
+    const clearDebounceTimer = useCallback(() => {
+        if (debounceTimerRef.current !== null) {
+            window.clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+        }
+    }, []);
+
+    const runSerializedSave = useCallback((): Promise<boolean> => {
+        if (inFlightPromiseRef.current) {
+            return inFlightPromiseRef.current;
+        }
+
+        const runner = (async () => {
+            let lastSuccess = true;
+
+            while (
+                pendingRosterRef.current &&
+                pendingVersionRef.current > savedVersionRef.current
+            ) {
+                const snapshot = pendingRosterRef.current;
+                const versionToSave = pendingVersionRef.current;
+                const isCurrentMonth = snapshot.id === currentMonthRef.current;
+
+                if (isCurrentMonth) {
+                    setSaveStatus('saving');
+                }
+
+                try {
+                    await rosterService.saveRoster(snapshot.id, snapshot.services);
+                    savedVersionRef.current = Math.max(savedVersionRef.current, versionToSave);
+                    lastSuccess = true;
+
+                    if (
+                        pendingVersionRef.current === savedVersionRef.current &&
+                        snapshot.id === currentMonthRef.current
+                    ) {
+                        pendingRosterRef.current = null;
+                        setIsDirty(false);
+                        setSaveStatus('saved');
+                        setLastSavedAt(new Date());
+                    } else if (pendingVersionRef.current === savedVersionRef.current) {
+                        pendingRosterRef.current = null;
+                    }
+                } catch (err) {
+                    console.error('Erro ao salvar escala:', err);
+                    lastSuccess = false;
+                    if (snapshot.id === currentMonthRef.current) {
+                        setSaveStatus('error');
+                    }
+                    break;
+                }
+            }
+
+            return lastSuccess;
+        })().finally(() => {
+            inFlightPromiseRef.current = null;
+        });
+
+        inFlightPromiseRef.current = runner;
+        return runner;
+    }, []);
 
     const loadRoster = useCallback(async (iso: string = currentMonthISO) => {
+        const isCurrent = iso === currentMonthISO;
+
         if (!enabled) {
-            if (iso === currentMonthISO) setActiveRoster(null);
-            setLoading(false);
+            if (isCurrent) {
+                setActiveRoster(null);
+                setLoading(false);
+                setIsDirty(false);
+                setSaveStatus('idle');
+                setLastSavedAt(null);
+            }
             return null;
         }
-        setLoading(true);
+
+        if (isCurrent) {
+            setLoading(true);
+        }
+
         try {
             const blocks = await rosterService.getByMonth(iso);
 
@@ -66,22 +154,78 @@ export const useOrdinarySchedules = (currentMonthISO: string, enabled = true) =>
                 roster.services.push(serviceBlock);
             }
 
-            if (iso === currentMonthISO) {
+            if (isCurrent && iso === currentMonthRef.current) {
                 setActiveRoster(roster.services.length > 0 ? roster : null);
+                setIsDirty(false);
+                setSaveStatus('idle');
+                setLastSavedAt(null);
             }
             return roster;
         } catch (err) {
             console.error("❌ Erro ao carregar escala:", err);
             return null;
         } finally {
-            setLoading(false);
-            setIsDirty(false);
+            if (isCurrent && iso === currentMonthRef.current) {
+                setLoading(false);
+            }
         }
     }, [currentMonthISO, enabled]);
 
+    // Troca de mês segura: salva alterações pendentes do mês anterior antes de carregar o novo mês
     useEffect(() => {
-        loadRoster();
-    }, [loadRoster]);
+        if (
+            pendingRosterRef.current &&
+            pendingVersionRef.current > savedVersionRef.current &&
+            pendingRosterRef.current.id !== currentMonthISO
+        ) {
+            clearDebounceTimer();
+            void runSerializedSave();
+        }
+        setSaveStatus('idle');
+        setLastSavedAt(null);
+        void loadRoster();
+    }, [currentMonthISO, loadRoster, clearDebounceTimer, runSerializedSave]);
+
+    // Auto-save com debounce de 600ms para alterações no mês atual
+    useEffect(() => {
+        if (!enabled || !isDirty || !activeRoster || activeRoster.id !== currentMonthISO) {
+            return;
+        }
+
+        pendingRosterRef.current = activeRoster;
+        pendingVersionRef.current += 1;
+
+        clearDebounceTimer();
+        debounceTimerRef.current = window.setTimeout(() => {
+            debounceTimerRef.current = null;
+            void runSerializedSave();
+        }, AUTO_SAVE_DEBOUNCE_MS);
+    }, [activeRoster, isDirty, currentMonthISO, enabled, clearDebounceTimer, runSerializedSave]);
+
+    // Protege contra fechamento/recarregamento da aba enquanto houver alterações não salvas
+    useEffect(() => {
+        if (!isDirty && saveStatus !== 'saving') {
+            return;
+        }
+
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (debounceTimerRef.current !== null) {
+                clearDebounceTimer();
+                void runSerializedSave();
+            }
+            e.preventDefault();
+            e.returnValue = '';
+        };
+
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [isDirty, saveStatus, clearDebounceTimer, runSerializedSave]);
+
+    useEffect(() => {
+        return () => {
+            clearDebounceTimer();
+        };
+    }, [clearDebounceTimer]);
 
     const getPreviousMonthISO = (iso: string) => {
         const [year, month] = iso.split('-').map(Number);
@@ -94,16 +238,21 @@ export const useOrdinarySchedules = (currentMonthISO: string, enabled = true) =>
         return `${prevYear}-${prevMonth.toString().padStart(2, '0')}`;
     };
 
-    const saveRoster = async (roster: MonthlyRoster) => {
-        try {
-            await rosterService.saveRoster(roster.id, roster.services);
-            loadRoster();
-            return true;
-        } catch (err) {
-            console.error("Erro ao salvar escala:", err);
-            return false;
+    const saveRoster = useCallback(async (roster: MonthlyRoster): Promise<boolean> => {
+        clearDebounceTimer();
+        pendingRosterRef.current = roster;
+        const targetVersion = ++pendingVersionRef.current;
+
+        if (inFlightPromiseRef.current) {
+            await inFlightPromiseRef.current;
         }
-    };
+
+        if (savedVersionRef.current < targetVersion) {
+            return runSerializedSave();
+        }
+
+        return true;
+    }, [clearDebounceTimer, runSerializedSave]);
 
     return {
         activeRoster,
@@ -111,6 +260,8 @@ export const useOrdinarySchedules = (currentMonthISO: string, enabled = true) =>
         loading,
         isDirty,
         setIsDirty,
+        saveStatus,
+        lastSavedAt,
         saveRoster,
         loadRoster,
         getPreviousMonthISO
