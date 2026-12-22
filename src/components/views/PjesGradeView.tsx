@@ -23,20 +23,16 @@ import { PjesTotalsSection } from './pjes/PjesTotalsSection';
 import { ClearGradeModal, ClearGradeSelection } from './pjes/ClearGradeModal';
 import { resolvePersonReadiness } from '../../logic/personnelStatus';
 import { checkShiftConflict } from '../../logic/conflictService';
-import { GradeGroupTone, groupGradePersonnel } from '../../logic/gradeGrouping';
+import { groupGradePersonnel, sortPersonnelBySeniority } from '../../logic/gradeGrouping';
+import { hexToRgba } from '../../logic/gradeDisplayConfig';
+import { useGradeDisplayConfig } from '../../hooks/useGradeDisplayConfig';
 import { ImportModalitiesModal } from './pjes/ImportModalitiesModal';
 import {
     formatMonthIsoLabel,
     getPreviousMonthIso,
     resolveMonthlySchedulingRules,
 } from '../../logic/monthlyModalities';
-
-const GROUP_TONE_DOT_CLASS: Record<GradeGroupTone, string> = {
-    blue: 'bg-blue-400',
-    emerald: 'bg-emerald-400',
-    slate: 'bg-secondary',
-    violet: 'bg-violet-400',
-};
+import { toast } from '../../lib/feedback';
 
 interface ScheduleBlockMethods {
     blocks: Record<string, ScheduleBlock>;
@@ -111,6 +107,7 @@ export const PjesGradeView = ({
     const [editingDiaria, setEditingDiaria] = useState<any>(null);
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-grade');
+    const { config: gradeDisplay } = useGradeDisplayConfig();
     const scheduleBlocks = scheduleBlockMethods?.blocks || {};
     const blocksCount = scheduleBlockMethods?.blocksCount || 0;
 
@@ -227,7 +224,7 @@ export const PjesGradeView = ({
             }
         } catch (err) {
             console.error('Erro ao atualizar bloqueio na grade:', err);
-            alert('Erro ao atualizar bloqueio (X): ' + err);
+            toast.error('Erro ao atualizar bloqueio (X): ' + (err instanceof Error ? err.message : String(err)));
         }
     };
 
@@ -259,7 +256,7 @@ export const PjesGradeView = ({
             await Promise.all(tasks);
         } catch (e) {
             console.error('❌ Erro ao limpar grade:', e);
-            alert('❌ Erro ao limpar grade: ' + e);
+            toast.error('Erro ao limpar grade: ' + (e instanceof Error ? e.message : String(e)));
             throw e;
         } finally {
             setLoading(false);
@@ -312,12 +309,28 @@ export const PjesGradeView = ({
                 };
             });
 
+        if (!gradeDisplay.showGroupDividers) {
+            return {
+                groups: [],
+                flatPersonnel: sortPersonnelBySeniority(activeVolunteers),
+            };
+        }
+
         return groupGradePersonnel(
             activeVolunteers,
             ordinaryOfficeServices,
-            ordinaryOperationalDays
+            ordinaryOperationalDays,
+            activeRoster
         );
-    }, [personnel, monthlyVolunteers, ordinaryOfficeServices, ordinaryOperationalDays, viewMode]);
+    }, [
+        personnel,
+        monthlyVolunteers,
+        ordinaryOfficeServices,
+        ordinaryOperationalDays,
+        activeRoster,
+        viewMode,
+        gradeDisplay.showGroupDividers,
+    ]);
 
     // Filtrar schedules para considerar APENAS os voluntários ativos do mês no resumo
     const filteredSchedules = useMemo(() => {
@@ -477,7 +490,7 @@ export const PjesGradeView = ({
         );
 
         if (conflict.hasConflict) {
-            alert(`Impossível escalar: ${conflict.reason}`);
+            toast.warning(`Impossível escalar: ${conflict.reason}`);
             return false;
         }
 
@@ -500,7 +513,7 @@ export const PjesGradeView = ({
                 : ctx.diariaTypes.find((t) => t.id === rawAbbrOrId);
 
             if (!dt) {
-                if (byAbbrev) alert(`Modalidade de diária não encontrada: ${rawAbbrOrId}`);
+                if (byAbbrev) toast.warning(`Modalidade de diária não encontrada: ${rawAbbrOrId}`);
                 return false;
             }
 
@@ -521,7 +534,7 @@ export const PjesGradeView = ({
             );
 
             if (conflict.hasConflict) {
-                alert(`Impossível lançar diária: ${conflict.reason}`);
+                toast.warning(`Impossível lançar diária: ${conflict.reason}`);
                 return false;
             }
 
@@ -562,6 +575,158 @@ export const PjesGradeView = ({
         (id: string) => diariaData.handleDeleteDiariaType(id),
         [diariaData.handleDeleteDiariaType]
     );
+
+    const renderPersonRow = (p: (typeof volunteerPersonnel)[number], groupHex: string | null) => {
+        const vol = monthlyVolunteers[p.id];
+        const isDiariaMode =
+            viewMode === 'DIARIAS' ||
+            (viewMode === 'AMBOS' && !!vol?.is_diaria_volunteer && !vol?.is_volunteer);
+
+        const scheduledCount = isDiariaMode
+            ? diariaCountByPerson.get(p.id) || 0
+            : pjesCountByPerson.get(p.id) || 0;
+
+        const quotaLimit = isDiariaMode ? vol?.diaria_quota_limit : vol?.quota_limit;
+        const remaining = (quotaLimit || 0) - scheduledCount;
+        const readiness = readinessByPerson.get(p.id)!;
+        const operSet = ordinaryOperationalDaySetByPerson.get(p.id);
+        const personOffice = ordinaryOfficeServices[p.id];
+
+        const rowStyle = groupHex ? { backgroundColor: hexToRgba(groupHex, 0.038) } : undefined;
+        const stickyStyle = groupHex
+            ? {
+                  backgroundColor: 'var(--bg-sidebar)',
+                  backgroundImage: `linear-gradient(${hexToRgba(groupHex, 0.065)}, ${hexToRgba(groupHex, 0.065)})`,
+              }
+            : undefined;
+        const firstStickyStyle = groupHex
+            ? {
+                  ...stickyStyle,
+                  borderLeft: `3px solid ${hexToRgba(groupHex, 0.65)}`,
+              }
+            : undefined;
+
+        return (
+            <tr key={p.id} className="hover:bg-surface-hover group" style={rowStyle}>
+                <td
+                    className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-30 text-center font-bold text-blue-500 group-hover:bg-surface-hover text-[10px]"
+                    style={firstStickyStyle}
+                >
+                    {p.is_driver === 1 ? (p.cnh_category?.toUpperCase() || 'CNH') : ''}
+                </td>
+                <td
+                    className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-8 xl:z-30 font-semibold text-primary truncate group-hover:bg-surface-hover"
+                    style={stickyStyle}
+                >
+                    {p.rank}
+                </td>
+                <td
+                    className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-24 xl:z-30 text-secondary font-mono text-[10px] group-hover:bg-surface-hover"
+                    style={stickyStyle}
+                >
+                    {p.id_number}
+                </td>
+                <td
+                    className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 xl:left-48 z-30 font-semibold text-foreground group-hover:bg-surface-hover"
+                    style={stickyStyle}
+                >
+                    <div className="flex items-center justify-between gap-1 min-w-0">
+                        <span className="truncate">{p.war_name}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                            {p.is_external && p.origin_ome && (
+                                <span
+                                    className="px-1.5 py-0.2 rounded-full border border-violet-500/30 bg-violet-500/15 text-violet-300 text-[9px] font-bold uppercase shrink-0"
+                                    title={`Efetivo Externo — ${p.origin_ome}`}
+                                >
+                                    {p.origin_ome}
+                                </span>
+                            )}
+                            {readiness.category !== 'ATIVO' && (
+                                <span
+                                    className={cn(
+                                        'px-1.5 py-0.2 rounded-full border text-[9px] font-bold uppercase shrink-0',
+                                        readiness.badgeClass
+                                    )}
+                                    title={readiness.obsText || readiness.type}
+                                >
+                                    {readiness.type}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </td>
+                <td
+                    className={cn(
+                        'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[352px] xl:z-30 text-center group-hover:bg-surface-hover font-bold font-mono',
+                        isDiariaMode ? 'text-amber-500' : 'text-secondary'
+                    )}
+                    style={stickyStyle}
+                >
+                    {quotaLimit}
+                </td>
+                <td
+                    className={cn(
+                        'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[400px] xl:z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
+                        scheduledCount > (quotaLimit || 0)
+                            ? 'text-danger'
+                            : isDiariaMode
+                            ? 'text-amber-500'
+                            : 'text-success'
+                    )}
+                    style={stickyStyle}
+                >
+                    {scheduledCount}
+                </td>
+                <td
+                    className={cn(
+                        'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[448px] xl:z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
+                        remaining < 0
+                            ? 'text-danger'
+                            : isDiariaMode
+                            ? 'text-amber-500'
+                            : 'text-secondary'
+                    )}
+                    style={stickyStyle}
+                >
+                    {remaining}
+                </td>
+
+                {daysArray.map((day) => {
+                    const cellKey = `${p.id}-${day}`;
+                    const cellValue = schedules[cellKey] || '';
+                    const dTypeId = diariaSchedules.diarias[cellKey] || null;
+                    const dMeta = dTypeId ? diariaMetaMap.get(dTypeId) : undefined;
+                    const officeService = personOffice?.[day];
+                    const manualBlock = scheduleBlocks[cellKey];
+
+                    return (
+                        <GradeCell
+                            key={day}
+                            personId={p.id}
+                            day={day}
+                            value={cellValue}
+                            diariaTypeId={dTypeId}
+                            diariaAbbrev={dMeta?.abbreviation || ''}
+                            diariaName={dMeta?.name || ''}
+                            isOrdinaryDuty={Boolean(operSet?.has(day))}
+                            officeStart={officeService ? officeService.start : null}
+                            officeEnd={officeService ? officeService.end : null}
+                            isWeekend={weekendDays[day]}
+                            isHighlighted={Boolean(highlightAbbrev && cellValue === highlightAbbrev)}
+                            blockReason={manualBlock?.reason || null}
+                            blockNote={manualBlock?.note || null}
+                            viewMode={viewMode}
+                            canEdit={canEdit}
+                            diariaTypes={diariaData.diariaTypes}
+                            onCommitPjes={onCommitPjes}
+                            onCommitDiaria={onCommitDiaria}
+                            onToggleBlock={onToggleBlockCell}
+                        />
+                    );
+                })}
+            </tr>
+        );
+    };
 
     return (
         <div className="space-y-5 pb-8 relative animate-fade-in">
@@ -747,139 +912,62 @@ export const PjesGradeView = ({
                                         </p>
                                     </td>
                                 </tr>
+                            ) : !gradeDisplay.showGroupDividers ? (
+                                volunteerPersonnel.map((p) => renderPersonRow(p, null))
                             ) : (
-                                volunteerGroups.map((group) => (
-                                    <Fragment key={group.key}>
-                                        <tr className="border-y border-border/70 bg-elevated/90">
-                                            <td
-                                                colSpan={7}
-                                                className="px-3 py-1.5 sticky left-0 z-30 bg-elevated/95 border-r border-border"
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className={cn(
-                                                            'w-2 h-2 rounded-full shrink-0',
-                                                            GROUP_TONE_DOT_CLASS[group.tone]
-                                                        )}
-                                                    />
-                                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-foreground">
-                                                        {group.label}
-                                                    </span>
-                                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-surface border border-border text-secondary font-mono">
-                                                        {group.people.length}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td colSpan={daysInMonth} className="bg-elevated/60" />
-                                        </tr>
-                                        {group.people.map((p) => {
-                                    const vol = monthlyVolunteers[p.id];
-                                    const isDiariaMode = viewMode === 'DIARIAS' || (viewMode === 'AMBOS' && !!vol?.is_diaria_volunteer && !vol?.is_volunteer);
-
-                                    const scheduledCount = isDiariaMode
-                                        ? diariaCountByPerson.get(p.id) || 0
-                                        : pjesCountByPerson.get(p.id) || 0;
-
-                                    const quotaLimit = isDiariaMode ? vol?.diaria_quota_limit : vol?.quota_limit;
-                                    const remaining = (quotaLimit || 0) - scheduledCount;
-                                    const readiness = readinessByPerson.get(p.id)!;
-                                    const operSet = ordinaryOperationalDaySetByPerson.get(p.id);
-                                    const personOffice = ordinaryOfficeServices[p.id];
+                                volunteerGroups.map((group) => {
+                                    const groupHex = gradeDisplay.showGroupColors
+                                        ? gradeDisplay.groupColors[group.colorSlot]
+                                        : null;
+                                    const dividerStickyStyle = groupHex
+                                        ? {
+                                              backgroundColor: 'var(--bg-elevated)',
+                                              backgroundImage: `linear-gradient(${hexToRgba(groupHex, 0.14)}, ${hexToRgba(groupHex, 0.14)})`,
+                                              borderLeft: `3px solid ${groupHex}`,
+                                          }
+                                        : undefined;
+                                    const dividerFillStyle = groupHex
+                                        ? { backgroundColor: hexToRgba(groupHex, 0.08) }
+                                        : undefined;
 
                                     return (
-                                        <tr key={p.id} className="hover:bg-surface-hover group">
-                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-0 z-30 text-center font-bold text-blue-500 group-hover:bg-surface-hover text-[10px]">
-                                                {p.is_driver === 1 ? (p.cnh_category?.toUpperCase() || 'CNH') : ''}
-                                            </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-8 xl:z-30 font-semibold text-primary truncate group-hover:bg-surface-hover">
-                                                {p.rank}
-                                            </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-24 xl:z-30 text-secondary font-mono text-[10px] group-hover:bg-surface-hover">
-                                                {p.id_number}
-                                            </td>
-                                            <td className="px-2 py-1.5 border-r border-border bg-sidebar sticky left-8 xl:left-48 z-30 font-semibold text-foreground group-hover:bg-surface-hover">
-                                                <div className="flex items-center justify-between gap-1 min-w-0">
-                                                    <span className="truncate">{p.war_name}</span>
-                                                    <div className="flex items-center gap-1 shrink-0">
-                                                        {p.is_external && p.origin_ome && (
-                                                            <span
-                                                                className="px-1.5 py-0.2 rounded-full border border-violet-500/30 bg-violet-500/15 text-violet-300 text-[9px] font-bold uppercase shrink-0"
-                                                                title={`Efetivo Externo — ${p.origin_ome}`}
-                                                            >
-                                                                {p.origin_ome}
-                                                            </span>
-                                                        )}
-                                                        {readiness.category !== 'ATIVO' && (
+                                        <Fragment key={group.key}>
+                                            <tr className="border-y border-border/70 bg-elevated/90">
+                                                <td
+                                                    colSpan={7}
+                                                    className="px-3 py-1.5 sticky left-0 z-30 bg-elevated/95 border-r border-border"
+                                                    style={dividerStickyStyle}
+                                                >
+                                                    <div className="flex items-center gap-2">
                                                         <span
                                                             className={cn(
-                                                                'px-1.5 py-0.2 rounded-full border text-[9px] font-bold uppercase shrink-0',
-                                                                readiness.badgeClass
+                                                                'w-2 h-2 rounded-full shrink-0',
+                                                                !groupHex && 'bg-secondary'
                                                             )}
-                                                            title={readiness.obsText || readiness.type}
-                                                        >
-                                                            {readiness.type}
+                                                            style={
+                                                                groupHex
+                                                                    ? { backgroundColor: groupHex }
+                                                                    : undefined
+                                                            }
+                                                        />
+                                                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-foreground">
+                                                            {group.label}
                                                         </span>
-                                                    )}
+                                                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-surface border border-border text-secondary font-mono">
+                                                            {group.people.length}
+                                                        </span>
                                                     </div>
-                                                </div>
-                                            </td>
-                                            <td className={cn(
-                                                'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[352px] xl:z-30 text-center group-hover:bg-surface-hover font-bold font-mono',
-                                                isDiariaMode ? 'text-amber-500' : 'text-secondary'
-                                            )}>
-                                                {quotaLimit}
-                                            </td>
-                                            <td className={cn(
-                                                'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[400px] xl:z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
-                                                scheduledCount > (quotaLimit || 0) ? 'text-danger' : isDiariaMode ? 'text-amber-500' : 'text-success'
-                                            )}>
-                                                {scheduledCount}
-                                            </td>
-                                            <td className={cn(
-                                                'px-1 py-1.5 border-r border-border bg-sidebar xl:sticky xl:left-[448px] xl:z-30 text-center font-bold font-mono group-hover:bg-surface-hover',
-                                                remaining < 0 ? 'text-danger' : isDiariaMode ? 'text-amber-500' : 'text-secondary'
-                                            )}>
-                                                {remaining}
-                                            </td>
-
-                                            {daysArray.map((day) => {
-                                                const cellKey = `${p.id}-${day}`;
-                                                const cellValue = schedules[cellKey] || '';
-                                                const dTypeId = diariaSchedules.diarias[cellKey] || null;
-                                                const dMeta = dTypeId ? diariaMetaMap.get(dTypeId) : undefined;
-                                                const officeService = personOffice?.[day];
-                                                const manualBlock = scheduleBlocks[cellKey];
-
-                                                return (
-                                                    <GradeCell
-                                                        key={day}
-                                                        personId={p.id}
-                                                        day={day}
-                                                        value={cellValue}
-                                                        diariaTypeId={dTypeId}
-                                                        diariaAbbrev={dMeta?.abbreviation || ''}
-                                                        diariaName={dMeta?.name || ''}
-                                                        isOrdinaryDuty={Boolean(operSet?.has(day))}
-                                                        officeStart={officeService ? officeService.start : null}
-                                                        officeEnd={officeService ? officeService.end : null}
-                                                        isWeekend={weekendDays[day]}
-                                                        isHighlighted={Boolean(highlightAbbrev && cellValue === highlightAbbrev)}
-                                                        blockReason={manualBlock?.reason || null}
-                                                        blockNote={manualBlock?.note || null}
-                                                        viewMode={viewMode}
-                                                        canEdit={canEdit}
-                                                        diariaTypes={diariaData.diariaTypes}
-                                                        onCommitPjes={onCommitPjes}
-                                                        onCommitDiaria={onCommitDiaria}
-                                                        onToggleBlock={onToggleBlockCell}
-                                                    />
-                                                );
-                                            })}
-                                        </tr>
+                                                </td>
+                                                <td
+                                                    colSpan={daysInMonth}
+                                                    className={cn(!groupHex && 'bg-elevated/60')}
+                                                    style={dividerFillStyle}
+                                                />
+                                            </tr>
+                                            {group.people.map((p) => renderPersonRow(p, groupHex))}
+                                        </Fragment>
                                     );
-                                })}
-                                    </Fragment>
-                                ))
+                                })
                             )}
                         </tbody>
                     </table>

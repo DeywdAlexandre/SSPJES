@@ -20,6 +20,7 @@ import {
 import { RobotHeuristicsSettings } from '../RobotHeuristicsSettings';
 import { CloudflareBackupCard } from './settings/CloudflareBackupCard';
 import { BackupRestoreModeModal } from './settings/BackupRestoreModeModal';
+import { GradeDisplaySettingsCard } from './settings/GradeDisplaySettingsCard';
 import type { BackupRestoreMode } from '../../services';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +28,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { cn } from '../../lib/utils';
 import { firebaseProjectId, isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import { getLocalStorageSummary, migrateLocalStorageToFirestore } from '../../services';
+import { confirmDialog } from '../../lib/feedback';
 
 interface SettingsViewProps {
     onRestoreComplete: () => void;
@@ -109,11 +111,13 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
             return;
         }
 
-        if (
-            !confirm(
-                `Deseja enviar ${localSummary.totalRecords} registro(s) salvos localmente neste navegador para o Cloud Firestore (${firebaseProjectId})?`
-            )
-        ) {
+        const confirmed = await confirmDialog({
+            title: 'Migrar Dados Locais para a Nuvem',
+            message: `Deseja enviar ${localSummary.totalRecords} registro(s) salvos localmente neste navegador para o Cloud Firestore (${firebaseProjectId})?`,
+            confirmLabel: 'Enviar Dados',
+            variant: 'warning',
+        });
+        if (!confirmed) {
             return;
         }
 
@@ -192,6 +196,9 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
                     </button>
                 </div>
             </section>
+
+            {/* Grade PJES — Agrupamento e Cores */}
+            <GradeDisplaySettingsCard canSyncCloud={canEdit} />
 
             {/* Status da Arquitetura Web / Firebase */}
             <section className="card-panel overflow-hidden">
