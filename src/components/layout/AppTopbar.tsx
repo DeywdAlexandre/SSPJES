@@ -34,6 +34,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
     const parsedDate = parseISO(`${currentMonth}-01`);
     const monthLabel = format(parsedDate, "MMMM 'de' yyyy", { locale: ptBR });
+    const shortMonthLabel = format(parsedDate, 'MMM/yyyy', { locale: ptBR });
 
     const stepMonth = (delta: number) => {
         const next = delta > 0 ? addMonths(parsedDate, 1) : subMonths(parsedDate, 1);
@@ -54,11 +55,28 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
         }
     };
 
+    const switcherContainerClass = isCurrentMonth
+        ? 'flex items-center gap-1 rounded-2xl p-1 border-2 transition-all bg-primary/20 border-primary/75 shadow-[0_0_20px_-4px_rgba(59,130,246,0.5)] hover:border-primary'
+        : 'flex items-center gap-1 rounded-2xl p-1 border-2 transition-all bg-amber-500/20 border-amber-400/85 shadow-[0_0_22px_-4px_rgba(245,158,11,0.55)] hover:border-amber-400';
+
+    const switcherArrowClass = isCurrentMonth
+        ? 'p-1.5 sm:p-2 rounded-xl text-foreground hover:bg-primary/25 active:scale-95 transition-all cursor-pointer'
+        : 'p-1.5 sm:p-2 rounded-xl text-amber-300 hover:bg-amber-500/25 active:scale-95 transition-all cursor-pointer';
+
+    const calendarBadgeClass = isCurrentMonth
+        ? 'flex items-center justify-center w-7 h-7 rounded-lg bg-primary text-white shadow-sm shrink-0'
+        : 'flex items-center justify-center w-7 h-7 rounded-lg bg-amber-400 text-slate-950 shadow-sm shrink-0';
+
+    const monthTextClass = isCurrentMonth
+        ? 'text-xs sm:text-sm font-extrabold tracking-wide text-foreground capitalize whitespace-nowrap'
+        : 'text-xs sm:text-sm font-extrabold tracking-wide text-amber-300 capitalize whitespace-nowrap';
+
     return (
-        <header className="h-14 bg-sidebar/95 backdrop-blur-md border-b border-border px-4 md:px-6 flex items-center justify-between gap-4 shrink-0 no-print">
+        <header className="h-16 bg-sidebar/95 backdrop-blur-md border-b border-border px-3 sm:px-4 md:px-6 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 md:gap-4 shrink-0 no-print">
             {/* Left: Mobile button + Breadcrumb */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
                 <button
+                    type="button"
                     onClick={onOpenMobileMenu}
                     className="lg:hidden p-2 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover transition-colors"
                     aria-label="Abrir menu"
@@ -66,34 +84,40 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     <Menu size={18} />
                 </button>
 
-                <div className="hidden sm:flex items-center gap-2 text-xs min-w-0">
+                <div className="hidden md:flex items-center gap-2 text-xs min-w-0">
                     <span className="text-secondary font-medium truncate">{breadcrumb.section}</span>
                     <span className="text-secondary/50">/</span>
                     <span className="font-semibold text-foreground truncate">{breadcrumb.title}</span>
                 </div>
-                <span className="sm:hidden font-semibold text-sm text-foreground truncate">
+                <span className="hidden sm:flex md:hidden font-semibold text-xs text-foreground truncate">
                     {breadcrumb.title}
                 </span>
             </div>
 
-            {/* Right: Month Switcher + Alerts + Theme Toggle */}
-            <div className="flex items-center gap-2.5 shrink-0">
-                <div className="flex items-center bg-elevated border border-border rounded-xl p-0.5 shadow-2xs">
+            {/* Center: Highlighted Month Switcher */}
+            <div className="justify-self-center flex items-center">
+                <div className={switcherContainerClass}>
                     <button
+                        type="button"
                         onClick={() => stepMonth(-1)}
-                        className="p-1.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+                        className={switcherArrowClass}
                         title="Mês anterior"
+                        aria-label="Mês anterior"
                     >
-                        <ChevronLeft size={15} />
+                        <ChevronLeft size={17} />
                     </button>
 
                     <label
                         onClick={openMonthPicker}
-                        className="relative flex items-center gap-2 px-2.5 py-1 cursor-pointer group"
+                        className="relative flex items-center gap-2 px-2 sm:px-3 py-0.5 cursor-pointer group"
+                        title="Clique para escolher o mês de competência"
                     >
-                        <Calendar size={14} className="text-primary shrink-0" />
-                        <span className="text-xs font-semibold text-foreground capitalize whitespace-nowrap">
-                            {monthLabel}
+                        <span className={calendarBadgeClass}>
+                            <Calendar size={15} />
+                        </span>
+                        <span className={monthTextClass}>
+                            <span className="hidden sm:inline">{monthLabel}</span>
+                            <span className="sm:hidden">{shortMonthLabel}</span>
                         </span>
                         <input
                             ref={monthInputRef}
@@ -106,16 +130,22 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     </label>
 
                     <button
+                        type="button"
                         onClick={() => stepMonth(1)}
-                        className="p-1.5 rounded-lg text-secondary hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+                        className={switcherArrowClass}
                         title="Próximo mês"
+                        aria-label="Próximo mês"
                     >
-                        <ChevronRight size={15} />
+                        <ChevronRight size={17} />
                     </button>
                 </div>
+            </div>
 
+            {/* Right: Today shortcut + Alerts + Theme Toggle */}
+            <div className="justify-self-end flex items-center gap-2 shrink-0">
                 {!isCurrentMonth && (
                     <button
+                        type="button"
                         onClick={() => setCurrentMonth(todayMonth)}
                         className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors cursor-pointer"
                         title="Voltar para o mês atual"
@@ -126,6 +156,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
                 {canViewTabType('system-alerts') && (
                     <button
+                        type="button"
                         onClick={() =>
                             openTab({
                                 id: 'system-alerts',
@@ -146,6 +177,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 )}
 
                 <button
+                    type="button"
                     onClick={toggleTheme}
                     className="p-2 rounded-xl bg-elevated border border-border text-secondary hover:text-foreground hover:bg-surface-hover transition-all cursor-pointer"
                     title={theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
