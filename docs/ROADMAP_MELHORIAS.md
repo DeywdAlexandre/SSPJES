@@ -42,38 +42,34 @@ Documento de acompanhamento das melhorias levantadas na auditoria geral de **16/
 - **DOM leve + `React.memo` na célula ([`GradeCell.tsx`](../src/components/views/GradeCell.tsx)):** substituídos ~3.100 `<input list>` + `<select>` ativos por células estáticas ultraleves com montagem de `<input>`/`<select>` apenas sob demanda (ao clicar/focar ou passar o mouse), removendo também `useAuth()` por célula.
 - **Pré-cálculos O(K) e callbacks estáveis ([`PjesGradeView.tsx`](../src/components/views/PjesGradeView.tsx), [`PjesTotalsSection.tsx`](../src/components/views/pjes/PjesTotalsSection.tsx), [`DiariaSummary.tsx`](../src/components/views/DiariaSummary.tsx)):** contagens mensais, dias de fim de semana, readiness do efetivo e metas por modalidade pré-computadas em `useMemo`, além de remoção do `animate-pulse` contínuo na GPU e memoização das tabelas de resumo.
 
+### F. Fase 3 — Experiência do Usuário (UX), Central de Alertas e Higiene de Código (17/12/2026)
+- **Sistema Global de Feedback (`Toast` + `ConfirmDialog` + `PromptDialog` + `ChoiceDialog`):**
+  - Criados [`src/lib/feedback.ts`](../src/lib/feedback.ts), [`src/context/FeedbackContext.tsx`](../src/context/FeedbackContext.tsx), [`src/components/ui/ToastContainer.tsx`](../src/components/ui/ToastContainer.tsx) e [`src/components/ui/ConfirmDialog.tsx`](../src/components/ui/ConfirmDialog.tsx), montados na raiz em [`src/main.tsx`](../src/main.tsx).
+  - Substituídos **100% dos diálogos nativos** em `src/`: **81 `alert()`**, **28 `confirm()`/`window.confirm()`** e **2 `prompt()`** (incluindo fluxo `choiceDialog` sem perda de gesto de arquivo no import CSV do Pecúlio).
+- **Ativação da Aba "Alertas do Sistema" (`system-alerts`):**
+  - Criada lógica pura em [`src/logic/systemAlertsLogic.ts`](../src/logic/systemAlertsLogic.ts) e painel [`src/components/views/SystemAlertsView.tsx`](../src/components/views/SystemAlertsView.tsx) conectado ao [`ViewRouter.tsx`](../src/components/ViewRouter.tsx), [`navConfig.ts`](../src/components/layout/navConfig.ts), [`AppSidebar.tsx`](../src/components/layout/AppSidebar.tsx), [`TabBar.tsx`](../src/components/TabBar.tsx), [`AppTopbar.tsx`](../src/components/layout/AppTopbar.tsx) e [`DashboardView.tsx`](../src/components/views/DashboardView.tsx).
+  - Monitoramento RBAC-safe de CNH/CCVE vencidos ou a vencer (30 dias), viaturas em manutenção/OS aberta/troca de óleo, conflitos pós-importação ou excesso de cotas PJES/Diárias no mês e saúde do backup Cloudflare R2.
+- **Limpeza de Código:**
+  - Removidos **39 `console.log()`** de debug em `src/` (mantendo logs operacionais como `console.warn` em retries).
+  - Removidos blocos comentados mortos e os **2 `TODO` reais** herdados de PocketBase em [`useShiftData.ts`](../src/hooks/useShiftData.ts) (`shiftTargets` / `handleUpdateTarget` não utilizados; a contagem anterior de ~47 era falso positivo de busca *case-insensitive* por palavras como "todo"/"todos"/"método").
+
 ---
 
-## 2. Backlog Pausado — O que Fazer Quando Retomarmos
-
-> **Status:** Pausado a pedido em 16/12/2026 até nova solicitação.
-
-### Fase 3 — Experiência do Usuário (UX), Central de Alertas e Higiene de Código
-1. **Sistema Global de Toast + Modal de Confirmação:**
-   - Criar `ToastContext` e `ConfirmDialog` global para substituir progressivamente os ~**81 `alert()`** e ~**28 `confirm()`** nativos ainda presentes em `src/`.
-2. **Ativar de Verdade a Aba "Alertas do Sistema" (`system-alerts`):**
-   - Decisão já aprovada pelo usuário: transformar o placeholder de [`ViewRouter.tsx`](../src/components/ViewRouter.tsx#L192-L198) em painel real exibindo:
-     - CNHs e CCVEs vencidos ou vencendo nos próximos 30 dias;
-     - Viaturas em manutenção pendente ou troca de óleo próxima;
-     - Cotas excedidas e conflitos pós-importação no mês;
-     - Status do último backup automático na Cloudflare R2.
-3. **Limpeza de Código:**
-   - Revisar e limpar os ~**39 `console.log()`** em `src/`.
-   - Auditar os ~**47 `TODO`/`FIXME`** espalhados no projeto (resolver ou transformar em itens rastreados).
+## 2. Backlog Pausado — Próximos Ciclos
 
 ### Fase 4 — Suíte de Testes Automatizados (Vitest + CI)
 1. Instalar e configurar **Vitest** com scripts `npm test` / `npm run test:watch` em [`package.json`](../package.json).
 2. Cobrir com testes unitários:
    - [`src/logic/pjesAlgorithm.ts`](../src/logic/pjesAlgorithm.ts) (`requires_driver 0|1|2`, `status_obs`, `PRIORITY`/`EXCLUSIVE`, orgânico vs externo, férias/afastamentos, `schedule_blocks`);
-   - [`src/logic/statusObsRules.ts`](../src/logic/statusObsRules.ts) e [`src/logic/conflictService.ts`](../src/logic/conflictService.ts);
+   - [`src/logic/statusObsRules.ts`](../src/logic/statusObsRules.ts), [`src/logic/conflictService.ts`](../src/logic/conflictService.ts) e [`src/logic/systemAlertsLogic.ts`](../src/logic/systemAlertsLogic.ts);
    - [`src/lib/permissions.ts`](../src/lib/permissions.ts);
    - Regras e tools do `mcp-server/` (incluindo `importar_lancamentos_em_lote` e Modo Tropa) e `cloudflare-backup-worker/`.
 3. Configurar GitHub Actions rodando `tsc --noEmit`, `vitest run` e `vite build` em PRs/push.
 
 ### Fase 5 — Modularização dos "Arquivos Deus" (Por Último, Protegida pelos Testes)
 Fatiar em hooks e subcomponentes os maiores arquivos (> 600 linhas) identificados na varredura:
-- **Bloco A (PJES):** `PjesPermutasView.tsx` (~1.098L), `PjesPdfImportModal.tsx` (~770L), `PjesGradeView.tsx` (~693L), `CentralDayView.tsx` (~690L).
-- **Bloco B (SS-TRANS & Serviços):** `DriverExcelImportModal.tsx` (~1.091L), `VehicleDetailModal.tsx` (~761L), `migrationService.ts` (~797L).
+- **Bloco A (PJES):** `PjesPermutasView.tsx` (~1.179L), `PjesPdfImportModal.tsx` (~818L), `PjesGradeView.tsx` (~934L), `CentralDayView.tsx` (~727L).
+- **Bloco B (SS-TRANS & Serviços):** `DriverExcelImportModal.tsx` (~1.156L), `VehicleDetailModal.tsx` (~790L), `migrationService.ts` (~797L).
 - **Bloco C (MCP Server):** `mcp-server/src/domain/firestoreData.ts` (~1.338L), `mcp-server/src/tools/writeTools.ts` (~781L).
 
 ---
@@ -81,6 +77,6 @@ Fatiar em hooks e subcomponentes os maiores arquivos (> 600 linhas) identificado
 ## 3. Decisões de Regra de Negócio já Definidas (16/12/2026)
 
 - **`status_obs` no robô:** lista alinhada ao MCP aprovada como suficiente (sem termos extras por hora).
-- **Aba `system-alerts`:** **ativar de verdade** na Fase 3 (não remover).
+- **Aba `system-alerts`:** ativada de verdade na Fase 3 (**entregue**).
 - **Restauração de Backup:** manter as duas opções (**Aditiva** e **Limpa**) com explicação clara na interface (já entregue).
 - **Permissões RBAC (`permissions.ts`):** manter `pjes-central` herdando `pjes-grade` e `pjes-external` herdando `pjes-volunteers`.

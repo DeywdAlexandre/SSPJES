@@ -7,7 +7,6 @@ import { Person, ShiftType, ServiceBlock, P1Absence } from '../types';
  * Serviços específicos: Oficial de Operações, Fiscalização PE Seguro, Graduado de Operações, Central de Operações.
  */
 export const filterServicesForBI = (blocks: ServiceBlock[], targetDateISO: string) => {
-    console.log('🔍 [filterServicesForBI] targetDateISO:', targetDateISO);
     const allowedServices = [
         'OFICIAL DE OPERAÇÕES',
         'FISCALIZAÇÃO PE SEGURO',
@@ -27,8 +26,6 @@ export const filterServicesForBI = (blocks: ServiceBlock[], targetDateISO: strin
                 const days = line.days.split(',').map(d => d.trim().padStart(2, '0'));
                 const targetDay = targetDateISO.split('-')[2];
 
-                console.log('🔍 [filterServicesForBI] block:', blockTitleUpper, 'days:', days, 'targetDay:', targetDay, 'match:', days.includes(targetDay));
-
                 if (days.includes(targetDay)) {
                     line.assignments.forEach(assign => {
                         result.push({
@@ -44,7 +41,6 @@ export const filterServicesForBI = (blocks: ServiceBlock[], targetDateISO: strin
         }
     });
 
-    console.log('🔍 [filterServicesForBI] result.length:', result.length);
     return result;
 };
 

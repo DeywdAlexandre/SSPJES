@@ -30,7 +30,7 @@ export const useDiariaSchedules = (currentMonth: string, enabled = true) => {
                 code === 'permission-denied' ||
                 /quota exceeded/i.test(msg);
             if (!isFatalQuotaOrAuth && retries > 0) {
-                console.log(`Retrying diaria schedules load... (${retries} attempts left)`);
+                console.warn(`Retrying diaria schedules load... (${retries} attempts left)`);
                 setTimeout(() => loadDiariaSchedules(retries - 1), 1000);
             }
         } finally {

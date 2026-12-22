@@ -5,6 +5,7 @@ import { format, parseISO, isBefore, addDays, differenceInDays, isValid } from '
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
+import { toast } from '../../lib/feedback';
 import {
     AbsenceSummaryPanel,
     AbsenceStatus,
@@ -73,7 +74,7 @@ export const AbsenceManagementView = ({
         if (!selectedPersonnel || !startDate) return;
 
         if (endDate && isBefore(parseISO(endDate), parseISO(startDate))) {
-            alert('A data de término não pode ser anterior à data de início.');
+            toast.warning('A data de término não pode ser anterior à data de início.');
             return;
         }
 

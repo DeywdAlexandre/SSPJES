@@ -31,6 +31,7 @@ import {
     ChevronDown,
     LogOut,
     X,
+    Bell,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { NAV_GROUPS } from './navConfig';
@@ -64,6 +65,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
     Printer,
     FileCog,
     FileBarChart,
+    Bell,
 };
 
 interface AppSidebarProps {

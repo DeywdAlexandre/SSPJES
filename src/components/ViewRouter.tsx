@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { getFirstAllowedTab } from '../lib/permissions';
 
 const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const SystemAlertsView = lazy(() => import('./views/SystemAlertsView').then((m) => ({ default: m.SystemAlertsView })));
 const PersonnelView = lazy(() => import('./views/PersonnelView').then((m) => ({ default: m.PersonnelView })));
 const P1DashboardView = lazy(() => import('./views/P1DashboardView').then((m) => ({ default: m.P1DashboardView })));
 const PjesGradeView = lazy(() => import('./views/PjesGradeView').then((m) => ({ default: m.PjesGradeView })));
@@ -204,10 +205,20 @@ export const ViewRouter = ({
 
         case "system-alerts":
             return (
-                <div className="flex flex-col items-center justify-center min-h-[400px]">
-                    <h2 className="text-2xl font-bold mb-2 text-foreground">Alertas do Sistema</h2>
-                    <p className="text-secondary">Nenhum alerta crítico no momento.</p>
-                </div>
+                <SystemAlertsView
+                    personnel={personnel}
+                    pjesPersonnel={pjesPersonnel || personnel}
+                    vacations={vacations}
+                    absences={absences}
+                    schedules={schedules}
+                    shiftTypes={shiftTypes}
+                    diariaData={diariaData}
+                    diariaSchedules={diariaSchedules}
+                    ordinaryOperationalDays={ordinaryOperationalDays}
+                    ordinaryOfficeServices={ordinaryOfficeServices}
+                    scheduleBlocks={scheduleBlockMethods?.blocks || {}}
+                    currentMonth={currentMonth}
+                />
             );
 
         case "p1-dashboard":

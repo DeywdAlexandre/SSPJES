@@ -35,7 +35,7 @@ export const useSchedules = (activeTab: string, currentMonth: string, enabled = 
                 code === 'permission-denied' ||
                 /quota exceeded/i.test(msg);
             if (!isFatalQuotaOrAuth && retries > 0 && isMounted.current) {
-                console.log(`Retrying schedules load... (${retries} attempts left)`);
+                console.warn(`Retrying schedules load... (${retries} attempts left)`);
                 setTimeout(() => loadSchedules(retries - 1), 2000);
             }
         }
@@ -68,19 +68,6 @@ export const useSchedules = (activeTab: string, currentMonth: string, enabled = 
             });
         }
     }, [currentMonth]);
-
-    // REMOVIDO: Este useEffect causava loops infinitos e corrompia os dados
-    // porque tinha `schedules` como dependência, fazendo loadSchedules() toda vez que schedules mudava
-    // useEffect(() => {
-    //     const timer = setTimeout(() => {
-    //         if (Object.keys(schedules).length === 0) {
-    //             console.log("⚠️ [useSchedules] Schedules vazio após inicialização, tentando carregar novamente...");
-    //             loadSchedules();
-    //         }
-    //     }, 1000);
-    //     return () => clearTimeout(timer);
-    // }, [schedules]);
-
 
     // Cleanup logic
     const handleClearMonth = async (shiftCodes?: string[]) => {

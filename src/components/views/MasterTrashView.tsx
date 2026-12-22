@@ -3,6 +3,7 @@ import { Trash2, RotateCcw, ShieldAlert, Users, Truck, AlertTriangle } from 'luc
 import { personnelService, vehicleService } from '../../services';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
+import { confirmDialog, toast } from '../../lib/feedback';
 
 export const MasterTrashView = () => {
     const [deletedPersonnel, setDeletedPersonnel] = useState<any[]>([]);
@@ -33,30 +34,45 @@ export const MasterTrashView = () => {
     }, [activeTab]);
 
     const handleRestorePersonnel = async (id: string) => {
-        if (!window.confirm('Confirma a restauração deste Policial (voltará a aparecer nas escalas e pecúlio)?')) return;
+        const ok = await confirmDialog({
+            title: 'Restaurar Policial',
+            message: 'Confirma a restauração deste Policial (voltará a aparecer nas escalas e pecúlio)?',
+            confirmLabel: 'Restaurar',
+        });
+        if (!ok) return;
         try {
             await personnelService.update(id, { is_active: true });
             await loadData();
         } catch (error) {
             console.error('Erro ao restaurar:', error);
-            alert('Falha ao restaurar. Verifique sua conexão.');
+            toast.error('Falha ao restaurar. Verifique sua conexão.');
         }
     };
 
     const handleRestoreVehicle = async (id: string) => {
-        if (!window.confirm('Confirma a restauração desta Viatura (voltará para a frota da SS-TRANS)?')) return;
+        const ok = await confirmDialog({
+            title: 'Restaurar Viatura',
+            message: 'Confirma a restauração desta Viatura (voltará para a frota da SS-TRANS)?',
+            confirmLabel: 'Restaurar',
+        });
+        if (!ok) return;
         try {
             await vehicleService.update(id, { is_active: true });
             await loadData();
         } catch (error) {
             console.error('Erro ao restaurar:', error);
-            alert('Falha ao restaurar a viatura.');
+            toast.error('Falha ao restaurar a viatura.');
         }
     };
 
     const handleRestoreSelected = async () => {
         if (selectedIds.length === 0) return;
-        if (!window.confirm(`Deseja restaurar os ${selectedIds.length} itens selecionados?`)) return;
+        const ok = await confirmDialog({
+            title: 'Restauração em Massa',
+            message: `Deseja restaurar os ${selectedIds.length} itens selecionados?`,
+            confirmLabel: 'Restaurar Selecionados',
+        });
+        if (!ok) return;
 
         setRestoring(true);
         try {
@@ -64,12 +80,12 @@ export const MasterTrashView = () => {
             for (const id of selectedIds) {
                 await service.update(id, { is_active: true });
             }
-            alert(`${selectedIds.length} itens restaurados com sucesso!`);
+            toast.success(`${selectedIds.length} itens restaurados com sucesso!`);
             setSelectedIds([]);
             await loadData();
         } catch (error) {
             console.error('Erro na restauração em massa:', error);
-            alert('Ocorreu um erro ao restaurar alguns itens.');
+            toast.error('Ocorreu um erro ao restaurar alguns itens.');
         } finally {
             setRestoring(false);
         }

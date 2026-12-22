@@ -20,6 +20,7 @@ import {
 } from '../../types';
 import { cn } from '../../lib/utils';
 import { PublicOpsCard } from './PublicOpsCard';
+import { toast } from '../../lib/feedback';
 
 interface PublicPermutaPageProps {
     token: string;
@@ -190,7 +191,7 @@ export const PublicPermutaPage = ({ token }: PublicPermutaPageProps) => {
             setExistingSubmission(res);
             setSubmittedResult(res);
         } catch (err: any) {
-            alert('Erro ao enviar resposta: ' + (err?.message || err));
+            toast.error('Erro ao enviar resposta: ' + (err?.message || err));
         } finally {
             setSubmitting(false);
         }

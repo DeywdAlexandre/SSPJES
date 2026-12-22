@@ -5,6 +5,7 @@ import { Printer, ChevronLeft, FileSpreadsheet, Copy } from 'lucide-react';
 import { copyElementAsHtml } from '../../lib/copyUtils';
 import { exportScaleToExcel } from '../../logic/excelExport';
 import { generateDailyAssignments } from '../../logic/pjesReportLogic';
+import { toast } from '../../lib/feedback';
 
 interface PjesScaleOutputViewProps {
     personnel: Person[];
@@ -37,9 +38,9 @@ export const PjesScaleOutputView = ({
     const handleCopyForSEI = async () => {
         const success = await copyElementAsHtml('pjes-scale-output');
         if (success) {
-            alert(`Escala ${isDiaria ? 'de Diárias' : 'PJES'} formatada e copiada para o SEI!`);
+            toast.success(`Escala ${isDiaria ? 'de Diárias' : 'PJES'} formatada e copiada para o SEI!`);
         } else {
-            alert("Erro ao copiar para o SEI.");
+            toast.error("Erro ao copiar para o SEI.");
         }
     };
 
@@ -99,7 +100,6 @@ export const PjesScaleOutputView = ({
                 <div className="flex flex-wrap gap-3">
                     <button
                         onClick={() => {
-                            console.log('Baixar Excel clicked');
                             try {
                                 exportScaleToExcel({
                                     local: local || cityName,
@@ -111,7 +111,7 @@ export const PjesScaleOutputView = ({
                                 });
                             } catch (error) {
                                 console.error('Error exporting Excel:', error);
-                                alert('Erro ao gerar Excel. Verifique o console.');
+                                toast.error('Erro ao gerar Excel. Verifique o console.');
                             }
                         }}
                         className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"

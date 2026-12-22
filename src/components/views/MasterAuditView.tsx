@@ -3,6 +3,7 @@ import { Activity, RotateCcw, Clock, Database, Eye, AlertTriangle } from 'lucide
 import { auditService } from '../../services';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
+import { confirmDialog, toast } from '../../lib/feedback';
 
 export const MasterAuditView = () => {
     const [logs, setLogs] = useState<any[]>([]);
@@ -27,20 +28,25 @@ export const MasterAuditView = () => {
 
     const handleRollback = async (log: any) => {
         if (!log.old_data) {
-            alert("Não há dados antigos (old_data) para restaurar neste registro.");
+            toast.warning("Não há dados antigos (old_data) para restaurar neste registro.");
             return;
         }
 
-        const confirmRestore = window.confirm(`Atenção: Isso vai sobrescrever o registro atual (${log.record_id}) na tabela ${log.collection_name} com os dados JSON antigos do momento dessa ação. Tem certeza?`);
-        
+        const confirmRestore = await confirmDialog({
+            title: 'Confirmar Rollback de Auditoria',
+            message: `Atenção: Isso vai sobrescrever o registro atual (${log.record_id}) na tabela ${log.collection_name} com os dados JSON antigos do momento dessa ação. Tem certeza?`,
+            confirmLabel: 'Sobrescrever e Restaurar',
+            variant: 'danger',
+        });
+
         if (!confirmRestore) return;
 
         try {
             await auditService.rollback(log);
-            alert("Rollback efetuado com sucesso! Dados antigos injetados.");
+            toast.success("Rollback efetuado com sucesso! Dados antigos injetados.");
         } catch (error) {
             console.error("Erro ao fazer rollback:", error);
-            alert("Falha no rollback. O registro pode ter sido deletado permanentemente ou ocorreu um erro de validação.");
+            toast.error("Falha no rollback. O registro pode ter sido deletado permanentemente ou ocorreu um erro de validação.");
         }
     };
 

@@ -6,6 +6,7 @@ import { settingsService } from '../../services';
 import { exportP1ScaleToExcel } from '../../logic/p1ExcelExport';
 import { copyElementAsHtml } from '../../lib/copyUtils';
 import { Copy } from 'lucide-react';
+import { toast } from '../../lib/feedback';
 
 interface P1ScalePublicViewProps {
     activeRoster: MonthlyRoster | null;
@@ -40,9 +41,9 @@ export const P1ScalePublicView = ({ activeRoster, currentMonth }: P1ScalePublicV
     const handleCopyForSEI = async () => {
         const success = await copyElementAsHtml('p1-scale-output');
         if (success) {
-            alert("Escala formatada e copiada para o SEI!");
+            toast.success("Escala formatada e copiada para o SEI!");
         } else {
-            alert("Erro ao copiar para o SEI.");
+            toast.error("Erro ao copiar para o SEI.");
         }
     };
 

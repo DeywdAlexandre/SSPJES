@@ -11,6 +11,7 @@ import {
     X,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { confirmDialog, promptDialog, toast } from '../../../lib/feedback';
 import { getDaysStopped, getOilChangeStatus } from '../../../logic/fleetLogic';
 import { maintenanceService, vehicleLogService } from '../../../services';
 import {
@@ -174,10 +175,14 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
     const handleFinishOrder = async (order: MaintenanceRecord) => {
         if (!canEdit) return;
         const exitDate = format(new Date(), 'yyyy-MM-dd');
-        const nextKmInput = prompt(
-            `Informe o KM atual de saída da viatura (atual: ${vehicle.km} km):`,
-            String(vehicle.km || 0)
-        );
+        const nextKmInput = await promptDialog({
+            title: 'Concluir Manutenção',
+            message: `Informe o KM atual de saída da viatura (atual: ${vehicle.km} km):`,
+            defaultValue: String(vehicle.km || 0),
+            inputType: 'number',
+            confirmLabel: 'Concluir',
+            cancelLabel: 'Cancelar',
+        });
         if (nextKmInput === null) return;
         const parsedKm = Number(nextKmInput);
 
@@ -205,7 +210,6 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
             if (Object.keys(patch).length > 0) {
                 await onUpdateVehicle(vehicle.id, patch);
             }
-
             await loadDetails();
             await onDataChanged();
         } finally {
@@ -214,7 +218,14 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
     };
 
     const handleDeleteOrder = async (id: string) => {
-        if (!canEdit || !confirm('Excluir este registro de manutenção?')) return;
+        if (!canEdit) return;
+        const confirmed = await confirmDialog({
+            title: 'Excluir Registro de Manutenção',
+            message: 'Excluir este registro de manutenção?',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         await maintenanceService.delete(id);
         await loadDetails();
         await onDataChanged();
@@ -223,13 +234,13 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
     const handleRegisterLog = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!canEdit || !logDriverId) {
-            alert('Selecione o motorista do deslocamento.');
+            toast.warning('Selecione o motorista do deslocamento.');
             return;
         }
         const dep = Number(logDepKm) || 0;
         const arr = Number(logArrKm) || 0;
         if (arr < dep) {
-            alert('O KM de chegada não pode ser menor que o KM de saída.');
+            toast.warning('O KM de chegada não pode ser menor que o KM de saída.');
             return;
         }
         setSaving(true);
@@ -763,7 +774,13 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
                                                                     <button
                                                                         type="button"
                                                                         onClick={async () => {
-                                                                            if (!confirm('Excluir este registro de deslocamento?')) return;
+                                                                            const ok = await confirmDialog({
+                                                                                title: 'Excluir Registro de Deslocamento',
+                                                                                message: 'Excluir este registro de deslocamento?',
+                                                                                confirmLabel: 'Excluir',
+                                                                                variant: 'danger',
+                                                                            });
+                                                                            if (!ok) return;
                                                                             await vehicleLogService.delete(l.id);
                                                                             await loadDetails();
                                                                         }}

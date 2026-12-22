@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
+import { confirmDialog } from '../../lib/feedback';
 import { buildDriverVehicleIndex } from '../../logic/driverVehicleLogic';
 import { buildFleetSummary, getOilChangeStatus } from '../../logic/fleetLogic';
 import {
@@ -186,7 +187,13 @@ export function SSTransFleetView({ personnel = [] }: SSTransFleetViewProps) {
 
     const handleDeleteVehicle = async (vehicle: Vehicle) => {
         if (!canEdit) return;
-        if (!confirm(`Deseja mover a viatura "${vehicle.prefix}" para a Lixeira?`)) return;
+        const ok = await confirmDialog({
+            title: 'Mover Viatura para Lixeira',
+            message: `Deseja mover a viatura "${vehicle.prefix}" para a Lixeira?`,
+            confirmLabel: 'Mover para Lixeira',
+            variant: 'danger',
+        });
+        if (!ok) return;
         await vehicleService.delete(vehicle.id);
         await loadAll();
     };

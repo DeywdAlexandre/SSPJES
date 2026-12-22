@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import { cn } from '../../lib/utils';
+import { confirmDialog, toast } from '../../lib/feedback';
 import { mcpTokenService, usersService } from '../../services';
 import {
     ALL_MCP_SCOPES,
@@ -69,7 +70,7 @@ export const MasterMcpView: React.FC = () => {
             setUsers(userList);
         } catch (err: any) {
             console.error('Erro ao carregar integrações MCP:', err);
-            alert('Erro ao carregar integrações IA (MCP): ' + (err?.message || err));
+            toast.error('Erro ao carregar integrações IA (MCP): ' + (err?.message || err));
         } finally {
             setLoading(false);
         }
@@ -130,9 +131,12 @@ export const MasterMcpView: React.FC = () => {
 
     const handleGenerateOrRotateTropa = async () => {
         if (tropaToken) {
-            const ok = confirm(
-                'Gerar um novo Token Coletivo para o grupo da tropa? O código anterior deixará de funcionar imediatamente para todos os policiais.'
-            );
+            const ok = await confirmDialog({
+                title: 'Regerar Token Coletivo da Tropa',
+                message: 'Gerar um novo Token Coletivo para o grupo da tropa? O código anterior deixará de funcionar imediatamente para todos os policiais.',
+                confirmLabel: 'Regerar Token',
+                variant: 'warning',
+            });
             if (!ok) return;
         }
         setTropaBusy(true);
@@ -143,7 +147,7 @@ export const MasterMcpView: React.FC = () => {
             await loadAll();
             setShareState({ record, rawToken });
         } catch (err: any) {
-            alert('Erro ao gerar token coletivo da tropa: ' + (err?.message || err));
+            toast.error('Erro ao gerar token coletivo da tropa: ' + (err?.message || err));
         } finally {
             setTropaBusy(false);
         }
@@ -163,12 +167,15 @@ export const MasterMcpView: React.FC = () => {
 
     const handleRegenerate = async (rec: McpTokenRecord) => {
         if (isProtectedPrimaryToken(rec)) {
-            alert('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser regerados por ele.');
+            toast.warning('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser regerados por ele.');
             return;
         }
-        const ok = confirm(
-            `Gerar um novo token para "${rec.user_name}" (${rec.label})? O token anterior deixará de funcionar imediatamente.`
-        );
+        const ok = await confirmDialog({
+            title: 'Regerar Token MCP',
+            message: `Gerar um novo token para "${rec.user_name}" (${rec.label})? O token anterior deixará de funcionar imediatamente.`,
+            confirmLabel: 'Regerar Token',
+            variant: 'warning',
+        });
         if (!ok) return;
         const { record, rawToken } = await mcpTokenService.regenerateToken(rec.id);
         await loadAll();
@@ -177,28 +184,36 @@ export const MasterMcpView: React.FC = () => {
 
     const handleToggleActive = async (rec: McpTokenRecord) => {
         if (isProtectedPrimaryToken(rec)) {
-            alert('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser alterados por ele.');
+            toast.warning('Os tokens de IA do Administrador Master Principal são protegidos e só podem ser alterados por ele.');
             return;
         }
         const next = !rec.is_active;
         const msg = next
             ? `Reativar a integração de ${rec.user_name}?`
             : `Revogar o acesso IA de ${rec.user_name} (${rec.label})?`;
-        if (!confirm(msg)) return;
+        const confirmed = await confirmDialog({
+            title: next ? 'Reativar Integração IA' : 'Revogar Acesso IA',
+            message: msg,
+            confirmLabel: next ? 'Reativar' : 'Revogar',
+            variant: next ? 'default' : 'warning',
+        });
+        if (!confirmed) return;
         await mcpTokenService.toggleActive(rec.id, next);
         await loadAll();
     };
 
     const handleDelete = async (rec: McpTokenRecord) => {
         if (isProtectedPrimaryToken(rec)) {
-            alert('Os tokens de IA do Administrador Master Principal são protegidos e não podem ser excluídos pela sua conta.');
+            toast.warning('Os tokens de IA do Administrador Master Principal são protegidos e não podem ser excluídos pela sua conta.');
             return;
         }
-        if (
-            !confirm(
-                `Excluir definitivamente o registro da integração de ${rec.user_name} (${rec.label})?`
-            )
-        ) {
+        const confirmed = await confirmDialog({
+            title: 'Excluir Integração MCP',
+            message: `Excluir definitivamente o registro da integração de ${rec.user_name} (${rec.label})?`,
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) {
             return;
         }
         await mcpTokenService.deleteToken(rec.id);
@@ -207,7 +222,7 @@ export const MasterMcpView: React.FC = () => {
 
     const openEditScopes = (rec: McpTokenRecord) => {
         if (isProtectedPrimaryToken(rec)) {
-            alert('As permissões do token do Administrador Master Principal são protegidas.');
+            toast.warning('As permissões do token do Administrador Master Principal são protegidas.');
             return;
         }
         setEditingScopesRecord(rec);

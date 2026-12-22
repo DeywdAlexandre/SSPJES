@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { p1Service } from '../services';
 import { P1Vacation, P1Absence } from '../types';
+import { confirmDialog } from '../lib/feedback';
 
 export const useP1Management = (
     canReadVacations = true,
@@ -91,7 +92,13 @@ export const useP1Management = (
     };
 
     const handleRemoveAbsence = async (id: any) => {
-        if (!await confirm("Deseja realmente excluir este registro de afastamento?")) return;
+        const confirmed = await confirmDialog({
+            title: 'Excluir Afastamento',
+            message: 'Deseja realmente excluir este registro de afastamento?',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await p1Service.deleteAbsence(id as string);
             await loadAbsences();

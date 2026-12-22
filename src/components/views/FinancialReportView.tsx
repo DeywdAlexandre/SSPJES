@@ -6,6 +6,7 @@ import { DollarSign, Edit2, FileSpreadsheet, Save, Coins, Calendar } from 'lucid
 import { PageHeader } from '../ui/PageHeader';
 import { StatCard } from '../ui/StatCard';
 import { useAuth } from '../../context/AuthContext';
+import { toast } from '../../lib/feedback';
 
 interface FinancialReportViewProps {
     currentMonth: string;
@@ -130,17 +131,14 @@ export const FinancialReportView = ({ currentMonth }: FinancialReportViewProps) 
 
             setShowSettings(false);
             loadData(); // Recarregar tudo
-            alert("Valores atualizados com sucesso!");
+            toast.success("Valores atualizados com sucesso!");
         } catch (error) {
             console.error("Erro ao salvar valores:", error);
-            alert("Erro ao salvar.");
+            toast.error("Erro ao salvar.");
         }
     };
 
     const handleExport = async () => {
-        // Lógica de exportação será implementada no update do excelExport.ts
-        // Por enquanto apenas um alerta
-        // alert("Exportando relatório financeiro...");
         exportFinancialReportToExcel(reportData, diariaTypes, pjesValue, currentMonth);
     };
 

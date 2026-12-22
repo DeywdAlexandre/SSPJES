@@ -5,6 +5,7 @@ import { parseISO, startOfDay, endOfDay, isWithinInterval } from 'date-fns';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader } from '../ui/PageHeader';
+import { confirmDialog, toast } from '../../lib/feedback';
 import { ServiceBlockCard, OrdinarySearchState } from './ordinary/ServiceBlockCard';
 
 interface OrdinaryScheduleViewProps {
@@ -122,7 +123,7 @@ export const OrdinaryScheduleView = ({
         const prevRoster = await loadRoster(prevISO);
 
         if (!prevRoster || prevRoster.services.length === 0) {
-            alert('Nenhuma escala encontrada no mês anterior.');
+            toast.info('Nenhuma escala encontrada no mês anterior.');
             return;
         }
 
@@ -251,7 +252,13 @@ export const OrdinaryScheduleView = ({
     };
 
     const handleDeleteServiceBlock = async (blockId: string) => {
-        if (await confirm('Deseja excluir este serviço?')) {
+        const confirmed = await confirmDialog({
+            title: 'Excluir Serviço da Escala',
+            message: 'Deseja excluir este serviço?',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (confirmed) {
             setActiveRoster(prev => (prev ? {
                 ...prev,
                 services: prev.services.filter(s => s.id !== blockId),
@@ -451,7 +458,7 @@ export const OrdinaryScheduleView = ({
             setTimeout(() => setSaveStatus('idle'), 2000);
         } else {
             setSaveStatus('idle');
-            alert('Erro ao salvar a escala.');
+            toast.error('Erro ao salvar a escala.');
         }
     };
 

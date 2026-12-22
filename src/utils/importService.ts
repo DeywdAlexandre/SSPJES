@@ -1,4 +1,5 @@
 import { personnelService } from '../services';
+import { toast } from '../lib/feedback';
 
 export interface PersonnelCSV {
     rank: string;
@@ -215,7 +216,7 @@ export const importPersonnelFromCSV = async (csvContent: string, clearFirst: boo
     const { records, ignored } = parsePersonnelCSV(csvContent);
 
     if (records.length === 0) {
-        alert('Nenhum registro válido encontrado no CSV. Verifique o separador e as colunas (Posto/Graduação, Matrícula, Nome).');
+        toast.warning('Nenhum registro válido encontrado no CSV. Verifique o separador e as colunas (Posto/Graduação, Matrícula, Nome).');
         return;
     }
 
@@ -274,5 +275,5 @@ export const importPersonnelFromCSV = async (csvContent: string, clearFirst: boo
     await personnelService.bulkUpsert(batchItems);
 
     const msg = `Importação concluída!\n- Novos cadastrados: ${created}\n- Atualizados: ${updated}\n- Ignorados: ${ignored}`;
-    alert(msg);
+    toast.success(msg);
 };

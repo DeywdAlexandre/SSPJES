@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Building2, Car, Plus, Trash2, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '../../../lib/utils';
+import { toast } from '../../../lib/feedback';
 import {
     RentalCompany,
     VEHICLE_STATUS_LABELS,
@@ -112,11 +113,11 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!prefix.trim()) {
-            alert('Informe o prefixo da viatura (ex: M-901, VTR-01).');
+            toast.warning('Informe o prefixo da viatura (ex: M-901, VTR-01).');
             return;
         }
         if (ownership === 'LOCADA' && !rentalCompanyName.trim()) {
-            alert('Selecione ou informe o nome da locadora da viatura.');
+            toast.warning('Selecione ou informe o nome da locadora da viatura.');
             return;
         }
 

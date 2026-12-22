@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { MonthlyRoster } from '../types';
+import { toast } from '../lib/feedback';
 
 interface P1ExportData {
     roster: MonthlyRoster;
@@ -170,6 +171,6 @@ export const exportP1ScaleToExcel = async ({ roster, activeType, headerInfo, mon
 
     } catch (e) {
         console.error("Error exporting P1 Excel", e);
-        alert("Erro ao gerar arquivo Excel.");
+        toast.error("Erro ao gerar arquivo Excel.");
     }
 };

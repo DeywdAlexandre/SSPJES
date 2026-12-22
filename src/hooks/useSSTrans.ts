@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { Person } from '../types';
 import { personnelService } from '../services';
+import { toast } from '../lib/feedback';
 
 export function useSSTrans() {
     const [loading, setLoading] = useState(false);
@@ -13,7 +14,7 @@ export function useSSTrans() {
             return true;
         } catch (error) {
             console.error("Erro ao alterar status de motorista:", error);
-            alert("Erro ao atualizar status.");
+            toast.error("Erro ao atualizar status.");
             return false;
         }
     }, []);
@@ -47,7 +48,7 @@ export function useSSTrans() {
             return true;
         } catch (error) {
             console.error("Erro ao atualizar CNH:", error);
-            alert("Erro ao salvar dados da habilitação.");
+            toast.error("Erro ao salvar dados da habilitação.");
             return false;
         }
     }, []);

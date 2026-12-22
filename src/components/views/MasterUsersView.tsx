@@ -5,6 +5,7 @@ import { usersService } from '../../services';
 import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { confirmDialog, toast } from '../../lib/feedback';
 import { isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import {
     TabPermissionsMap,
@@ -39,7 +40,7 @@ export const MasterUsersView = () => {
             setUsers(records);
         } catch (error: any) {
             console.error('Erro ao carregar usuários', error);
-            alert('Erro ao carregar lista de usuários: ' + (error?.message || error));
+            toast.error('Erro ao carregar lista de usuários: ' + (error?.message || error));
         } finally {
             setLoading(false);
         }
@@ -84,18 +85,18 @@ export const MasterUsersView = () => {
         e.preventDefault();
 
         if (!isCurrentPrimaryMaster && isPrimaryMasterEmail(newUser.email)) {
-            alert('Este e-mail é reservado ao Administrador Master Principal.');
+            toast.warning('Este e-mail é reservado ao Administrador Master Principal.');
             return;
         }
 
         const usePassword = !isFirebaseConfigured || authMethod === 'password';
         if (usePassword) {
             if (newUser.password !== newUser.passwordConfirm) {
-                alert('As senhas digitadas não conferem.');
+                toast.warning('As senhas digitadas não conferem.');
                 return;
             }
             if (isFirebaseConfigured && newUser.password.trim().length < 6) {
-                alert('No Firebase Auth a senha deve ter no mínimo 6 caracteres.');
+                toast.warning('No Firebase Auth a senha deve ter no mínimo 6 caracteres.');
                 return;
             }
         }
@@ -118,7 +119,7 @@ export const MasterUsersView = () => {
             setShowCreateModal(false);
             resetForm();
             await loadUsers();
-            alert(
+            toast.success(
                 isFirebaseConfigured
                     ? usePassword
                         ? 'Usuário criado com sucesso no Firebase Auth!'
@@ -127,7 +128,7 @@ export const MasterUsersView = () => {
             );
         } catch (error: any) {
             console.error('Erro detalhado ao criar usuário:', error);
-            alert('Erro ao criar usuário: ' + (error?.message || 'Verifique os dados'));
+            toast.error('Erro ao criar usuário: ' + (error?.message || 'Verifique os dados'));
         } finally {
             setSaving(false);
         }
@@ -136,7 +137,7 @@ export const MasterUsersView = () => {
     const handleSavePermissions = async (userId: string, permissions: TabPermissionsMap, isMaster: boolean) => {
         const target = users.find((u) => u.id === userId);
         if (target && !canEditUser(target)) {
-            alert('Este perfil Master é protegido e não pode ser alterado pela sua conta.');
+            toast.warning('Este perfil Master é protegido e não pode ser alterado pela sua conta.');
             return;
         }
         const legacyModules = deriveLegacyModules(permissions);
@@ -152,19 +153,19 @@ export const MasterUsersView = () => {
             setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...patch } : u)));
         } catch (error: any) {
             console.error('Erro ao salvar permissões do usuário:', error);
-            alert('Erro ao atualizar permissões: ' + (error?.message || error));
+            toast.error('Erro ao atualizar permissões: ' + (error?.message || error));
             throw error;
         }
     };
 
     const handleDeleteUser = async (userId: string) => {
         if (currentUser && String(currentUser.id) === String(userId)) {
-            alert('Você não pode excluir o usuário que está logado no momento.');
+            toast.warning('Você não pode excluir o usuário que está logado no momento.');
             return;
         }
         const target = users.find((u) => u.id === userId);
         if (target && !canDeleteUser(target)) {
-            alert(
+            toast.warning(
                 isTargetPrimary(target)
                     ? 'O Administrador Master Principal é intocável e não pode ser excluído.'
                     : 'Apenas o Administrador Master Principal pode excluir outro Master.'
@@ -173,16 +174,22 @@ export const MasterUsersView = () => {
         }
         const activeMasters = users.filter((u) => !u.pending_invite && u.is_master).length;
         if (!target?.pending_invite && target?.is_master && activeMasters <= 1) {
-            alert('Não é possível excluir o único Administrador Master ativo do sistema.');
+            toast.warning('Não é possível excluir o único Administrador Master ativo do sistema.');
             return;
         }
-        if (!window.confirm('TEM CERTEZA? Isso removerá o acesso deste usuário.')) return;
+        const confirmed = await confirmDialog({
+            title: 'Remover Acesso do Usuário',
+            message: 'TEM CERTEZA? Isso removerá o acesso deste usuário.',
+            confirmLabel: 'Remover Acesso',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await usersService.delete(userId);
             setUsers(users.filter((u) => u.id !== userId));
         } catch (error) {
             console.error('Erro ao deletar usuário', error);
-            alert('Erro ao deletar usuário.');
+            toast.error('Erro ao deletar usuário.');
         }
     };
 

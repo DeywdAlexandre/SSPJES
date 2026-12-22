@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { personnelService } from '../services';
 import { Person, getRankWeight } from '../types';
+import { confirmDialog, toast } from '../lib/feedback';
 
 export const usePersonnel = (enabled = true) => {
     const [personnel, setPersonnel] = useState<Person[]>([]);
@@ -75,7 +76,7 @@ export const usePersonnel = (enabled = true) => {
             });
         } catch (err) {
             console.error("Erro ao atualizar policial:", err);
-            alert("Erro ao salvar alteração: " + err);
+            toast.error("Erro ao salvar alteração: " + (err instanceof Error ? err.message : String(err)));
         }
     };
 
@@ -133,15 +134,21 @@ export const usePersonnel = (enabled = true) => {
     };
 
     const handleDeletePerson = async (id: string) => {
-        if (!await confirm('Tem certeza que deseja excluir este policial?\n\nAtenção: Isso também removerá todas as escalas e registros relacionados.')) return;
+        const confirmed = await confirmDialog({
+            title: 'Excluir Policial',
+            message: 'Tem certeza que deseja excluir este policial?\n\nAtenção: Isso também removerá todas as escalas e registros relacionados.',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
 
         try {
             await personnelService.delete(id);
             await loadPersonnel();
-            alert('✅ Policial movido para a lixeira com sucesso!');
+            toast.success('Policial movido para a lixeira com sucesso!');
         } catch (err: any) {
             console.error("Erro ao excluir policial:", err);
-            alert('❌ Erro ao excluir policial: ' + (err?.message || err));
+            toast.error('Erro ao excluir policial: ' + (err?.message || err));
         }
     };
 

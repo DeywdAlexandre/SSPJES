@@ -13,6 +13,7 @@ import {
     DollarSign,
     Bot,
     Upload,
+    Bell,
 } from 'lucide-react';
 import { Person, P1Vacation, P1Absence, TabType } from '../../types';
 import { parseISO, format } from 'date-fns';
@@ -163,14 +164,42 @@ export const DashboardView = ({
                 badge={monthLabel}
                 subtitle="Panorama de prontidão do efetivo e atalhos diretos para os módulos da unidade."
                 actions={
-                    canViewTabType('p1-peculio') ? (
-                        <button
-                            onClick={() => go('p1-peculio', 'p1-peculio', 'Pecúlio (RH)', 'personnel', 'peculio')}
-                            className="btn-primary"
-                        >
-                            <Users size={16} />
-                            Gerenciar Efetivo
-                        </button>
+                    canViewTabType('system-alerts') || canViewTabType('p1-peculio') ? (
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            {canViewTabType('system-alerts') && (
+                                <button
+                                    onClick={() =>
+                                        go(
+                                            'system-alerts',
+                                            'system-alerts',
+                                            'Alertas do Sistema',
+                                            'system-alerts'
+                                        )
+                                    }
+                                    className="btn-secondary"
+                                >
+                                    <Bell size={16} />
+                                    Alertas do Sistema
+                                </button>
+                            )}
+                            {canViewTabType('p1-peculio') && (
+                                <button
+                                    onClick={() =>
+                                        go(
+                                            'p1-peculio',
+                                            'p1-peculio',
+                                            'Pecúlio (RH)',
+                                            'personnel',
+                                            'peculio'
+                                        )
+                                    }
+                                    className="btn-primary"
+                                >
+                                    <Users size={16} />
+                                    Gerenciar Efetivo
+                                </button>
+                            )}
+                        </div>
                     ) : undefined
                 }
             />

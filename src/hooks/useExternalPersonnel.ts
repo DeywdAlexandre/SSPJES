@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { externalPersonnelService } from '../services';
 import { Person, getRankWeight } from '../types';
+import { confirmDialog } from '../lib/feedback';
 
 const sortPersonnelList = (list: Person[]): Person[] => {
     return [...list].sort((a, b) => {
@@ -94,9 +95,12 @@ export const useExternalPersonnel = (
     };
 
     const handleDeleteExternalPerson = async (person: Person) => {
-        const ok = confirm(
-            `Remover ${person.rank} ${person.war_name} (${person.origin_ome || 'OME externa'}) do Efetivo Externo?\n\nNota: históricos de escalas antigas continuam preservados.`
-        );
+        const ok = await confirmDialog({
+            title: 'Remover Efetivo Externo',
+            message: `Remover ${person.rank} ${person.war_name} (${person.origin_ome || 'OME externa'}) do Efetivo Externo?\n\nNota: históricos de escalas antigas continuam preservados.`,
+            confirmLabel: 'Remover',
+            variant: 'danger',
+        });
         if (!ok) return;
         await externalPersonnelService.update(person.id, { is_active: false });
         await loadExternalPersonnel();

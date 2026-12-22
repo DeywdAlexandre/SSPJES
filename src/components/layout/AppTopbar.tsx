@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
-import { Menu, ChevronLeft, ChevronRight, Calendar, Sun, Moon } from 'lucide-react';
+import { Menu, ChevronLeft, ChevronRight, Calendar, Sun, Moon, Bell } from 'lucide-react';
 import { format, parseISO, addMonths, subMonths } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useTheme } from '../../context/ThemeContext';
 import { useTabs } from '../../context/TabContext';
+import { useAuth } from '../../context/AuthContext';
 import { resolveScreenBreadcrumb } from './navConfig';
 
 interface AppTopbarProps {
@@ -20,7 +21,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onOpenMobileMenu,
 }) => {
     const { theme, toggleTheme } = useTheme();
-    const { tabs, activeTabId } = useTabs();
+    const { tabs, activeTabId, openTab } = useTabs();
+    const { canViewTabType } = useAuth();
     const monthInputRef = useRef<HTMLInputElement>(null);
 
     const activeTabObj = tabs.find((t) => t.id === activeTabId);
@@ -74,7 +76,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 </span>
             </div>
 
-            {/* Right: Month Switcher + Theme Toggle */}
+            {/* Right: Month Switcher + Alerts + Theme Toggle */}
             <div className="flex items-center gap-2.5 shrink-0">
                 <div className="flex items-center bg-elevated border border-border rounded-xl p-0.5 shadow-2xs">
                     <button
@@ -119,6 +121,27 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                         title="Voltar para o mês atual"
                     >
                         Hoje
+                    </button>
+                )}
+
+                {canViewTabType('system-alerts') && (
+                    <button
+                        onClick={() =>
+                            openTab({
+                                id: 'system-alerts',
+                                type: 'system-alerts',
+                                title: 'Alertas do Sistema',
+                            })
+                        }
+                        className={
+                            currentViewType === 'system-alerts'
+                                ? 'p-2 rounded-xl bg-primary/12 border border-primary/35 text-primary transition-all cursor-pointer'
+                                : 'p-2 rounded-xl bg-elevated border border-border text-secondary hover:text-foreground hover:bg-surface-hover transition-all cursor-pointer'
+                        }
+                        title="Alertas do Sistema"
+                        aria-label="Abrir Alertas do Sistema"
+                    >
+                        <Bell size={16} />
                     </button>
                 )}
 

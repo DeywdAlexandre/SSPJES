@@ -7,6 +7,7 @@ import { cn } from '../../lib/utils';
 import { PageHeader } from '../ui/PageHeader';
 import { evaluateMonthlyAptitude } from '../../logic/aptitudeLogic';
 import { AptitudeSummary, PjesPdfImportModal } from './pjes/PjesPdfImportModal';
+import { toast } from '../../lib/feedback';
 
 interface VolData {
     personnel_id: string;
@@ -77,9 +78,9 @@ export const PjesVolunteersView = ({
                 diaria_quota_limit: volData[id].diaria_quota_limit
             }));
             await volunteerService.upsertBatch(currentMonth, items);
-            alert("Dados salvos com sucesso!");
+            toast.success("Dados salvos com sucesso!");
         } catch (err) {
-            alert("Erro ao salvar: " + err);
+            toast.error("Erro ao salvar: " + (err instanceof Error ? err.message : String(err)));
         } finally {
             setSaving(false);
         }

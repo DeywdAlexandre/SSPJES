@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { ShiftType, DiariaType } from '../types';
+import { toast } from '../lib/feedback';
 
 interface ExportData {
     local: string;
@@ -12,12 +13,10 @@ interface ExportData {
 }
 
 export const exportScaleToExcel = async ({ local, ome, monthLabel, activeShiftType, rows, totalCotas }: ExportData) => {
-    console.log('Starting Excel generation...', { rowsCount: rows.length });
     try {
         // 1. Criar Workbook e Worksheet
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('Escala');
-        console.log('Workbook created');
 
         // 2. Definir Colunas e Larguras
         // A: Grad (12%), B: Matr (12%), C: Nome (25%), D: OME (10%), E: Função (8%), F: Dias (5%), G: Cotas (5%), H: Jornada (23%)
@@ -167,16 +166,12 @@ export const exportScaleToExcel = async ({ local, ome, monthLabel, activeShiftTy
 
 
         // 9. Gerar Arquivo
-        console.log('Writing buffer...');
         const buffer = await workbook.xlsx.writeBuffer();
-        console.log('Buffer written, size:', buffer.byteLength);
 
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 
         const fileName = `Escala_${local}_${ome}_${monthLabel}.xlsx`.replace(/\s+/g, '_');
         saveAs(blob, fileName);
-
-        console.log('Done.');
     } catch (e) {
         console.error('CRITICAL ERROR in exportScaleToExcel:', e);
         throw e;
@@ -308,7 +303,6 @@ interface AllScalesData {
 import { generateDailyAssignments } from './pjesReportLogic';
 
 export const exportAllScalesToExcel = async ({ schedules, personnelMap, shiftTypes, ome, monthLabel }: AllScalesData) => {
-    console.log('Starting ALL Scales Excel generation...');
     try {
         const workbook = new ExcelJS.Workbook();
 
@@ -323,7 +317,7 @@ export const exportAllScalesToExcel = async ({ schedules, personnelMap, shiftTyp
         });
 
         if (usedShiftTypes.length === 0) {
-            alert('Nenhuma escala encontrada com dados.');
+            toast.warning('Nenhuma escala encontrada com dados.');
             return;
         }
 
@@ -345,7 +339,6 @@ export const exportAllScalesToExcel = async ({ schedules, personnelMap, shiftTyp
 
         if (!hasContent) return;
 
-        console.log('Writing buffer for ALL scales...');
         const buffer = await workbook.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const fileName = `CONSOLIDADO_ESCALAS_${ome}_${monthLabel}.xlsx`.replace(/\s+/g, '_');
@@ -353,12 +346,11 @@ export const exportAllScalesToExcel = async ({ schedules, personnelMap, shiftTyp
 
     } catch (e) {
         console.error('Error generating consolidated excel', e);
-        alert('Erro ao gerar consolidado.');
+        toast.error('Erro ao gerar consolidado.');
     }
 };
 
 export const exportFinancialReportToExcel = async (data: any[], diariaTypes: any[], pjesValue: string, currentMonth: string) => {
-    console.log('Starting Financial Excel generation...');
     try {
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('Financeiro');
@@ -471,6 +463,6 @@ export const exportFinancialReportToExcel = async (data: any[], diariaTypes: any
 
     } catch (e) {
         console.error('Error exporting financial report', e);
-        alert('Erro ao exportar relatório financeiro.');
+        toast.error('Erro ao exportar relatório financeiro.');
     }
 };

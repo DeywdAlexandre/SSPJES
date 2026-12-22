@@ -16,6 +16,7 @@ import {
     File,
     List,
     Car,
+    Bell,
 } from 'lucide-react';
 import type { Tab, TabType } from '../types';
 import { cn } from '../lib/utils';
@@ -23,7 +24,7 @@ import { cn } from '../lib/utils';
 const getIconForTabType = (type: TabType) => {
     switch (type) {
         case 'dashboard': return BarChart3;
-        case 'system-alerts': return BarChart3;
+        case 'system-alerts': return Bell;
         case 'pjes-grade': return Calendar;
         case 'pjes-volunteers': return Users;
         case 'pjes-modalities': return Settings;

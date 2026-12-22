@@ -13,6 +13,7 @@ import { Boletim, BoletimSection, BiConfig } from './boletim/types';
 import { BoletimListView } from './boletim/BoletimListView';
 import { BoletimEditorHeader } from './boletim/BoletimEditorHeader';
 import { BoletimSettingsPanel } from './boletim/BoletimSettingsPanel';
+import { confirmDialog, toast } from '../../lib/feedback';
 
 interface BoletimManagementViewProps {
     personnel: Person[];
@@ -125,7 +126,7 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             setCurrentBoletim(prev => ({ ...prev, status: 'PUBLICADO' }));
         } catch (e) {
             console.error('Erro ao publicar BI:', e);
-            alert('Erro ao salvar: ' + e);
+            toast.error('Erro ao salvar: ' + (e instanceof Error ? e.message : String(e)));
         } finally {
             setIsSaving(false);
         }
@@ -137,31 +138,24 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             setSaveFeedback('Ajustado p/ SEI!');
             setTimeout(() => setSaveFeedback(null), 3000);
         } else {
-            alert('Erro ao copiar para o SEI. Verifique se a prévia está aberta.');
+            toast.warning('Erro ao copiar para o SEI. Verifique se a prévia está aberta.');
         }
     };
 
     const handleCreateNew = async () => {
-        console.log('📝 [handleCreateNew] INICIADO');
-        console.log('📝 [handleCreateNew] boletins:', boletins);
         const lastBI = boletins[0];
-        console.log('📝 [handleCreateNew] lastBI:', lastBI);
         // Converter para número para evitar concatenação de strings
         const nextNumber = lastBI ? (parseInt(String(lastBI.number)) || 0) + 1 : (biConfig.next_bi_number || 1);
-        console.log('📝 [handleCreateNew] nextNumber:', nextNumber);
         const currentYear = new Date().getFullYear();
 
         let targetDate = format(new Date(), 'yyyy-MM-dd');
-        console.log('📝 [handleCreateNew] targetDate inicial:', targetDate);
 
         // Impedir dois BIs no mesmo dia (comparar apenas a parte da data)
         const biNoMesmoDia = boletins.find(b => b.date_iso.split(' ')[0] === targetDate);
         if (biNoMesmoDia) {
-            console.log('📝 [handleCreateNew] Já existe BI na data', targetDate, '- incrementando 1 dia');
             const nextDay = new Date();
             nextDay.setDate(nextDay.getDate() + 1);
             targetDate = format(nextDay, 'yyyy-MM-dd');
-            console.log('📝 [handleCreateNew] Nova targetDate:', targetDate);
         }
 
         const newBI = {
@@ -170,18 +164,16 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             date_iso: targetDate,
             status: 'RASCUNHO',
         };
-        console.log('📝 [handleCreateNew] newBI:', newBI);
 
         try {
             const result = await boletimService.create(newBI);
-            console.log('✅ [handleCreateNew] BI criado:', result);
             setEditingId(result.id);
             setCurrentBoletim(result);
             setSections([]); // Começa vazio ou com seções padrão
             loadBoletins();
         } catch (e) {
             console.error('❌ [handleCreateNew] Erro:', e);
-            alert('Erro ao criar BI: ' + e);
+            toast.error('Erro ao criar BI: ' + (e instanceof Error ? e.message : String(e)));
         }
     };
 
@@ -195,7 +187,13 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
     };
 
     const handleDeleteBI = async (id: string) => {
-        if (!await confirm('Tem certeza que deseja excluir este Boletim e todas as suas seções?')) return;
+        const confirmed = await confirmDialog({
+            title: 'Excluir Boletim Interno',
+            message: 'Tem certeza que deseja excluir este Boletim e todas as suas seções?',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await boletimService.delete(id);
             loadBoletins();
@@ -222,17 +220,12 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
     }, [editingId, boletins]);
 
     const handleSaveSection = async (part: number, title: string, content: string, silent = false) => {
-        console.log('💾 [handleSaveSection] CHAMADO - part:', part, 'editingId:', editingId, 'content.length:', content.length);
         if (!editingId) {
-            console.log('❌ [handleSaveSection] ABORTADO - editingId ausente');
             return;
         }
         try {
-            console.log('💾 [handleSaveSection] Salvando seção...');
             await boletimService.upsertSection(editingId, part, title, content);
-            console.log('✅ [handleSaveSection] Salvo com sucesso!');
             if (!silent) {
-                console.log('💾 [handleSaveSection] Recarregando seções...');
                 loadSections(editingId);
             }
         } catch (e) {
@@ -249,9 +242,9 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             try {
                 const { logo_superior, logo_inferior, ...configWithoutImages } = newConfig;
                 await settingsService.save('p1_bi_config', configWithoutImages);
-                alert('A imagem do brasão excede o limite de armazenamento local. As demais configurações foram salvas.');
+                toast.warning('A imagem do brasão excede o limite de armazenamento local. As demais configurações foram salvas.');
             } catch (innerErr: any) {
-                alert(`Erro ao salvar configurações: ${innerErr?.message || 'Erro desconhecido'}`);
+                toast.error(`Erro ao salvar configurações: ${innerErr?.message || 'Erro desconhecido'}`);
             }
         }
     };
@@ -271,12 +264,7 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
     };
 
     const handleMagicPart1 = async () => {
-        console.log('🟢 [handleMagicPart1] INICIADO');
-        console.log('🟢 [handleMagicPart1] activeRoster:', activeRoster);
-        console.log('🟢 [handleMagicPart1] currentBoletim.date_iso:', currentBoletim.date_iso);
-
         if (!activeRoster || !currentBoletim.date_iso) {
-            console.log('❌ [handleMagicPart1] ABORTADO - activeRoster ou date_iso ausente');
             return;
         }
 
@@ -286,7 +274,6 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
         // Se for sexta-feira, buscar feriados e fds (Simulando lógica do usuário)
         if (dateObj.getDay() === 5) {
             targetDates = getFridayBIInterval(currentBoletim.date_iso);
-            console.log('🟢 [handleMagicPart1] É sexta-feira, targetDates:', targetDates);
         }
 
         const allServices: string[] = [];
@@ -296,7 +283,6 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             const dayOfWeek = format(parseISO(date), 'EEEE', { locale: ptBR }).toUpperCase();
 
             const services = filterServicesForBI(activeRoster.services, date);
-            console.log('🟢 [handleMagicPart1] Serviços filtrados para', date, ':', services.length);
 
             if (services.length > 0) {
                 allServices.push(`PARA O DIA ${dayFormatted} – ${dayOfWeek}\n`);
@@ -307,16 +293,13 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             }
         });
 
-        console.log('🟢 [handleMagicPart1] Total de linhas geradas:', allServices.length);
         const currentContent = sections.find(s => s.part_number === 1)?.content || '';
         const newContent = currentContent + (currentContent ? '\n\n' : '') + allServices.join('\n');
-        console.log('🟢 [handleMagicPart1] Salvando seção com', newContent.length, 'caracteres');
 
         // Limpar timeout de auto-save para evitar conflito
         const timeoutId = (window as any)._biSaveTimeout;
         if (timeoutId) {
             clearTimeout(timeoutId);
-            console.log('🟢 [handleMagicPart1] Timeout de auto-save cancelado');
         }
 
         // Atualizar localContent ANTES de salvar
@@ -381,7 +364,7 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             }
 
             if (allEntries.length === 0) {
-                alert('Nenhuma alteração de RH pendente encontrada.');
+                toast.info('Nenhuma alteração de RH pendente encontrada.');
                 return;
             }
 
@@ -396,7 +379,7 @@ export const BoletimManagementView = ({ activeRoster }: BoletimManagementViewPro
             setLocalContent(newContent);
             await handleSaveSection(3, 'MOVIMENTAÇÃO DE PESSOAL', newContent);
         } catch (e) {
-            alert('Erro ao importar dados de RH: ' + e);
+            toast.error('Erro ao importar dados de RH: ' + (e instanceof Error ? e.message : String(e)));
         }
     };
 

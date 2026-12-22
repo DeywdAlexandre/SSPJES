@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Building2, Pencil, Phone, Plus, Trash2, X } from 'lucide-react';
 import { RentalCompany } from '../../../types';
+import { confirmDialog } from '../../../lib/feedback';
 
 interface RentalCompaniesModalProps {
     isOpen: boolean;
@@ -155,7 +156,13 @@ export const RentalCompaniesModal: React.FC<RentalCompaniesModalProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={async () => {
-                                                    if (!confirm(`Excluir a locadora "${c.name}"?`)) return;
+                                                    const ok = await confirmDialog({
+                                                        title: 'Excluir Locadora',
+                                                        message: `Excluir a locadora "${c.name}"?`,
+                                                        confirmLabel: 'Excluir',
+                                                        variant: 'danger',
+                                                    });
+                                                    if (!ok) return;
                                                     await onDelete(c.id);
                                                     if (editingId === c.id) resetForm();
                                                 }}

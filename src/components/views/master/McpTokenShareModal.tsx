@@ -11,6 +11,7 @@ import {
     X,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { toast } from '../../../lib/feedback';
 import {
     buildAntigravityConfigSnippet,
     buildMuseCodeConfigSnippet,
@@ -74,7 +75,7 @@ export const McpTokenShareModal: React.FC<McpTokenShareModalProps> = ({
                 setCopiedKey((curr) => (curr === key ? null : curr));
             }, 2200);
         } catch {
-            alert('Não foi possível copiar automaticamente. Selecione e copie manualmente.');
+            toast.warning('Não foi possível copiar automaticamente. Selecione e copie manualmente.');
         }
     };
 

@@ -11,6 +11,7 @@ import {
     Users,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { confirmDialog } from '../../../lib/feedback';
 import { getCcveStatus, getCnhStatus } from '../../../logic/driverLogic';
 import {
     buildDriverVehicleIndex,
@@ -107,14 +108,20 @@ export const VehicleDriversPanel: React.FC<VehicleDriversPanelProps> = ({
         );
 
         if (!compat.compatible) {
-            const proceed = confirm(
-                `Atenção: ${person.rank} ${person.war_name} possui "${compat.reason}". Deseja vincular mesmo assim?`
-            );
+            const proceed = await confirmDialog({
+                title: 'Compatibilidade de CNH',
+                message: `Atenção: ${person.rank} ${person.war_name} possui "${compat.reason}". Deseja vincular mesmo assim?`,
+                confirmLabel: 'Vincular Mesmo Assim',
+                variant: 'warning',
+            });
             if (!proceed) return;
         } else if (previousVehicle && previousVehicle.id !== vehicle.id) {
-            const proceed = confirm(
-                `${person.rank} ${person.war_name} já está vinculado à VT ${previousVehicle.prefix} (${previousVehicle.model || 'Sem modelo'}). Ao vincular aqui, ele será movido automaticamente para ${vehicle.prefix}. Confirmar?`
-            );
+            const proceed = await confirmDialog({
+                title: 'Transferir Motorista de Viatura',
+                message: `${person.rank} ${person.war_name} já está vinculado à VT ${previousVehicle.prefix} (${previousVehicle.model || 'Sem modelo'}). Ao vincular aqui, ele será movido automaticamente para ${vehicle.prefix}. Confirmar?`,
+                confirmLabel: 'Confirmar Transferência',
+                variant: 'default',
+            });
             if (!proceed) return;
         }
 

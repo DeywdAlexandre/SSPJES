@@ -2,7 +2,7 @@
 
 Este documento consolida a visão arquitetural, a árvore de navegação real, o catálogo completo de telas e a estrutura de pastas do **Sistema Integrado 9ª CIPM (Escalas PJES, Diárias, P1, SS-TRANS, IA MCP e Backup Cloudflare)**.
 
-**Última Revisão:** 16/12/2026
+**Última Revisão:** 17/12/2026
 
 ---
 
@@ -48,6 +48,7 @@ flowchart LR
 
     Visao --> V1["Dashboard (dashboard)"]
     Visao --> V2["Mapa de Força (force-map)"]
+    Visao --> V3["Alertas do Sistema (system-alerts)"]
 
     P1 --> P1A["Painel P1 (p1-dashboard)"]
     P1 --> P1B["Pecúlio RH (p1-peculio)"]
@@ -92,6 +93,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Dashboard** (`dashboard`) | `DashboardView.tsx` | Indicadores do efetivo orgânico, status operacionais, aniversariantes do mês, atalhos e importação inicial. |
 | **Mapa de Força** (`force-map`) | `ForceMapView.tsx` | Raio-X diário do efetivo empregado e disponível considerando Ordinária, PJES, Diárias, Férias, Afastamentos e Efetivo Externo. |
+| **Alertas do Sistema** (`system-alerts`) | `SystemAlertsView.tsx` | Central consolidada (RBAC-safe) com alertas de CNH/CCVE, viaturas em manutenção/óleo, conflitos e excesso de cotas PJES/Diárias no mês e saúde do backup Cloudflare R2. |
 
 ### Módulo 2 — P1 (Pessoal)
 | Tela (`tabType`) | Componente | Funcionalidades Principais |
@@ -150,7 +152,7 @@ EscalasPjes-Web/
 │   ├── components/
 │   │   ├── layout/          # Sidebar.tsx, TopBar.tsx, TabBar.tsx, navConfig.ts
 │   │   ├── modals/          # ShiftModal.tsx, ClearGradeModal.tsx, MasterPinModal.tsx, etc.
-│   │   ├── ui/              # Badges, botões, cards e feedbacks visuais
+│   │   ├── ui/              # Badges, PageHeader, StatCard, ToastContainer, ConfirmDialog
 │   │   ├── views/
 │   │   │   ├── fleet/       # VehicleDetailModal, notas de manutenção e logs
 │   │   │   ├── master/      # UserPermissionsModal, McpTokenCreateModal, etc.
@@ -158,12 +160,12 @@ EscalasPjes-Web/
 │   │   │   ├── pjes/        # central/, PjesPdfImportModal, painéis auxiliares
 │   │   │   ├── settings/    # CloudflareBackupCard.tsx, backups e preferências
 │   │   │   ├── sstrans/     # DriverExcelImportModal, cards de motoristas
-│   │   │   └── *.tsx        # Views principais roteadas pelo ViewRouter
+│   │   │   └── *.tsx        # Views principais roteadas pelo ViewRouter (inclui SystemAlertsView)
 │   │   └── ViewRouter.tsx   # Roteamento com React.lazy() + Suspense e code splitting
-│   ├── context/             # AuthContext.tsx, TabContext.tsx
+│   ├── context/             # AuthContext.tsx, FeedbackContext.tsx, TabContext.tsx, ThemeContext.tsx
 │   ├── hooks/               # Hooks de domínio (usePersonnel, useSchedules, useRosters, etc.)
-│   ├── lib/                 # firebase.ts (persistentLocalCache), permissions.ts, logger.ts
-│   ├── logic/               # pjesAlgorithm.ts, statusObsRules.ts, conflictService.ts, exportadores
+│   ├── lib/                 # firebase.ts (persistentLocalCache), feedback.ts, permissions.ts, logger.ts
+│   ├── logic/               # pjesAlgorithm.ts, statusObsRules.ts, systemAlertsLogic.ts, conflictService.ts, exportadores
 │   ├── services/            # Camada Firestore, memoryCache.ts, migrationService.ts, cloudBackupService.ts
 │   ├── types/               # index.ts e normalizadores de domínio
 │   └── App.tsx

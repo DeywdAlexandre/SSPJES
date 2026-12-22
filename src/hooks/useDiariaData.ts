@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { diariaTypeService } from '../services';
 import { DiariaType } from '../types';
+import { confirmDialog, toast } from '../lib/feedback';
 
 export const useDiariaData = (currentMonth: string, enabled = true) => {
     const [diariaTypes, setDiariaTypes] = useState<DiariaType[]>([]);
@@ -57,13 +58,19 @@ export const useDiariaData = (currentMonth: string, enabled = true) => {
     };
 
     const handleDeleteDiariaType = async (id: string) => {
-        if (!await confirm("Excluir este tipo de diária permanentemente?")) return;
+        const confirmed = await confirmDialog({
+            title: 'Excluir Tipo de Diária',
+            message: 'Excluir este tipo de diária permanentemente?',
+            confirmLabel: 'Excluir',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             await diariaTypeService.delete(id);
             await loadDiariaTypes();
         } catch (err) {
             console.error("Erro ao deletar tipo de diária:", err);
-            alert("Não foi possível excluir. Talvez existam diárias lançadas com este tipo.");
+            toast.error("Não foi possível excluir. Talvez existam diárias lançadas com este tipo.");
         }
     };
 

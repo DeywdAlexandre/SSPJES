@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { hashMatricula } from '../../lib/permutaCrypto';
 import { cn } from '../../lib/utils';
+import { confirmDialog, promptDialog, toast } from '../../lib/feedback';
 import { evaluateMonthlyAptitude } from '../../logic/aptitudeLogic';
 import { permutaService, volunteerService } from '../../services';
 import {
@@ -223,7 +224,7 @@ export const PjesPermutasView = ({
     const handleOpenOrSyncCampaign = async () => {
         if (!canEdit) return;
         if (!draftCollectOps && !draftCollectPermutas) {
-            alert('Ative pelo menos uma opção: Voluntariado OPS ou Dias de Permuta.');
+            toast.warning('Ative pelo menos uma opção: Voluntariado OPS ou Dias de Permuta.');
             return;
         }
 
@@ -231,7 +232,7 @@ export const PjesPermutasView = ({
         try {
             const volunteers = await buildVolunteerSnapshots(draftCollectOps, submissions);
             if (volunteers.length === 0) {
-                alert(
+                toast.warning(
                     draftCollectOps
                         ? 'Nenhum policial ativo encontrado no Pecúlio.'
                         : 'Nenhum voluntário PJES ou Diária habilitado neste mês. Habilite o efetivo em "Voluntários & Cotas" primeiro ou ative a coleta de OPS.'
@@ -257,7 +258,7 @@ export const PjesPermutasView = ({
                     : `Coleta aberta com ${saved.volunteers.length} policiais incluídos no link.`
             );
         } catch (err: any) {
-            alert('Erro ao abrir/atualizar coleta: ' + (err?.message || err));
+            toast.error('Erro ao abrir/atualizar coleta: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }
@@ -271,7 +272,7 @@ export const PjesPermutasView = ({
             await permutaService.setCampaignStatus(campaign.id, nextStatus);
             setCampaign({ ...campaign, status: nextStatus });
         } catch (err: any) {
-            alert('Erro ao alterar status da coleta: ' + (err?.message || err));
+            toast.error('Erro ao alterar status da coleta: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }
@@ -289,7 +290,14 @@ export const PjesPermutasView = ({
             setCopied(true);
             setTimeout(() => setCopied(false), 2500);
         } catch {
-            prompt('Copie o link abaixo:', shareUrl);
+            await promptDialog({
+                title: 'Copiar Link da Coleta',
+                message: 'Não foi possível copiar automaticamente. Selecione e copie o link abaixo:',
+                defaultValue: shareUrl,
+                readOnly: true,
+                confirmLabel: 'Fechar',
+                cancelLabel: 'Fechar',
+            });
         }
     };
 
@@ -490,7 +498,7 @@ export const PjesPermutasView = ({
             await applySubmissionToGrade(sub);
             setFeedbackBanner(`Permutas de ${sub.rank} ${sub.war_name} aplicadas na Grade.`);
         } catch (err: any) {
-            alert('Erro ao aplicar permutas na Grade: ' + (err?.message || err));
+            toast.error('Erro ao aplicar permutas na Grade: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }
@@ -516,7 +524,7 @@ export const PjesPermutasView = ({
             }
             setFeedbackBanner(`${pendingSubs.length} declaração(ões) de permuta aplicada(s) na Grade.`);
         } catch (err: any) {
-            alert('Erro ao aplicar lote na Grade: ' + (err?.message || err));
+            toast.error('Erro ao aplicar lote na Grade: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }
@@ -547,7 +555,7 @@ export const PjesPermutasView = ({
 
         if (subsToApply.length === 0) {
             if (skippedNames.length > 0) {
-                alert(
+                toast.warning(
                     `Nenhum registro foi aplicado porque todos os selecionados estão INAPTOS no mês:\n\n• ${skippedNames.join('\n• ')}`
                 );
             }
@@ -595,9 +603,12 @@ export const PjesPermutasView = ({
             : null;
 
         if (sub.ops_volunteer === true && apt?.status === 'INAPTO') {
-            const proceed = confirm(
-                `${sub.rank} ${sub.war_name} consta como ${apt.label} neste mês.\n\nDeseja habilitá-lo(a) como voluntário OPS mesmo assim?`
-            );
+            const proceed = await confirmDialog({
+                title: 'Policial Inapto no Mês',
+                message: `${sub.rank} ${sub.war_name} consta como ${apt.label} neste mês.\n\nDeseja habilitá-lo(a) como voluntário OPS mesmo assim?`,
+                confirmLabel: 'Habilitar Mesmo Assim',
+                variant: 'warning',
+            });
             if (!proceed) return;
         }
 
@@ -605,7 +616,7 @@ export const PjesPermutasView = ({
         try {
             await applyOpsSubmissions([sub], false);
         } catch (err: any) {
-            alert('Erro ao aplicar OPS em Voluntários & Cotas: ' + (err?.message || err));
+            toast.error('Erro ao aplicar OPS em Voluntários & Cotas: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }
@@ -636,9 +647,12 @@ export const PjesPermutasView = ({
 
         if (inaptos.length > 0) {
             const names = inaptos.map((s) => `• ${s.rank} ${s.war_name}`).join('\n');
-            const confirmed = confirm(
-                `Atenção: ${inaptos.length} policial(is) respondeu(ram) "Sim" para OPS, mas consta(m) como INAPTO(S) (Férias/Afastamento) no mês:\n\n${names}\n\nEles serão PULADOS automaticamente nesta aplicação em lote (e permanecerão pendentes caso queira liberar individualmente). Deseja continuar?`
-            );
+            const confirmed = await confirmDialog({
+                title: 'Voluntários Inaptos no Lote OPS',
+                message: `Atenção: ${inaptos.length} policial(is) respondeu(ram) "Sim" para OPS, mas consta(m) como INAPTO(S) (Férias/Afastamento) no mês:\n\n${names}\n\nEles serão PULADOS automaticamente nesta aplicação em lote (e permanecerão pendentes caso queira liberar individualmente). Deseja continuar?`,
+                confirmLabel: 'Continuar Aplicação',
+                variant: 'warning',
+            });
             if (!confirmed) return;
         }
 
@@ -646,7 +660,7 @@ export const PjesPermutasView = ({
         try {
             await applyOpsSubmissions(pendingSubs, true);
         } catch (err: any) {
-            alert('Erro ao aplicar lote OPS: ' + (err?.message || err));
+            toast.error('Erro ao aplicar lote OPS: ' + (err?.message || err));
         } finally {
             setBusyAction(false);
         }

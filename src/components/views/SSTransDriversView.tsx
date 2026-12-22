@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useSSTrans } from '../../hooks/useSSTrans';
 import { cn } from '../../lib/utils';
+import { confirmDialog } from '../../lib/feedback';
 import {
     buildDriversSummary,
     getCcveStatus,
@@ -174,9 +175,12 @@ export function SSTransDriversView({ personnel, onDataChange }: SSTransDriversVi
     const handleToggleDriver = async (p: Person) => {
         const isDriver = p.is_driver === 1 || Boolean(p.is_driver);
         if (isDriver) {
-            const ok = confirm(
-                `Deseja desabilitar ${p.rank} ${p.war_name} como motorista?`
-            );
+            const ok = await confirmDialog({
+                title: 'Desabilitar Motorista',
+                message: `Deseja desabilitar ${p.rank} ${p.war_name} como motorista?`,
+                confirmLabel: 'Desabilitar',
+                variant: 'warning',
+            });
             if (!ok) return;
         }
         await toggleDriverStatus(p.id, p.is_driver as any);

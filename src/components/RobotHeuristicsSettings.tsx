@@ -4,6 +4,7 @@ import { settingsService } from '../services';
 import { Save, RotateCcw, HelpCircle, Zap, MapPin, Users, Moon, UserCheck, ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
+import { confirmDialog, toast } from '../lib/feedback';
 
 const DEFAULT_WEIGHTS: RobotWeights = {
     general_leveling: -100,
@@ -48,9 +49,16 @@ export const RobotHeuristicsSettings = () => {
         setTimeout(() => setSaved(false), 3000);
     };
 
-    const handleReset = () => {
-        if (confirm("Deseja restaurar todos os pesos para os valores padrões de fábrica?")) {
+    const handleReset = async () => {
+        const ok = await confirmDialog({
+            title: 'Restaurar Pesos Padrão',
+            message: 'Deseja restaurar todos os pesos para os valores padrões de fábrica?',
+            confirmLabel: 'Restaurar',
+            variant: 'warning',
+        });
+        if (ok) {
             setWeights(DEFAULT_WEIGHTS);
+            toast.info('Pesos restaurados para o padrão de fábrica. Clique em Salvar para persistir.');
         }
     };
 

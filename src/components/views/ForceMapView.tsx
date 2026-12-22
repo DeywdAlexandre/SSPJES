@@ -58,15 +58,6 @@ export const ForceMapView = ({
         }
     }, [currentMonth]);
 
-
-
-    // REMOVIDO: Causava race condition
-    // O carregamento já acontece automaticamente no useSchedules hook
-    // useEffect(() => {
-    //     console.log("🗺️ [ForceMapView] Montado - Forçando carregamento de PJES...");
-    //     loadSchedules();
-    // }, []);
-
     // --- Data Processing: Ordinary Scale ---
     const ordinaryUnits = useMemo(() => {
         if (!activeRoster) return [];

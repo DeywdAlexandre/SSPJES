@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bot, CalendarDays, LayoutGrid, Paintbrush, Trash2, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
+import { toast } from '../../lib/feedback';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { resolveMonthlySchedulingRules } from '../../logic/monthlyModalities';
 import {
@@ -236,7 +237,7 @@ export const PjesCentralView = ({
             }
         } catch (err) {
             console.error('Erro ao atualizar bloqueio na Central de Escala:', err);
-            alert('Erro ao atualizar bloqueio (X): ' + err);
+            toast.error('Erro ao atualizar bloqueio (X): ' + (err instanceof Error ? err.message : String(err)));
         }
     };
 
@@ -268,7 +269,7 @@ export const PjesCentralView = ({
             await Promise.all(tasks);
         } catch (e) {
             console.error('Erro ao limpar grade:', e);
-            alert('Erro ao limpar grade: ' + e);
+            toast.error('Erro ao limpar grade: ' + (e instanceof Error ? e.message : String(e)));
             throw e;
         } finally {
             setLoading(false);

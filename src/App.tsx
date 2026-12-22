@@ -18,6 +18,7 @@ import { useAuth } from "./context/AuthContext";
 import { LoginScreen } from "./components/LoginScreen";
 import { PublicPermutaPage } from "./components/public/PublicPermutaPage";
 import { getFirstAllowedTab } from "./lib/permissions";
+import { choiceDialog, toast } from "./lib/feedback";
 
 function AppInner() {
   const nav = useNavigationState();
@@ -32,17 +33,18 @@ function AppInner() {
     }
   }, [user, canViewTabType, nav.activeTab, nav.setActiveTab]);
 
-  const handleImportPersonnelCSV = async () => {
-    const confirmClear = confirm("Deseja LIMPAR os dados atuais do Pecúlio antes de importar? \n\nClique em 'OK' para SOBRESCREVER (Limpar tudo).\nClique em 'Cancelar' para apenas ADICIONAR novos dados.");
+  const handleImportPersonnelCSV = () => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.csv';
-    input.onchange = async (e: any) => {
-      const file = e.target.files?.[0];
+    input.onchange = (e: Event) => {
+      const target = e.target as HTMLInputElement | null;
+      const file = target?.files?.[0];
       if (!file) return;
-      try {
-        const reader = new FileReader();
-        reader.onload = async (event) => {
+
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        try {
           const buffer = event.target?.result as ArrayBuffer;
           let content: string;
           try {
@@ -50,13 +52,27 @@ function AppInner() {
           } catch {
             content = new TextDecoder('windows-1252').decode(buffer);
           }
-          await importPersonnelFromCSV(content, confirmClear);
+
+          const choice = await choiceDialog({
+            title: 'Modo de Importação do Pecúlio (CSV)',
+            message: `Escolha como importar o arquivo "${file.name}":\n\n• "Apenas Adicionar": mantém o efetivo atual e inclui/atualiza os registros.\n• "Limpar e Sobrescrever": apaga a base atual do Pecúlio antes de importar.`,
+            primaryLabel: 'Limpar e Sobrescrever',
+            primaryVariant: 'danger',
+            secondaryLabel: 'Apenas Adicionar',
+            cancelLabel: 'Cancelar',
+          });
+          if (choice === 'cancel') return;
+
+          await importPersonnelFromCSV(content, choice === 'primary');
           await loadPersonnel();
-        };
-        reader.readAsArrayBuffer(file);
-      } catch (err) {
-        alert("Erro na importação: " + err);
-      }
+        } catch (err) {
+          toast.error('Erro na importação: ' + (err instanceof Error ? err.message : String(err)));
+        }
+      };
+      reader.onerror = () => {
+        toast.error('Não foi possível ler o arquivo CSV selecionado.');
+      };
+      reader.readAsArrayBuffer(file);
     };
     input.click();
   };
@@ -253,8 +269,6 @@ const AppWrapper = () => {
       return <PublicPermutaPage token={permutaMatch[1]} />;
     }
   }
-
-  // Modo SQLite Local: Sincronizacao remota desativada
 
   if (isLoading) {
     return <div className="min-h-screen bg-background flex items-center justify-center text-foreground font-medium">Iniciando ADM PMPE...</div>;

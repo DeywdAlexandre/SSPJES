@@ -35,6 +35,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
                 label: 'Mapa de Força',
                 icon: 'Map',
             },
+            {
+                id: 'system-alerts',
+                tabType: 'system-alerts',
+                title: 'Alertas do Sistema',
+                label: 'Alertas do Sistema',
+                icon: 'Bell',
+            },
         ],
     },
     {
