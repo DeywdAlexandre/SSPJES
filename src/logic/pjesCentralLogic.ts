@@ -289,6 +289,7 @@ export function evaluatePersonEligibility(params: {
     scheduleBlocks: Record<string, ScheduleBlock>;
     groupIndex: RosterGroupIndex;
     assignedInModality: Person[];
+    allowOfficeConflict?: boolean;
 }): EligibilityResult {
     const {
         person,
@@ -307,6 +308,7 @@ export function evaluatePersonEligibility(params: {
         scheduleBlocks,
         groupIndex,
         assignedInModality,
+        allowOfficeConflict,
     } = params;
 
     const isPriorityMatch =
@@ -374,7 +376,8 @@ export function evaluatePersonEligibility(params: {
         diariaTypes,
         ordinaryOperationalDays,
         ordinaryOfficeServices,
-        scheduleBlocks
+        scheduleBlocks,
+        { allowOfficeConflict }
     );
     if (conflict.hasConflict) {
         return fail(conflict.reason);

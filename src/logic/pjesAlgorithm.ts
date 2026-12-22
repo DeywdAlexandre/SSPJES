@@ -399,7 +399,8 @@ export const runPjesGenerator = async (
                             diariaTypes,
                             ordinaryOperationalDays,
                             ordinaryOfficeServices,
-                            scheduleBlocks
+                            scheduleBlocks,
+                            { allowOfficeConflict: Boolean(rules.allow_office_conflict) }
                         );
                         if (conflict.hasConflict) {
                             if (shouldTrack) {

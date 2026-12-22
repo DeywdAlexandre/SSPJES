@@ -21,6 +21,7 @@ import { RobotHeuristicsSettings } from '../RobotHeuristicsSettings';
 import { CloudflareBackupCard } from './settings/CloudflareBackupCard';
 import { BackupRestoreModeModal } from './settings/BackupRestoreModeModal';
 import { GradeDisplaySettingsCard } from './settings/GradeDisplaySettingsCard';
+import { OfficeConflictSettingsCard } from './settings/OfficeConflictSettingsCard';
 import type { BackupRestoreMode } from '../../services';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -199,6 +200,9 @@ export const SettingsView = ({ onRestoreComplete }: SettingsViewProps) => {
 
             {/* Grade PJES — Agrupamento e Cores */}
             <GradeDisplaySettingsCard canSyncCloud={canEdit} />
+
+            {/* Autorização de Choque com Expediente */}
+            <OfficeConflictSettingsCard canSyncCloud={canEdit} />
 
             {/* Status da Arquitetura Web / Firebase */}
             <section className="card-panel overflow-hidden">

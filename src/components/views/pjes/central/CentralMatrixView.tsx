@@ -44,6 +44,7 @@ interface CentralMatrixViewProps {
     scheduleBlocks: Record<string, ScheduleBlock>;
     groupIndex: RosterGroupIndex;
     canEdit: boolean;
+    allowOfficeConflict?: boolean;
     onAssign: (personId: string, modality: CentralModalityItem, day: number) => Promise<void>;
     onUnassign: (personId: string, modality: CentralModalityItem, day: number) => Promise<void>;
     onToggleBlock: (personId: string, day: number, shouldBlock: boolean) => Promise<void>;
@@ -75,6 +76,7 @@ export const CentralMatrixView = ({
     scheduleBlocks,
     groupIndex,
     canEdit,
+    allowOfficeConflict = false,
     onAssign,
     onUnassign,
     onToggleBlock,
@@ -254,6 +256,7 @@ export const CentralMatrixView = ({
             scheduleBlocks,
             groupIndex,
             assignedInModality: assignedInMod,
+            allowOfficeConflict,
         });
 
         if (!elig.ok) {

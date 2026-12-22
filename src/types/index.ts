@@ -305,6 +305,7 @@ export interface SchedulingRules {
     consecutive_max: number;
     force_driver_balance: boolean;
     diaria_pjes_proximity?: 'stick' | 'avoid' | 'none';
+    allow_office_conflict?: boolean;
     weights?: RobotWeights; // Opcional, se não vier usa o fallback
 }
 

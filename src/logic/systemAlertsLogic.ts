@@ -61,6 +61,7 @@ export interface BuildPjesAlertsParams {
     vacations: P1Vacation[];
     absences: P1Absence[];
     currentMonth: string;
+    allowOfficeConflict?: boolean;
 }
 
 function formatPersonLabel(person?: Person | null, fallbackId?: string): string {
@@ -223,6 +224,7 @@ export function buildPjesAndDiariaAlerts({
     vacations,
     absences,
     currentMonth,
+    allowOfficeConflict,
 }: BuildPjesAlertsParams): SystemAlertItem[] {
     const alerts: SystemAlertItem[] = [];
     const [year, month] = currentMonth.split('-').map(Number);
@@ -312,7 +314,8 @@ export function buildPjesAndDiariaAlerts({
                 diariaTypes,
                 ordinaryOperationalDays,
                 ordinaryOfficeServices,
-                scheduleBlocks
+                scheduleBlocks,
+                { allowOfficeConflict }
             );
             if (conflict.hasConflict) {
                 reasons.push(conflict.reason);
@@ -379,7 +382,8 @@ export function buildPjesAndDiariaAlerts({
                 diariaTypes,
                 ordinaryOperationalDays,
                 ordinaryOfficeServices,
-                scheduleBlocks
+                scheduleBlocks,
+                { allowOfficeConflict }
             );
             if (conflict.hasConflict) {
                 const isDuplicatePair =

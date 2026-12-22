@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, CalendarDays, LayoutGrid, Paintbrush, Trash2, User } from 'lucide-react';
+import { AlertTriangle, Bot, CalendarDays, LayoutGrid, Paintbrush, Trash2, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useOfficeConflictConfig } from '../../hooks/useOfficeConflictConfig';
 import { cn } from '../../lib/utils';
 import { toast } from '../../lib/feedback';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { resolveMonthlySchedulingRules } from '../../logic/monthlyModalities';
+import { resolveAllowOfficeConflict } from '../../logic/officeConflictConfig';
 import {
     CentralModalityItem,
     MonthlyVolunteerRecord,
@@ -91,6 +93,7 @@ export const PjesCentralView = ({
 }: PjesCentralViewProps) => {
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-grade');
+    const { allowOfficeConflict } = useOfficeConflictConfig();
 
     const [subView, setSubView] = useState<CentralSubView>('day');
     const [scope, setScope] = useState<'AMBOS' | 'PJES' | 'DIARIAS'>('AMBOS');
@@ -281,8 +284,10 @@ export const PjesCentralView = ({
         try {
             const settings = await settingsService.getAll();
             const { rules: monthlyRules } = resolveMonthlySchedulingRules(settings, currentMonth);
+            const allowOffice = resolveAllowOfficeConflict(settings);
             const schedulingRules = {
                 ...monthlyRules,
+                allow_office_conflict: allowOffice,
                 weights: settings.algorithm_weights,
             };
 
@@ -344,6 +349,11 @@ export const PjesCentralView = ({
             const resultLogs: string[] = [
                 `✅ Geração (${generatorMode}): ${changesCount} escala(s) definida(s)/alterada(s).`,
             ];
+            if (allowOffice) {
+                resultLogs.push(
+                    'ℹ️ Choque com Expediente autorizado nesta geração (compensação posterior).'
+                );
+            }
 
             if (stats.unfilled > 0) {
                 resultLogs.push(
@@ -497,6 +507,16 @@ export const PjesCentralView = ({
                 }
             />
 
+            {allowOfficeConflict && (
+                <div className="px-4 py-2.5 rounded-xl bg-amber-500/12 border border-amber-500/35 flex items-center gap-2 text-xs font-medium text-amber-300">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span>
+                        Choque com Expediente autorizado em Configurações — operação manual e robô
+                        liberados para compensação posterior.
+                    </span>
+                </div>
+            )}
+
             {subView === 'day' && (
                 <CentralDayView
                     currentMonth={currentMonth}
@@ -520,6 +540,7 @@ export const PjesCentralView = ({
                     scheduleBlocks={scheduleBlocks}
                     groupIndex={groupIndex}
                     canEdit={canEdit}
+                    allowOfficeConflict={allowOfficeConflict}
                     onAssign={handleAssign}
                     onUnassign={handleUnassign}
                     onToggleBlock={handleToggleBlock}
@@ -548,6 +569,7 @@ export const PjesCentralView = ({
                     scheduleBlocks={scheduleBlocks}
                     groupIndex={groupIndex}
                     canEdit={canEdit}
+                    allowOfficeConflict={allowOfficeConflict}
                     onAssign={handleAssign}
                     onUnassign={handleUnassign}
                     onToggleBlock={handleToggleBlock}

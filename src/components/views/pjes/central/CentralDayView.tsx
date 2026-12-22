@@ -55,6 +55,7 @@ interface CentralDayViewProps {
     scheduleBlocks: Record<string, ScheduleBlock>;
     groupIndex: RosterGroupIndex;
     canEdit: boolean;
+    allowOfficeConflict?: boolean;
     onAssign: (personId: string, modality: CentralModalityItem, day: number) => Promise<void>;
     onUnassign: (personId: string, modality: CentralModalityItem, day: number) => Promise<void>;
     onToggleBlock: (personId: string, day: number, shouldBlock: boolean) => Promise<void>;
@@ -86,6 +87,7 @@ export const CentralDayView = ({
     scheduleBlocks,
     groupIndex,
     canEdit,
+    allowOfficeConflict = false,
     onAssign,
     onUnassign,
     onToggleBlock,
@@ -203,6 +205,7 @@ export const CentralDayView = ({
                           scheduleBlocks,
                           groupIndex,
                           assignedInModality: assignedInFocused,
+                          allowOfficeConflict,
                       })
                     : {
                           ok: !isOrd && !isBlocked && readiness.category === 'ATIVO',
@@ -260,6 +263,7 @@ export const CentralDayView = ({
         groupIndex,
         poolFilter,
         searchTerm,
+        allowOfficeConflict,
     ]);
 
     const dayDate = new Date(year, month - 1, selectedDay);

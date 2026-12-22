@@ -1,4 +1,4 @@
-import { Trash2, RotateCcw, Bot, CalendarRange, Copy } from 'lucide-react';
+import { Trash2, RotateCcw, Bot, CalendarRange, Copy, AlertTriangle } from 'lucide-react';
 import { PjesGeneratorModal } from './PjesGeneratorModal';
 import { runPjesGenerator } from '../../logic/pjesAlgorithm';
 import { settingsService, volunteerService } from '../../services';
@@ -26,6 +26,8 @@ import { checkShiftConflict } from '../../logic/conflictService';
 import { groupGradePersonnel, sortPersonnelBySeniority } from '../../logic/gradeGrouping';
 import { hexToRgba } from '../../logic/gradeDisplayConfig';
 import { useGradeDisplayConfig } from '../../hooks/useGradeDisplayConfig';
+import { useOfficeConflictConfig } from '../../hooks/useOfficeConflictConfig';
+import { resolveAllowOfficeConflict } from '../../logic/officeConflictConfig';
 import { ImportModalitiesModal } from './pjes/ImportModalitiesModal';
 import {
     formatMonthIsoLabel,
@@ -108,6 +110,7 @@ export const PjesGradeView = ({
     const { canEditTab } = useAuth();
     const canEdit = canEditTab('pjes-grade');
     const { config: gradeDisplay } = useGradeDisplayConfig();
+    const { allowOfficeConflict } = useOfficeConflictConfig();
     const scheduleBlocks = scheduleBlockMethods?.blocks || {};
     const blocksCount = scheduleBlockMethods?.blocksCount || 0;
 
@@ -116,8 +119,10 @@ export const PjesGradeView = ({
         try {
             const settings = await settingsService.getAll();
             const { rules: monthlyRules } = resolveMonthlySchedulingRules(settings, currentMonth);
+            const allowOffice = resolveAllowOfficeConflict(settings);
             const schedulingRules = {
                 ...monthlyRules,
+                allow_office_conflict: allowOffice,
                 weights: settings.algorithm_weights,
             };
 
@@ -180,6 +185,11 @@ export const PjesGradeView = ({
             const resultLogs: string[] = [
                 `✅ Geração (${generatorMode}): ${changesCount} escala(s) definida(s)/alterada(s).`,
             ];
+            if (allowOffice) {
+                resultLogs.push(
+                    'ℹ️ Choque com Expediente autorizado nesta geração (compensação posterior).'
+                );
+            }
 
             if (stats.unfilled > 0) {
                 resultLogs.push(`⚠️ ${stats.unfilled} vaga(s) ficaram vazias por falta de pessoal compatível:`);
@@ -438,6 +448,7 @@ export const PjesGradeView = ({
         diariaTypes: (diariaData.diariaTypes || []) as any[],
         ordinaryOperationalDays,
         ordinaryOfficeServices,
+        allowOfficeConflict,
         canEdit,
         handleUpdateSchedule,
         handleUpdateDiaria: diariaSchedules.handleUpdateDiaria as (pId: string, d: number, typeId: string | null) => Promise<void>,
@@ -451,6 +462,7 @@ export const PjesGradeView = ({
         diariaTypes: diariaData.diariaTypes || [],
         ordinaryOperationalDays,
         ordinaryOfficeServices,
+        allowOfficeConflict,
         canEdit,
         handleUpdateSchedule,
         handleUpdateDiaria: diariaSchedules.handleUpdateDiaria,
@@ -486,7 +498,8 @@ export const PjesGradeView = ({
             ctx.diariaTypes,
             ctx.ordinaryOperationalDays,
             ctx.ordinaryOfficeServices,
-            ctx.scheduleBlocks
+            ctx.scheduleBlocks,
+            { allowOfficeConflict: ctx.allowOfficeConflict }
         );
 
         if (conflict.hasConflict) {
@@ -530,7 +543,8 @@ export const PjesGradeView = ({
                 ctx.diariaTypes,
                 ctx.ordinaryOperationalDays,
                 ctx.ordinaryOfficeServices,
-                ctx.scheduleBlocks
+                ctx.scheduleBlocks,
+                { allowOfficeConflict: ctx.allowOfficeConflict }
             );
 
             if (conflict.hasConflict) {
@@ -821,6 +835,15 @@ export const PjesGradeView = ({
             />
 
             <div className="card-panel overflow-hidden">
+                {allowOfficeConflict && (
+                    <div className="px-4 py-2.5 bg-amber-500/12 border-b border-amber-500/35 flex items-center gap-2 text-xs font-medium text-amber-300">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span>
+                            Choque com Expediente autorizado em Configurações — operação manual e
+                            robô liberados para compensação posterior.
+                        </span>
+                    </div>
+                )}
                 {!loading &&
                     !parentLoading &&
                     canEdit &&

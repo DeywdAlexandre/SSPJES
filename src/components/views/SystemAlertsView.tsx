@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTabs } from '../../context/TabContext';
+import { useOfficeConflictConfig } from '../../hooks/useOfficeConflictConfig';
 import { isFirebaseConfigured, isPrimaryMasterEmail } from '../../lib/firebase';
 import { cn } from '../../lib/utils';
 import {
@@ -86,6 +87,7 @@ export const SystemAlertsView: React.FC<SystemAlertsViewProps> = ({
 }) => {
     const { user, domainReads, canViewTab, canViewTabType } = useAuth();
     const { openTab } = useTabs();
+    const { allowOfficeConflict } = useOfficeConflictConfig();
 
     const canCheckDrivers = canViewTab('drivers');
     const canCheckFleet = canViewTab('fleet');
@@ -220,6 +222,7 @@ export const SystemAlertsView: React.FC<SystemAlertsViewProps> = ({
                     vacations,
                     absences,
                     currentMonth,
+                    allowOfficeConflict,
                 })
             );
         }
@@ -249,6 +252,7 @@ export const SystemAlertsView: React.FC<SystemAlertsViewProps> = ({
         vacations,
         absences,
         currentMonth,
+        allowOfficeConflict,
         backupEvaluation.alerts,
     ]);
 

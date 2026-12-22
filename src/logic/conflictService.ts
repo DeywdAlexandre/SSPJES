@@ -18,6 +18,10 @@ export interface ConflictResult {
     reason: string;
 }
 
+export interface ConflictCheckOptions {
+    allowOfficeConflict?: boolean;
+}
+
 /**
  * Checks if a specific time range overlaps with any existing schedules for a person on a specific day.
  * 
@@ -39,7 +43,8 @@ export const checkShiftConflict = (
     diariaTypes: DiariaType[],
     ordinaryOperationalDays: Record<string, number[]>,
     ordinaryOfficeServices: Record<string, Record<number, { start: number, end: number }>>,
-    scheduleBlocks?: Record<string, ScheduleBlock>
+    scheduleBlocks?: Record<string, ScheduleBlock>,
+    options?: ConflictCheckOptions
 ): ConflictResult => {
 
     // 0. Check Manual Block ('X' / futura autodeclaração de bloqueio)
@@ -63,11 +68,13 @@ export const checkShiftConflict = (
     }
 
     // 2. Check P1 Office (Expediente)
-    const office = ordinaryOfficeServices[personId]?.[day];
-    if (office) {
-        // Expediente usually doesn't cross midnight
-        if (!(end <= office.start || start >= office.end)) {
-            return { hasConflict: true, reason: `Conflito com Expediente (${Math.floor(office.start / 60)}h-${Math.floor(office.end / 60)}h)` };
+    if (!options?.allowOfficeConflict) {
+        const office = ordinaryOfficeServices[personId]?.[day];
+        if (office) {
+            // Expediente usually doesn't cross midnight
+            if (!(end <= office.start || start >= office.end)) {
+                return { hasConflict: true, reason: `Conflito com Expediente (${Math.floor(office.start / 60)}h-${Math.floor(office.end / 60)}h)` };
+            }
         }
     }
 
